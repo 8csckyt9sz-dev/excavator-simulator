@@ -923,7 +923,7 @@ function redistribute(p,axis,width,amount,dx,dz,mix=mixAt(p.x,p.z)){
 function editStrip(p,axis,width,floor,limit,depth,s){
  const {cells}=edgeWeights(p.x,p.z,axis.x,axis.z,width,Math.max(step*.65,depth));
  let volume=0;
- for(const [i,w] of cells){const old=heights[i],g=layerForVertex(i,old,s?Number(s.groundType):terrainMode);if(g.paved)continue;const layerLimit=looseDepth[i]>.0001?old-looseDepth[i]:-Infinity;const rate=Math.min(1,Math.sqrt(100/Math.max(35,g.resistance)));const d=Math.min(Math.max(0,old-Math.max(floor,layerLimit)),limit*w*rate);if(d>0){change(i,old-d);volume+=d*step*step}}
+ for(const [i,w] of cells){const old=heights[i],g=layerForVertex(i,old,s?Number(s.groundType):terrainMode);if(g.paved||g===GROUND_TYPES[4])continue;const layerLimit=looseDepth[i]>.0001?old-looseDepth[i]:-Infinity;const d=Math.min(Math.max(0,old-Math.max(floor,layerLimit)),limit*w);if(d>0){change(i,old-d);volume+=d*step*step}}
  return volume;
 }
 
@@ -1012,8 +1012,12 @@ function resolveMotion(prev,next){
   if(travel>1e-7&&target.edgeGap<.008*next.scale&&target.edgeGap<target.backGap-.006*next.scale&&(forward*mz+dy*my>travel*.055||(forward<0&&mz<-.1&&Math.abs(dy)<horizontal*.7))){
    const ux=horizontal>1e-7?dx/horizontal:Math.sin(t),uz=horizontal>1e-7?dz/horizontal:-Math.cos(t),aw=Math.abs(next.a-prev.a)/(Math.abs(next.a-prev.a)+Math.abs(next.k-prev.k)+1e-9);
    const ahead=Math.max(step*.75,width*.16),surface=Math.max(heightAt(target.lip.x,target.lip.z),heightAt(target.lip.x+ux*ahead,target.lip.z+uz*ahead));
-   const g=materialAt(next,target.lip.x,target.lip.z,heightAt(target.lip.x,target.lip.z)-.001);load=g.paved?1.2:soilResistance(next,width,Math.max(0,surface-target.lip.y),g)/diggingForce(next,width,aw);
-   const factor=load>=1.04?0:load<=.35?1:Math.max(.08,1-(load-.35)/.69);
+   const g=materialAt(next,target.lip.x,target.lip.z,heightAt(target.lip.x,target.lip.z)-.001);// Hydraulic resistance slows cutting before the terrain edit. Do not apply a second
+   // reduction to the same cut: it makes rigid bucket collision cancel every bite.
+   const unbreakable=g.paved||g===GROUND_TYPES[4],penetration=Math.max(0,surface-target.lip.y),bite=maxBiteDepth(next,width,aw,g);
+   load=unbreakable?1.2:soilResistance(next,width,penetration,g)/diggingForce(next,width,aw);
+   const speed=Math.min(1,Math.sqrt(75/Math.max(35,g.resistance)))*Math.min(1,Math.max(.12,bite/Math.max(.001,penetration)));
+   const factor=unbreakable?0:Math.max(.04,speed);
    if(factor<1){const q={...next};for(const key of ['b','a','k'])q[key]=prev[key]+(next[key]-prev[key])*factor;next=q;target=contactProfile(next)}
   }
  }

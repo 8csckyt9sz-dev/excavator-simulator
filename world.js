@@ -963,10 +963,10 @@ function redistribute(p,axis,width,amount,dx,dz,mix=mixAt(p.x,p.z)){
   if(!deposit(xx,zz,amount*.5,r,mix))deposit(p.x,p.z,amount*.5,step*2,mix);
  }
 }
-function editStrip(p,axis,width,floor,limit,depth,s){
+function editStrip(p,axis,width,floor,limit,depth,s,armWeight=.7,alignment=1){
  const {cells}=edgeWeights(p.x,p.z,axis.x,axis.z,width,Math.max(step*.65,depth));
  let volume=0;
- for(const [i,w] of cells){const old=heights[i],g=layerForVertex(i,old,s?Number(s.groundType):terrainMode);if(g.paved||g===GROUND_TYPES[4]||(s&&maxBiteDepth(s,width,.7,g)<=0))continue;const layerLimit=looseDepth[i]>.0001?old-looseDepth[i]:-Infinity;const d=Math.min(Math.max(0,old-Math.max(floor,layerLimit)),limit*w);if(d>0){change(i,old-d);volume+=d*step*step}}
+ for(const [i,w] of cells){const old=heights[i],g=layerForVertex(i,old,s?Number(s.groundType):terrainMode);if(g.paved||g===GROUND_TYPES[4]||(s&&maxBiteDepth(s,width,armWeight,g,alignment)<=0))continue;const layerLimit=looseDepth[i]>.0001?old-looseDepth[i]:-Infinity;const d=Math.min(Math.max(0,old-Math.max(floor,layerLimit)),limit*w);if(d>0){change(i,old-d);volume+=d*step*step}}
  return volume;
 }
 
@@ -1035,7 +1035,7 @@ function preCut(prev,next){
   const g=materialAt(next,c.lip.x,c.lip.z,heightAt(c.lip.x,c.lip.z)-.001),bite=maxBiteDepth(next,width,aw,g,Math.max(0,into/Math.max(1e-8,travel))),depth=Math.min(penetration,bite),volume=width*advance*depth;
   if(depth<=0)continue;
   physical+=volume;
-  const sourceMix=mixAt(c.lip.x,c.lip.z),cut=editStrip(c.lip,c.axis,width,c.lip.y+Math.max(0,penetration-bite),Math.max(.001*sc,travel*2.8/count),travel/count+step*.50,next);removed+=cut;removedMass+=cut*g.weight/9.81;removedClay+=cut*sourceMix[0];removedGravel+=cut*sourceMix[1];
+  const sourceMix=mixAt(c.lip.x,c.lip.z),cut=editStrip(c.lip,c.axis,width,c.lip.y+Math.max(0,penetration-bite),Math.max(.001*sc,travel*2.8/count),travel/count+step*.50,next,aw,Math.max(0,into/Math.max(1e-8,travel)));removed+=cut;removedMass+=cut*g.weight/9.81;removedClay+=cut*sourceMix[0];removedGravel+=cut*sourceMix[1];
   // Lowering the boom breaks the surface but does not suck the cut into the bucket.
   // Only an inward arm pull / bucket curl can sweep material through the mouth.
   const curlTravel=Math.abs(next.k-prev.k)*Math.hypot(...bucketSpec(next).tip)*sc/count;
@@ -1079,7 +1079,7 @@ function resolveMotion(prev,next){
  const requested={...next};
  if(next.b>prev.b+1e-8||Math.abs(next.x-prev.x)+Math.abs(next.z-prev.z)+Math.abs(next.yaw-prev.yaw)>.0001){bodyPitch*=.88;bodyRoll*=.88;if(Math.abs(bodyPitch)+Math.abs(bodyRoll)<.0001)bodyPitch=bodyRoll=0;}
  const keys=['x','z','yaw','swing','b','a','k'];
- if(keys.every(k=>Math.abs(next[k]-prev[k])<1e-9)){excavationLoad*=.82;return next;}
+ if(keys.every(k=>Math.abs(next[k]-prev[k])<1e-9)){excavationLoad*=.82;workMode='';return next;}
  const before=soil,massBefore=soilMass,clayBefore=soilClay,gravelBefore=soilGravel,pendingBefore=pendingCut;
  const old=contactProfile(prev);let target=contactProfile(next),load=0;
  if(old&&target&&(next.a<prev.a-1e-8||next.k<prev.k-1e-8||next.b<prev.b-1e-8)){

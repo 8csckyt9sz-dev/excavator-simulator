@@ -259,7 +259,7 @@ const texCanvas=document.createElement('canvas');texCanvas.width=texCanvas.heigh
 for(let y=0;y<512;y++)for(let x=0;x<512;x++){let n=layers.reduce((v,l,i)=>v+(noise(l,x,y)-.5)*[38,24,15,8][i],0)+(rnd()-.5)*17,p=(y*512+x)*4;image.data[p]=153+n;image.data[p+1]=129+n;image.data[p+2]=99+n;image.data[p+3]=255}tc.putImageData(image,0,0);for(let i=0;i<22000;i++){let q=rnd(),n=Math.floor(70+rnd()*65);tc.fillStyle='rgba('+ (n+25)+','+(n+10)+','+n+','+(.10+rnd()*.22)+')';tc.fillRect(rnd()*512,rnd()*512,1+q*5,1+q*3)}for(let i=0;i<350;i++){tc.fillStyle='rgba(57,44,30,.18)';tc.beginPath();tc.ellipse(rnd()*512,rnd()*512,2+rnd()*5,1+rnd()*2,rnd()*6.28,0,6.28);tc.fill()}const dirt=new T.CanvasTexture(texCanvas);dirt.colorSpace=T.SRGBColorSpace;dirt.wrapS=dirt.wrapT=T.RepeatWrapping;dirt.repeat.set(72,72);dirt.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
 const terrainSize=44, subdivisions=220, step=terrainSize/subdivisions, half=terrainSize/2, stride=subdivisions+1;
 const geo=new T.PlaneGeometry(terrainSize,terrainSize,subdivisions,subdivisions);geo.rotateX(-Math.PI/2);
-const pos=geo.attributes.position, initial=new Float32Array(pos.count), heights=new Float32Array(pos.count), looseDepth=new Float32Array(pos.count), damage=new Float32Array(pos.count), colors=new Float32Array(pos.count*3),terrainInfo=new Float32Array(pos.count*4),looseClay=new Float32Array(pos.count),looseGravel=new Float32Array(pos.count),fracture=new Float32Array(pos.count);let terrainMode=5;
+const pos=geo.attributes.position, initial=new Float32Array(pos.count), heights=new Float32Array(pos.count), looseDepth=new Float32Array(pos.count), damage=new Float32Array(pos.count), colors=new Float32Array(pos.count*3),terrainInfo=new Float32Array(pos.count*4),looseClay=new Float32Array(pos.count),looseGravel=new Float32Array(pos.count),fracture=new Float32Array(pos.count),looseRGB=new Float32Array(pos.count*3);let terrainMode=5;
 const soilColor=new T.Color(), cDry=new T.Color(0xf1e6d6),cWet=new T.Color(0x74604a),cFresh=new T.Color(0xa1825d);
 function layerForVertex(i,y=heights[i],mode=terrainMode){
  if(looseDepth[i]>.0001&&y>=heights[i]-looseDepth[i]-.001)return LOOSE;
@@ -271,11 +271,16 @@ function familyMix(g){
  if(g===STRATA[2]||g===STRATA[4]||g===BASECOURSE||isRock(g)||g.paved)return [0,1];
  return [0,0];
 }
-function vertexMix(i){return looseDepth[i]>.0001?[looseClay[i],looseGravel[i]]:familyMix(stratumAt(terrainMode,initial[i]-heights[i],pos.getX(i),pos.getZ(i)))}
+function soilRGB(g,mode=terrainMode){const v=g.tint??GROUND_TINTS[mode]??0x967b60;return [16,8,0].map(shift=>{const x=((v>>shift)&255)/255;return x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4)})}
+function vertexMix(i){
+ if(looseDepth[i]>.0001)return [looseClay[i],looseGravel[i],...looseRGB.subarray(i*3,i*3+3)];
+ const g=stratumAt(terrainMode,initial[i]-heights[i],pos.getX(i),pos.getZ(i));return [...familyMix(g),...soilRGB(g)];
+}
 function mixAt(x,z){const ix=Math.round((x+half)/step),iz=Math.round((z+half)/step);return ix>=0&&ix<=subdivisions&&iz>=0&&iz<=subdivisions?vertexMix(iz*stride+ix):[0,0]}
 function paintVertex(i){
  const delta=heights[i]-initial[i],variation=.93+.07*Math.sin(i*17.17),g=layerForVertex(i);
- if(terrainMode>=5){soilColor.set(g.tint??0xb99a77).multiplyScalar(variation*(delta<-.04?.9:1));if(g.paved)soilColor.multiplyScalar(1-.22*Math.min(1,damage[i]));}
+ if(looseDepth[i]>.0001){soilColor.setRGB(looseRGB[i*3],looseRGB[i*3+1],looseRGB[i*3+2]).multiplyScalar(variation)}
+ else if(terrainMode>=5){soilColor.set(g.tint??0xb99a77).multiplyScalar(variation*(delta<-.04?.9:1));if(g.paved)soilColor.multiplyScalar(1-.22*Math.min(1,damage[i]));}
  else{soilColor.set(GROUND_TINTS[terrainMode]||0xead8bd).lerp(delta<0?cWet:cFresh,Math.min(.6,Math.abs(delta)*1.3)).multiplyScalar(variation)}
  colors.set([soilColor.r,soilColor.g,soilColor.b],i*3);terrainInfo[i*4]=initial[i];terrainInfo[i*4+1]=looseDepth[i];const mix=terrainMode>=8?vertexMix(i):[looseClay[i],looseGravel[i]];terrainInfo[i*4+2]=mix[0];terrainInfo[i*4+3]=mix[1];
 }
@@ -304,7 +309,7 @@ for(let y=0;y<256;y++)for(let x=0;x<256;x++){const p=(y*256+x)*4,n=grainFields.m
 const cutMap=new T.CanvasTexture(cutCanvas);cutMap.colorSpace=T.NoColorSpace;cutMap.wrapS=cutMap.wrapT=T.RepeatWrapping;cutMap.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
 const looseBumps=[0,1,2].map(channel=>{const cv=document.createElement('canvas');cv.width=cv.height=256;const ctx=cv.getContext('2d'),im=ctx.createImageData(256,256);for(let i=0;i<im.data.length;i+=4){const value=cutImage.data[i+channel];im.data[i]=im.data[i+1]=im.data[i+2]=value;im.data[i+3]=255}ctx.putImageData(im,0,0);const tx=new T.CanvasTexture(cv);tx.colorSpace=T.NoColorSpace;tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.repeat.set(3,3);return tx});
 const terrainModeUniform={value:terrainMode};
-groundMaterial.customProgramCacheKey=()=> 'earthwork-soil-material-v58';
+groundMaterial.customProgramCacheKey=()=> 'earthwork-soil-material-v60';
 groundMaterial.onBeforeCompile=shader=>{
  shader.uniforms.cutMap={value:cutMap};shader.uniforms.terrainModeValue=terrainModeUniform;
  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 terrainInfo; attribute float fractureInfo; varying float vFracture; varying vec4 vTerrainInfo; varying vec3 vTerrainPoint;').replace('#include <begin_vertex>','#include <begin_vertex>\nvTerrainInfo=terrainInfo; vFracture=fractureInfo; vTerrainPoint=position;');
@@ -355,7 +360,7 @@ groundMaterial.onBeforeCompile=shader=>{
  vec3 deposited=vec3(max(0.0,1.0-vTerrainInfo.z-vTerrainInfo.w),vTerrainInfo.z,vTerrainInfo.w);
  soilFamily=mix(soilFamily,deposited,soilLoose);soilFamily/=max(.001,soilFamily.x+soilFamily.y+soilFamily.z);
  vec3 soilFillTint=soilFamily.x*vec3(.39,.25,.125)+soilFamily.y*vec3(.32,.16,.083)+soilFamily.z*vec3(.33,.32,.29);
- soilBase=mix(soilBase,soilFillTint,soilLoose);
+ soilBase=mix(soilBase,vColor.rgb,soilLoose);
  float wetness=clamp(soilFamily.y*.55+soilDepth*.065+soilFresh*.12-soilLoose*.15,0.0,.72);
  soilBase*=1.0-wetness*.28;
  vec3 fine=soilTex(vTerrainPoint,soilBlend,mix(2.3,1.35,soilLoose));
@@ -411,14 +416,14 @@ function heightAt(xx,zz){let u=(xx+half)/step,w=(zz+half)/step;if(u<0||w<0||u>=s
 function originalAt(xx,zz){const u=(xx+half)/step,w=(zz+half)/step;if(u<0||w<0||u>=subdivisions||w>=subdivisions)return 0;const ix=Math.floor(u),iz=Math.floor(w),dx=u-ix,dz=w-iz,i=iz*stride+ix;return (initial[i]*(1-dx)+initial[i+1]*dx)*(1-dz)+(initial[i+stride]*(1-dx)+initial[i+stride+1]*dx)*dz}
 function materialAt(s,x,z,y){const mode=Number(s.groundType??1),ix=Math.round((x+half)/step),iz=Math.round((z+half)/step);if(ix>=0&&ix<=subdivisions&&iz>=0&&iz<=subdivisions){const i=iz*stride+ix;if(looseDepth[i]>.0001&&y>=heights[i]-looseDepth[i]-.001)return LOOSE}return stratumAt(mode,originalAt(x,z)-y,x,z)}
 let terrainTransaction=null;
-function saveTerrainCell(i){if(terrainTransaction&&!terrainTransaction.has(i))terrainTransaction.set(i,[heights[i],looseDepth[i],looseClay[i],looseGravel[i],fracture[i]])}
+function saveTerrainCell(i){if(terrainTransaction&&!terrainTransaction.has(i))terrainTransaction.set(i,[heights[i],looseDepth[i],looseClay[i],looseGravel[i],fracture[i],...looseRGB.subarray(i*3,i*3+3)])}
 function crackCell(i,amount){saveTerrainCell(i);fracture[i]=Math.min(1,fracture[i]+amount);dirty=true}
 function change(i,y,restoreLoose,restoreMix,sourceMix,restoreFracture){
  const old=heights[i];if(Math.abs(old-y)<1e-7&&restoreLoose===undefined&&restoreFracture===undefined)return;
  saveTerrainCell(i);if(restoreFracture!==undefined)fracture[i]=restoreFracture;else if(y>old)fracture[i]*=.4;else fracture[i]*=Math.max(.18,1-(old-y)/.12);
  const prevLoose=looseDepth[i],added=Math.max(0,y-old);
- if(restoreMix){looseClay[i]=restoreMix[0];looseGravel[i]=restoreMix[1]}
- else if(added>0){const mix=sourceMix||vertexMix(i),total=prevLoose+added;looseClay[i]=(looseClay[i]*prevLoose+mix[0]*added)/total;looseGravel[i]=(looseGravel[i]*prevLoose+mix[1]*added)/total}
+ if(restoreMix){looseClay[i]=restoreMix[0];looseGravel[i]=restoreMix[1];if(restoreMix.length>=5)looseRGB.set(restoreMix.slice(2,5),i*3)}
+ else if(added>0){const mix=sourceMix||vertexMix(i),total=prevLoose+added;looseClay[i]=(looseClay[i]*prevLoose+mix[0]*added)/total;looseGravel[i]=(looseGravel[i]*prevLoose+mix[1]*added)/total;const rgb=mix.length>=5?mix.slice(2,5):soilRGB(layerForVertex(i,old));for(let k=0;k<3;k++)looseRGB[i*3+k]=(looseRGB[i*3+k]*prevLoose+rgb[k]*added)/total}
  looseDepth[i]=restoreLoose===undefined?Math.max(0,prevLoose+y-old):restoreLoose;
  if(looseDepth[i]<.000001){looseClay[i]=0;looseGravel[i]=0}
  heights[i]=y;pos.setY(i,y);paintVertex(i);dirty=true;unstable.add(i);
@@ -705,12 +710,12 @@ const clodPos=clodGeo.attributes.position;for(let i=0;i<clodPos.count;i++){const
 const sandTint=new T.Color(0x9e794b),clayTint=new T.Color(0x79503b),gravelTint=new T.Color(0x85817a),clodTint=new T.Color();
 function mixedTint(clay,gravel){const sand=Math.max(0,1-clay-gravel);return clodTint.setRGB(sandTint.r*sand+clayTint.r*clay+gravelTint.r*gravel,sandTint.g*sand+clayTint.g*clay+gravelTint.g*gravel,sandTint.b*sand+clayTint.b*clay+gravelTint.b*gravel)}
 let lastLooseFamily=-1;
-function updateCarriedMaterial(){if(soil<=.00001)return;const clay=soilClay/soil,gravel=soilGravel/soil,sand=Math.max(0,1-clay-gravel),family=clay>sand&&clay>=gravel?1:gravel>sand?2:0;soilMat.color.copy(mixedTint(clay,gravel));soilMat.roughness=.98-.20*clay;soilMat.bumpScale=.018+.022*gravel-.008*clay;if(family!==lastLooseFamily){lastLooseFamily=family;soilMat.bumpMap=looseBumps[family]}}
+function updateCarriedMaterial(){if(soil<=.00001)return;const clay=soilClay/soil,gravel=soilGravel/soil,sand=Math.max(0,1-clay-gravel),family=clay>sand&&clay>=gravel?1:gravel>sand?2:0;soilMat.color.setRGB(soilR/soil,soilG/soil,soilB/soil);soilMat.roughness=.98-.20*clay;soilMat.bumpScale=.018+.022*gravel-.008*clay;if(family!==lastLooseFamily){lastLooseFamily=family;soilMat.bumpMap=looseBumps[family]}}
 
 const intake=new T.InstancedMesh(clodGeo,clodMat,64),falling=new T.InstancedMesh(clodGeo,clodMat,96);
 intake.count=falling.count=0;intake.frustumCulled=falling.frustumCulled=false;tool.add(intake);scene.add(falling);
 const clodDummy=new T.Object3D(),incoming=[],drops=[];
-let pendingCut=0,workMode='',excavationLoad=0,bodyPitch=0,bodyRoll=0,hydraulicRelief=false,jacking=false;let soil=0,soilMass=0,soilClay=0,soilGravel=0,previousTip=null,previousK=null,previousA=null,lastSoilInfo='',dumping=false,lastFillTime=-1,lastFill=-1,spillDelay=0;
+let pendingCut=0,workMode='',excavationLoad=0,bodyPitch=0,bodyRoll=0,hydraulicRelief=false,jacking=false;let soil=0,soilMass=0,soilClay=0,soilGravel=0,soilR=0,soilG=0,soilB=0,previousTip=null,previousK=null,previousA=null,lastSoilInfo='',dumping=false,lastFillTime=-1,lastFill=-1,spillDelay=0;
 let cavity=[],fillSpec=null;function cavityFor(q){return [...q.shell.map(([z,y])=>[z,y-q.thick*1.2]),...q.rim.slice(1,-1).reverse()]};
 function area(poly){let sum=0;for(let i=0;i<poly.length;i++){let a=poly[i],b=poly[(i+1)%poly.length];sum+=a[0]*b[1]-a[1]*b[0]}return Math.abs(sum)*.5}
 function clipFill(poly,ny,nz,level){let out=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],da=a[1]*ny+a[0]*nz-level,db=b[1]*ny+b[0]*nz-level;if(da<=0)out.push(a);if((da<=0)!==(db<=0)){let t=da/(da-db);out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}}return out}
@@ -747,9 +752,9 @@ function updateFill(f,bw,ny,nz,now){
  solid.dispose();const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(verts,3));g.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));g.computeVertexNormals();carried.geometry.dispose();carried.geometry=g;
 }
 function deposit(xx,zz,amount,radius,mix){let cells=[],total=0;brush(xx,zz,radius,(i,w)=>{const smooth=w*w*(3-2*w);cells.push([i,smooth]);total+=smooth});if(total<=0)return false;for(const [i,w] of cells)change(i,heights[i]+amount*w/total/(step*step),undefined,undefined,mix);return true}
-function launchDrops(amount,bw,s,cap){if(amount<=0||drops.length>=96)return 0;let n=Math.min(96-drops.length,Math.max(1,Math.min(12,Math.ceil(amount/(cap*.006)))));for(let i=0;i<n;i++){let start=tool.localToWorld(v((rnd()-.5)*bw*.76,fillSpec?fillSpec.lip[1]:.10,fillSpec?fillSpec.lip[0]:.74));let end=tool.localToWorld(v(0,fillSpec?fillSpec.lip[1]+fillSpec.normalY*.5:-.32,fillSpec?fillSpec.lip[0]+fillSpec.normalZ*.5:.95)),origin=tool.localToWorld(v(0,0,0));let vel=end.sub(origin).normalize().multiplyScalar(.18+rnd()*.45);vel.y-=.15;drops.push({p:start,vel,amount:amount/n,mass:amount/n*(soil>0?soilMass/soil:0),mix:soil>0?[soilClay/soil,soilGravel/soil]:[0,0],r:Math.max(.008,Math.cbrt(amount/n)*(.37+.24*(soil>0?soilClay/soil:0)+.10*(soil>0?soilGravel/soil:0))),life:0,spread:Math.max(step*1.15,bw*s.scale*(.23-.07*(soil>0?soilClay/soil:0)))})}return amount}
+function launchDrops(amount,bw,s,cap){if(amount<=0||drops.length>=96)return 0;let n=Math.min(96-drops.length,Math.max(1,Math.min(12,Math.ceil(amount/(cap*.006)))));for(let i=0;i<n;i++){let start=tool.localToWorld(v((rnd()-.5)*bw*.76,fillSpec?fillSpec.lip[1]:.10,fillSpec?fillSpec.lip[0]:.74));let end=tool.localToWorld(v(0,fillSpec?fillSpec.lip[1]+fillSpec.normalY*.5:-.32,fillSpec?fillSpec.lip[0]+fillSpec.normalZ*.5:.95)),origin=tool.localToWorld(v(0,0,0));let vel=end.sub(origin).normalize().multiplyScalar(.18+rnd()*.45);vel.y-=.15;drops.push({p:start,vel,amount:amount/n,mass:amount/n*(soil>0?soilMass/soil:0),mix:soil>0?[soilClay/soil,soilGravel/soil,soilR/soil,soilG/soil,soilB/soil]:[0,0],r:Math.max(.008,Math.cbrt(amount/n)*(.37+.24*(soil>0?soilClay/soil:0)+.10*(soil>0?soilGravel/soil:0))),life:0,spread:Math.max(step*1.15,bw*s.scale*(.23-.07*(soil>0?soilClay/soil:0)))})}return amount}
 function animateSoil(dt){
-for(let i=drops.length-1;i>=0;i--){let p=drops[i],previousY=p.p.y;p.life+=dt;p.vel.y-=9.81*dt;p.p.addScaledVector(p.vel,dt);if(courseLanding(p,previousY)){drops.splice(i,1);continue}if(p.p.y<=heightAt(p.p.x,p.p.z)+p.r*.4||p.life>4){courseGroundLanding(p);if(!deposit(p.p.x,p.p.z,p.amount,p.spread,p.mix))deposit(Math.max(-half+.5,Math.min(half-.5,p.p.x)),Math.max(-half+.5,Math.min(half-.5,p.p.z)),p.amount,p.spread,p.mix);drops.splice(i,1)}}falling.count=drops.length;drops.forEach((p,i)=>{clodDummy.position.copy(p.p);clodDummy.scale.set(p.r,p.r*.85,p.r*.9);clodDummy.rotation.set(p.life*5,i,p.life*3);clodDummy.updateMatrix();falling.setMatrixAt(i,clodDummy.matrix);falling.setColorAt(i,mixedTint(p.mix?.[0]||0,p.mix?.[1]||0))});falling.instanceMatrix.needsUpdate=true;if(falling.instanceColor)falling.instanceColor.needsUpdate=true;}
+for(let i=drops.length-1;i>=0;i--){let p=drops[i],previousY=p.p.y;p.life+=dt;p.vel.y-=9.81*dt;p.p.addScaledVector(p.vel,dt);if(courseLanding(p,previousY)){drops.splice(i,1);continue}if(p.p.y<=heightAt(p.p.x,p.p.z)+p.r*.4||p.life>4){courseGroundLanding(p);if(!deposit(p.p.x,p.p.z,p.amount,p.spread,p.mix))deposit(Math.max(-half+.5,Math.min(half-.5,p.p.x)),Math.max(-half+.5,Math.min(half-.5,p.p.z)),p.amount,p.spread,p.mix);drops.splice(i,1)}}falling.count=drops.length;drops.forEach((p,i)=>{clodDummy.position.copy(p.p);clodDummy.scale.set(p.r,p.r*.85,p.r*.9);clodDummy.rotation.set(p.life*5,i,p.life*3);clodDummy.updateMatrix();falling.setMatrixAt(i,clodDummy.matrix);falling.setColorAt(i,p.mix?.length>=5?clodTint.setRGB(...p.mix.slice(2,5)):mixedTint(p.mix?.[0]||0,p.mix?.[1]||0))});falling.instanceMatrix.needsUpdate=true;if(falling.instanceColor)falling.instanceColor.needsUpdate=true;}
 
 const courseObjects=group(scene);let course=null,courseBlocked=false;
 const markYellow=mat(0xf0bd31,.7),markGreen=mat(0x6dd9a0,.7),barrierMat=mat(0xe7a13b,.85);
@@ -956,7 +961,7 @@ function courseTick(prev,s,dt){
 }
 function finishCourse(s){if(!course)return null;if(course.truck){if(drops.length&&!(course.exam&&course.elapsed>=course.limit))return null;course.submitted=true}const result=courseStatus(s);course.finished=true;return result}
 
-function resetTerrain(){fillUpY=1;fillUpZ=0;priorToolVelocity=null;lastFillNY=lastFillNZ=NaN;clearCourse();heights.set(initial);looseDepth.fill(0);looseClay.fill(0);looseGravel.fill(0);fracture.fill(0);damage.fill(0);for(let i=0;i<pos.count;i++){pos.setY(i,heights[i]);paintVertex(i)}pos.needsUpdate=true;geo.attributes.color.needsUpdate=true;geo.attributes.terrainInfo.needsUpdate=true;geo.attributes.fractureInfo.needsUpdate=true;geo.computeVertexNormals();soil=0;soilMass=0;soilClay=0;soilGravel=0;pendingCut=0;workMode='';excavationLoad=0;bodyPitch=bodyRoll=0;hydraulicRelief=jacking=false;previousTip=null;previousK=null;previousA=null;dumping=false;spillDelay=0;carried.visible=false;incoming.length=drops.length=0;intake.count=falling.count=0;dirty=false;unstable.clear();lastSoilInfo='';lastFill=-1;lastFillTime=-1}
+function resetTerrain(){fillUpY=1;fillUpZ=0;priorToolVelocity=null;lastFillNY=lastFillNZ=NaN;clearCourse();heights.set(initial);looseDepth.fill(0);looseClay.fill(0);looseGravel.fill(0);looseRGB.fill(0);fracture.fill(0);damage.fill(0);for(let i=0;i<pos.count;i++){pos.setY(i,heights[i]);paintVertex(i)}pos.needsUpdate=true;geo.attributes.color.needsUpdate=true;geo.attributes.terrainInfo.needsUpdate=true;geo.attributes.fractureInfo.needsUpdate=true;geo.computeVertexNormals();soil=0;soilMass=0;soilClay=0;soilGravel=0;soilR=soilG=soilB=0;pendingCut=0;workMode='';excavationLoad=0;bodyPitch=bodyRoll=0;hydraulicRelief=jacking=false;previousTip=null;previousK=null;previousA=null;dumping=false;spillDelay=0;carried.visible=false;incoming.length=drops.length=0;intake.count=falling.count=0;dirty=false;unstable.clear();lastSoilInfo='';lastFill=-1;lastFillTime=-1}
 // Isolate arm/bucket cutting travel from boom, swing and track motion.
 function scoopTravel(b,a,k,oldA,oldK,tipY,tipZ){
  if(oldA===null||oldK===null||!(a<oldA-1e-8||k<oldK-1e-8))return 0;
@@ -1105,6 +1110,21 @@ function sweptBucketFloor(s,spec,edge,prior,includeShell){
  }
  return map;
 }
+function spreadDisplacedSoil(p,width,amount,dx,dz,mix,excluded){
+ if(amount<=1e-10)return;
+ const len=Math.hypot(dx,dz),ux=len>1e-6?dx/len:-p.axis.z,uz=len>1e-6?dz/len:p.axis.x;
+ const r=Math.max(step*2.5,width*.8),center={x:p.lip.x-ux*width*.35,z:p.lip.z-uz*width*.35},cells=[];
+ let total=0;
+ brush(center.x,center.z,r+width*.8,(i,w)=>{
+  if(excluded.has(i)||w<=0)return;
+  const x=pos.getX(i)-p.lip.x,z=pos.getZ(i)-p.lip.z,side=Math.abs(x*p.axis.x+z*p.axis.z);
+  if(side<width*.52+step*.3)return;
+  const h=Math.max(0,heights[i]-initial[i]),weight=w*w/(1+h*5);
+  cells.push([i,weight]);total+=weight;
+ });
+ if(total<=0){redistribute(p.lip,p.axis,width,amount,dx,dz,mix);return}
+ for(const [i,w] of cells)change(i,heights[i]+amount*w/total/(step*step),undefined,undefined,mix);
+}
 function preCut(prev,next){
  const old=contactProfile(prev),p=contactProfile(next);if(!p||!old)return '';
  const dx=p.lip.x-old.lip.x,dz=p.lip.z-old.lip.z,dy=p.lip.y-old.lip.y,horiz=Math.hypot(dx,dz),travel=Math.hypot(horiz,dy),width=p.bw*next.scale;
@@ -1136,7 +1156,7 @@ function preCut(prev,next){
  const cap=Math.max(.01,machineProfile(next).capacity*([1,1.15,.55,0,0,.8,0,0][next.att]||1));
  const scooping=pulling||closing,spec=bucketSpec(next),alignment=Math.max(0,Math.min(1,into/Math.max(1e-8,travel)));
  const n=Math.min(12,Math.max(1,Math.ceil(travel/(step*.18))));
- let taken=0,mass=0,clay=0,gravel=0,pressed=0,pressClay=0,pressGravel=0,prior=old;
+ let taken=0,mass=0,clay=0,gravel=0,rgb=[0,0,0],pressed=0,pressMix=[0,0,0,0,0],prior=old;const excluded=new Set();
  for(let j=1;j<=n;j++){
   const q={...next};for(const key of ['x','z','yaw','swing','b','a','k'])q[key]=prev[key]+(next[key]-prev[key])*j/n;
   const edge=contactProfile(q);
@@ -1167,24 +1187,28 @@ function preCut(prev,next){
   // required for the bucket's actual shape, leaving its shell stuck against the bank.
   // Remove only contacted cells, with a local force-limited increment and available bucket volume.
   const swept=width*Math.max(advance,stroke*.25)*cutDepth;
-  const budget=scooping?Math.min(Math.max(0,cap-soil-taken),potential):Math.min(potential,Math.max(swept, potential*.35));
+  // Shell clearance and material capture are separate: a full bucket still cuts,
+  // but only the volume actually swept through its mouth enters the bucket.
+  const budget=scooping?potential:Math.min(potential,Math.max(swept,potential*.35));
+  const capture=scooping?Math.min(Math.max(0,cap-soil-taken),potential,width*Math.max(0,advance)*cutDepth*(.82+.18*alignment)):0;
+  const captureFraction=budget>0?Math.min(1,capture/budget):0;
+  for(const i of envelope.keys())excluded.add(i);
   const ratio=Math.max(0,Math.min(1,budget/potential));
   for(const cell of plan){
    const {i,before,d,mix,material,cohesion}=cell,vol=d*ratio*step*step;
    if(vol<=1e-10)continue;
    crackCell(i,d*ratio*(5+8*cohesion));change(i,before-vol/(step*step));
-   if(scooping){taken+=vol;mass+=vol*material.weight/9.81;clay+=vol*mix[0];gravel+=vol*mix[1]}
-   else{pressed+=vol;pressClay+=vol*mix[0];pressGravel+=vol*mix[1]}
+   const accepted=vol*captureFraction,overflow=vol-accepted;
+   taken+=accepted;mass+=accepted*material.weight/9.81;clay+=accepted*mix[0];gravel+=accepted*mix[1];
+   const m=mix.length>=5?mix:[...mix,...soilRGB(material)];
+   for(let k=0;k<3;k++)rgb[k]+=accepted*m[k+2];
+   pressed+=overflow;for(let k=0;k<5;k++)pressMix[k]+=overflow*m[k];
   }
   prior=edge;
  }
- if(pressed>1e-10){
-  const len=Math.hypot(dx,dz),ux=len>1e-7?dx/len:-p.axis.z,uz=len>1e-7?dz/len:p.axis.x;
-  const rr=Math.max(step*2,width*.82),xx=p.lip.x+ux*rr*.8,zz=p.lip.z+uz*rr*.8;
-  if(!deposit(xx,zz,pressed,rr,[pressClay/pressed,pressGravel/pressed]))deposit(p.lip.x,p.lip.z,pressed,rr,[pressClay/pressed,pressGravel/pressed]);
- }
+ if(pressed>1e-10)spreadDisplacedSoil(p,width,pressed,dx,dz,pressMix.map(x=>x/pressed),excluded);
  if(taken<=1e-10&&pressed<=1e-10)return '';
- soil+=taken;soilMass+=mass;soilClay+=clay;soilGravel+=gravel;pendingCut+=taken;
+ soil+=taken;soilMass+=mass;soilClay+=clay;soilGravel+=gravel;soilR+=rgb[0];soilG+=rgb[1];soilB+=rgb[2];pendingCut+=taken;
  return shallow?'鋤取り':'掘削';
 }
 function jackAgainstGround(prev,requested){
@@ -1208,7 +1232,7 @@ function resolveMotion(prev,next){
  if(next.b>prev.b+1e-8||Math.abs(next.x-prev.x)+Math.abs(next.z-prev.z)+Math.abs(next.yaw-prev.yaw)>.0001){bodyPitch*=.88;bodyRoll*=.88;if(Math.abs(bodyPitch)+Math.abs(bodyRoll)<.0001)bodyPitch=bodyRoll=0;}
  const keys=['x','z','yaw','swing','b','a','k'];
  if(keys.every(k=>Math.abs(next[k]-prev[k])<1e-9)){excavationLoad*=.82;workMode='';return next;}
- const before=soil,massBefore=soilMass,clayBefore=soilClay,gravelBefore=soilGravel,pendingBefore=pendingCut;
+ const before=soil,massBefore=soilMass,clayBefore=soilClay,gravelBefore=soilGravel,rBefore=soilR,gBefore=soilG,bBefore=soilB,pendingBefore=pendingCut;
  const old=contactProfile(prev);let target=contactProfile(next),load=0;
  if(old&&target&&(next.a<prev.a-1e-8||next.k<prev.k-1e-8||next.b<prev.b-1e-8)){
   const dx=target.lip.x-old.lip.x,dz=target.lip.z-old.lip.z,dy=target.lip.y-old.lip.y,travel=Math.hypot(dx,dz,dy),horizontal=Math.hypot(dx,dz),width=target.bw*next.scale;
@@ -1232,7 +1256,7 @@ function resolveMotion(prev,next){
  const permitted=isGrading?.065*next.scale:0;
  function rollback(){
   const tx=terrainTransaction;terrainTransaction=null;
-  for(const [i,[y,loose,clay,gravel,crack]] of tx)change(i,y,loose,[clay,gravel],undefined,crack);soil=before;soilMass=massBefore;soilClay=clayBefore;soilGravel=gravelBefore;pendingCut=pendingBefore;
+  for(const [i,[y,loose,clay,gravel,crack,r,g,b]] of tx)change(i,y,loose,[clay,gravel,r,g,b],undefined,crack);soil=before;soilMass=massBefore;soilClay=clayBefore;soilGravel=gravelBefore;soilR=rBefore;soilG=gBefore;soilB=bBefore;pendingCut=pendingBefore;
  }
  const previousObstacle=courseCollision(prev);
  if(courseCollision(next)&&!previousObstacle)courseBlocked=true;
@@ -1296,7 +1320,7 @@ function breakerStep(s,dt){
  const tip=tool.localToWorld(v(0,0,1.32)),axis=tool.localToWorld(v(0,0,1)).sub(tool.localToWorld(v(0,0,0))).normalize();
  if(axis.y>-.55||Math.abs(tip.y-heightAt(tip.x,tip.z))>Math.max(.10,s.scale*.14))return;
  const radius=Math.max(step*.80,Math.min(.42,s.scale*.23)),power=Math.max(.45,Math.sqrt(machineProfile(s).capacity/.28));let hit=false;
- brush(tip.x,tip.z,radius,(i,w)=>{const g=layerForVertex(i);if(!g.paved&&!isRock(g))return;hit=true;damage[i]+=dt*power*(.55+w*.9)*(g===ASPHALT?3.3:g===CONCRETE?1.6:.65);if(damage[i]>=1){const remaining=g.paved?Math.max(.01,g.thickness-Math.max(0,initial[i]-heights[i])):.12;looseDepth[i]=Math.max(looseDepth[i],remaining);looseClay[i]=0;looseGravel[i]=1;damage[i]=0;unstable.add(i)}paintVertex(i);dirty=true});
+ brush(tip.x,tip.z,radius,(i,w)=>{const g=layerForVertex(i);if(!g.paved&&!isRock(g))return;hit=true;damage[i]+=dt*power*(.55+w*.9)*(g===ASPHALT?3.3:g===CONCRETE?1.6:.65);if(damage[i]>=1){const remaining=g.paved?Math.max(.01,g.thickness-Math.max(0,initial[i]-heights[i])):.12;looseDepth[i]=Math.max(looseDepth[i],remaining);looseClay[i]=0;looseGravel[i]=1;looseRGB.set(soilRGB(g),i*3);damage[i]=0;unstable.add(i)}paintVertex(i);dirty=true});
  if(hit){workMode='破砕';excavationLoad=.8;chisel.position.z=.96+Math.sin(performance.now()*.045)*.025}
 }
 function soilStep(s){
@@ -1327,14 +1351,14 @@ const stableVolume=capacity*retainedFraction(gy,gz);
 const canSpill=mouth.y<-.10&&tooth.y>surface+.08;
 spillDelay=canSpill&&!isCutting?spillDelay+dt:0;
 dumping=soil>stableVolume+.00001&&canSpill&&!isCutting&&(dk>0.00005||spillDelay>.18);
-if(dumping){const amount=Math.min(soil-stableVolume,capacity*dt*(.3+Math.max(0,-mouth.y)*1.6));const density=soil>0?soilMass/soil:0,released=launchDrops(amount,bw,s,capacity);const fraction=soil>0?Math.max(0,1-released/soil):0;soilClay*=fraction;soilGravel*=fraction;soil=Math.max(0,soil-released);soilMass=Math.max(0,soilMass-released*density);if(soil<1e-8){soilMass=0;soilClay=0;soilGravel=0}}
+if(dumping){const amount=Math.min(soil-stableVolume,capacity*dt*(.3+Math.max(0,-mouth.y)*1.6));const density=soil>0?soilMass/soil:0,released=launchDrops(amount,bw,s,capacity);const fraction=soil>0?Math.max(0,1-released/soil):0;soilClay*=fraction;soilGravel*=fraction;soilR*=fraction;soilG*=fraction;soilB*=fraction;soil=Math.max(0,soil-released);soilMass=Math.max(0,soilMass-released*density);if(soil<1e-8){soilMass=0;soilClay=0;soilGravel=0;soilR=soilG=soilB=0}}
 pendingCut=0;
 }
 previousTip=tooth.clone();
 intake.count=0;incoming.length=0;breakerStep(s,dt);animateSoil(dt);const bw=spec?.W??.77,angle=s.b+s.a+s.k;
 updateCarriedMaterial();updateFill(bucket?Math.min(1,Math.max(0,soil)/capacity):0,bw,fillUpY/fillNorm,fillUpZ/fillNorm,performance.now());
 relaxSoil(dt);refreshTerrain();
-let info=(kumamotoProfile(terrainMode)?kumamotoProfile(terrainMode).name+' / ':'')+(bucket?'土量 '+Math.round(soil*1000)/1000+' / '+Math.round(capacity*1000)/1000+' m³':'掘削用バケットに交換');if(workMode)info+=' / '+workMode;if(Math.abs(bodyPitch)+Math.abs(bodyRoll)>.008&&workMode!=='車体浮き')info+=' / 車体浮き';if(excavationLoad>.35)info+=' / 負荷 '+Math.min(100,Math.round(excavationLoad*100))+'%';if(s.contact)info+=' / 接地';if(s.active){const g=materialAt(s,tooth.x,tooth.z,heightAt(tooth.x,tooth.z)-.001);info+=' / '+g.name+' / 深さ '+Math.max(0,originalAt(tooth.x,tooth.z)-tooth.y).toFixed(2)+' m'}const localized=typeof tr==='function'?tr(info):info;if(localized!==lastSoilInfo){lastSoilInfo=localized;document.getElementById('soilInfo').textContent=localized}
+let info=(kumamotoProfile(terrainMode)?kumamotoProfile(terrainMode).name+' / ':'')+(bucket?'土量 '+Math.round(soil*1000)/1000+' / '+Math.round(capacity*1000)/1000+' m³':'掘削用バケットに交換');if(workMode)info+=' / '+workMode;if(Math.abs(bodyPitch)+Math.abs(bodyRoll)>.008&&workMode!=='車体浮き')info+=' / 車体浮き';if(excavationLoad>.35)info+=' / 負荷 '+Math.min(100,Math.round(excavationLoad*100))+'%';if(s.contact)info+=' / 接地';if(s.active){const g=materialAt(s,tooth.x,tooth.z,heightAt(tooth.x,tooth.z)-.001);info+=' / '+g.name+' / 刃先深さ '+Math.max(0,originalAt(tooth.x,tooth.z)-tooth.y).toFixed(2)+' m / 掘削深さ '+Math.max(0,originalAt(tooth.x,tooth.z)-heightAt(tooth.x,tooth.z)).toFixed(2)+' m'}const localized=typeof tr==='function'?tr(info):info;if(localized!==lastSoilInfo){lastSoilInfo=localized;document.getElementById('soilInfo').textContent=localized}
 }
 let width=0,height=0,profileKey='';
 

@@ -27,8 +27,46 @@ const ASPHALT={name:'アスファルト舗装',resistance:2200,weight:23,tint:0x
 const BASECOURSE={name:'砕石路盤',resistance:155,weight:21,tint:0x9b9b90,slope:.9,slump:.55};
 const LOOSE={name:'ほぐれた土・破砕材',resistance:32,weight:16,tint:0xa58d72,slope:.68,slump:.95};
 const GROUND_TINTS=[0xd9bc97,0xead8bd,0xb9a48b,0x9e9386,0x909299];
+// Kumamoto-inspired synthetic training profiles, not measured borehole logs.
+// Regional geology: Kumamoto City groundwater overview, Forest Management Center regional geology,
+// and Kumamoto Prefectural Museum Aso pyroclastic deposits. Layer depths/strengths below are simulation assumptions.
+const KUMAMOTO_SOILS={
+ black:{name:'黒ボク土',resistance:42,weight:13,tint:0x514238,slope:.80,slump:.65,family:[.38,0]},
+ red:{name:'赤ボク・火山灰質土',resistance:95,weight:15,tint:0xa46c42,slope:1.12,slump:.37,family:[.28,0]},
+ ash:{name:'未固結火砕流堆積物',resistance:155,weight:17,tint:0xb5a58a,slope:1.18,slump:.42,family:[0,.28]},
+ pumice:{name:'軽石・火山礫層',resistance:120,weight:14,tint:0xc0b7a6,slope:.88,slump:.60,family:[0,.72]},
+ tuff:{name:'溶結凝灰岩',resistance:2600,weight:23,tint:0x817e77,slope:100,slump:0,rock:true,family:[0,1]},
+ sand:{name:'砂質土',resistance:65,weight:17,tint:0xc0a67a,slope:.70,slump:.95,family:[0,0]},
+ silt:{name:'軟弱シルト・粘土',resistance:50,weight:15,tint:0x77736a,slope:.83,slump:.64,family:[.88,0]},
+ clay:{name:'粘土層',resistance:165,weight:19,tint:0x92715d,slope:1.48,slump:.24,family:[1,0]},
+ gravel:{name:'砂礫層',resistance:165,weight:20,tint:0xa8a197,slope:.92,slump:.55,family:[0,.80]},
+ dense:{name:'密な段丘砂礫',resistance:285,weight:21,tint:0x938b7b,slope:1.22,slump:.26,family:[0,.9]},
+ masa:{name:'風化花崗岩・真砂土',resistance:115,weight:18,tint:0xc49a63,slope:.87,slump:.62,family:[0,.22]},
+ hard:{name:'強風化岩・硬質地盤',resistance:520,weight:22,tint:0x92816b,slope:1.65,slump:.16,family:[0,.65],entryDepth:.17},
+ lava:{name:'安山岩・溶岩',resistance:3000,weight:26,tint:0x585b5b,slope:100,slump:0,rock:true,family:[0,1]},
+ sediment:{name:'砂岩・頁岩',resistance:2800,weight:25,tint:0x858477,slope:100,slump:0,rock:true,family:[0,1]},
+ fill:{name:'造成盛土',resistance:85,weight:18,tint:0xa69173,slope:.78,slump:.85,family:[.08,.25]}
+};
+const KUMAMOTO_PROFILES=[
+ {name:'菊池台地型',layers:[[.45,'black'],[1.35,'red'],[3.7,'ash'],[5.8,'pumice'],[Infinity,'tuff']]},
+ {name:'植木台地型',layers:[[.65,'black'],[1.8,'red'],[3.5,'pumice'],[6.4,'ash'],[Infinity,'tuff']]},
+ {name:'託麻・段丘型',layers:[[.35,'black'],[1.0,'red'],[4.2,'gravel'],[7.2,'dense'],[Infinity,'ash']]},
+ {name:'阿蘇草原型',layers:[[.85,'black'],[2.0,'red'],[4.4,'pumice'],[6.4,'ash'],[Infinity,'lava']]},
+ {name:'阿蘇火砕流台地型',layers:[[.30,'black'],[.85,'red'],[2.2,'ash'],[3.5,'hard'],[Infinity,'tuff']]},
+ {name:'熊本平野型',layers:[[.6,'fill'],[2.1,'silt'],[4.5,'sand'],[6.3,'gravel'],[Infinity,'ash']]},
+ {name:'玉名・有明沿岸型',layers:[[.7,'fill'],[1.6,'sand'],[5.9,'silt'],[8.4,'clay'],[Infinity,'sand']]},
+ {name:'八代沖積平野型',layers:[[.45,'fill'],[1.55,'silt'],[3.6,'sand'],[7.0,'silt'],[Infinity,'gravel']]},
+ {name:'花崗岩風化山地型',layers:[[.3,'black'],[1.6,'masa'],[3.0,'hard'],[Infinity,'sediment']]},
+ {name:'県南堆積岩山地型',layers:[[.4,'black'],[1.0,'clay'],[2.3,'hard'],[Infinity,'sediment']]}
+];
+function isRock(g){return g===GROUND_TYPES[4]||g.rock===true}
+function kumamotoProfile(mode){return KUMAMOTO_PROFILES[mode-8]}
 function stratumAt(mode,depth,x,z){
- const d=Math.max(0,depth);
+ const d=Math.max(0,depth),profile=kumamotoProfile(mode);
+ if(profile){
+  const wave=.11*Math.sin(x*.36+z*.24+mode)+.08*Math.cos(z*.51-x*.21-mode);
+  for(let i=0;i<profile.layers.length;i++){const [bottom,key]=profile.layers[i];if(d<bottom+wave*Math.min(2,1+i*.22))return KUMAMOTO_SOILS[key]}
+ }
  if(mode===6||mode===7){const slab=mode===6?CONCRETE:ASPHALT;if(d<slab.thickness)return slab;if(d<slab.thickness+.20)return BASECOURSE;return stratumAt(5,d-slab.thickness-.20,x,z)}
  if(mode!==5)return GROUND_TYPES[mode]||GROUND_TYPES[1];
  const wave=.14*Math.sin(x*.32+z*.25)+.09*Math.cos(z*.63-x*.24);
@@ -45,17 +83,17 @@ function diggingForce(s,width,armWeight=.7){
 function entryResistance(s,width,g,alignment=1){
  // Cohesive/cemented ground requires a finite break-in force even at negligible penetration.
  const q=bucketSpec(s),tooth=q&&q.teeth>0?.80:1.38,attack=1+.32*(1-Math.max(0,Math.min(1,alignment)));
- const entryDepth=g===GROUND_TYPES[3]?.17:g.resistance>=230?.055:g.resistance>=135?.035:.012;
+ const entryDepth=g.entryDepth??(g===GROUND_TYPES[3]?.17:g.resistance>=230?.055:g.resistance>=135?.035:.012);
  return Math.max(.05,width)*g.resistance*entryDepth*tooth*attack;
 }
 function soilResistance(s,width,depth,g=groundType(s),alignment=1){return entryResistance(s,width,g,alignment)+width*(g.resistance*depth+g.weight*2.5*depth*depth)}
 function maxBiteDepth(s,width,armWeight=.7,g=groundType(s),alignment=1){
- if(g.paved||g===GROUND_TYPES[4])return 0;
+ if(g.paved||isRock(g))return 0;
  const f=(diggingForce(s,width,armWeight)-entryResistance(s,width,g,alignment))/Math.max(.05,width),a=g.weight*2.5;
  return f<=0?0:2*f/(g.resistance+Math.sqrt(g.resistance*g.resistance+4*a*f));
 }
 function cuttingResponse(s,width,armWeight,g,penetration,alignment,fill=0){
- const available=diggingForce(s,width,armWeight),entry=entryResistance(s,width,g,alignment),blocked=g.paved||g===GROUND_TYPES[4]||entry>=available;
+ const available=diggingForce(s,width,armWeight),entry=entryResistance(s,width,g,alignment),blocked=g.paved||isRock(g)||entry>=available;
  const bite=maxBiteDepth(s,width,armWeight,g,alignment),load=blocked?1.15:soilResistance(s,width,penetration,g,alignment)/available;
  // No arbitrary minimum speed: a too-small machine stalls at break-in pressure.
  const reserve=blocked?0:Math.max(0,1-entry/available),depthRatio=penetration/Math.max(.001,bite);
@@ -227,8 +265,9 @@ function layerForVertex(i,y=heights[i],mode=terrainMode){
  return stratumAt(mode,initial[i]-y,pos.getX(i),pos.getZ(i));
 }
 function familyMix(g){
+ if(g.family)return g.family;
  if(g===STRATA[3]||g===GROUND_TYPES[3])return [1,0];
- if(g===STRATA[2]||g===STRATA[4]||g===BASECOURSE||g===GROUND_TYPES[4]||g.paved)return [0,1];
+ if(g===STRATA[2]||g===STRATA[4]||g===BASECOURSE||isRock(g)||g.paved)return [0,1];
  return [0,0];
 }
 function vertexMix(i){return looseDepth[i]>.0001?[looseClay[i],looseGravel[i]]:familyMix(stratumAt(terrainMode,initial[i]-heights[i],pos.getX(i),pos.getZ(i)))}
@@ -237,7 +276,7 @@ function paintVertex(i){
  const delta=heights[i]-initial[i],variation=.93+.07*Math.sin(i*17.17),g=layerForVertex(i);
  if(terrainMode>=5){soilColor.set(g.tint??0xb99a77).multiplyScalar(variation*(delta<-.04?.9:1));if(g.paved)soilColor.multiplyScalar(1-.22*Math.min(1,damage[i]));}
  else{soilColor.set(GROUND_TINTS[terrainMode]||0xead8bd).lerp(delta<0?cWet:cFresh,Math.min(.6,Math.abs(delta)*1.3)).multiplyScalar(variation)}
- colors.set([soilColor.r,soilColor.g,soilColor.b],i*3);terrainInfo[i*4]=initial[i];terrainInfo[i*4+1]=looseDepth[i];terrainInfo[i*4+2]=looseClay[i];terrainInfo[i*4+3]=looseGravel[i];
+ colors.set([soilColor.r,soilColor.g,soilColor.b],i*3);terrainInfo[i*4]=initial[i];terrainInfo[i*4+1]=looseDepth[i];const mix=terrainMode>=8?vertexMix(i):[looseClay[i],looseGravel[i]];terrainInfo[i*4+2]=mix[0];terrainInfo[i*4+3]=mix[1];
 }
 for(let i=0;i<pos.count;i++){let xx=pos.getX(i),zz=pos.getZ(i);let fade=Math.min(1,Math.max(0,(half-Math.max(Math.abs(xx),Math.abs(zz)))/3));let y=(Math.sin(xx*.38)*Math.cos(zz*.32)*.065+Math.sin(xx*1.4+zz*.7)*.012)*fade;initial[i]=heights[i]=y;pos.setY(i,y);paintVertex(i)}
 geo.setAttribute('color',new T.BufferAttribute(colors,3));geo.setAttribute('terrainInfo',new T.BufferAttribute(terrainInfo,4).setUsage(T.DynamicDrawUsage));geo.setAttribute('fractureInfo',new T.BufferAttribute(fracture,1).setUsage(T.DynamicDrawUsage));geo.computeVertexNormals();geo.computeBoundingSphere();geo.boundingSphere.radius+=40;
@@ -264,7 +303,7 @@ for(let y=0;y<256;y++)for(let x=0;x<256;x++){const p=(y*256+x)*4,n=grainFields.m
 const cutMap=new T.CanvasTexture(cutCanvas);cutMap.colorSpace=T.NoColorSpace;cutMap.wrapS=cutMap.wrapT=T.RepeatWrapping;cutMap.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
 const looseBumps=[0,1,2].map(channel=>{const cv=document.createElement('canvas');cv.width=cv.height=256;const ctx=cv.getContext('2d'),im=ctx.createImageData(256,256);for(let i=0;i<im.data.length;i+=4){const value=cutImage.data[i+channel];im.data[i]=im.data[i+1]=im.data[i+2]=value;im.data[i+3]=255}ctx.putImageData(im,0,0);const tx=new T.CanvasTexture(cv);tx.colorSpace=T.NoColorSpace;tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.repeat.set(3,3);return tx});
 const terrainModeUniform={value:terrainMode};
-groundMaterial.customProgramCacheKey=()=> 'earthwork-soil-material-v56';
+groundMaterial.customProgramCacheKey=()=> 'earthwork-soil-material-v58';
 groundMaterial.onBeforeCompile=shader=>{
  shader.uniforms.cutMap={value:cutMap};shader.uniforms.terrainModeValue=terrainModeUniform;
  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 terrainInfo; attribute float fractureInfo; varying float vFracture; varying vec4 vTerrainInfo; varying vec3 vTerrainPoint;').replace('#include <begin_vertex>','#include <begin_vertex>\nvTerrainInfo=terrainInfo; vFracture=fractureInfo; vTerrainPoint=position;');
@@ -310,7 +349,8 @@ groundMaterial.onBeforeCompile=shader=>{
  vec3 soilRawN=abs(normalize(cross(dFdx(vTerrainPoint),dFdy(vTerrainPoint))));
  vec3 soilBlend=pow(soilRawN,vec3(4.0));soilBlend/=max(.0001,soilBlend.x+soilBlend.y+soilBlend.z);
  vec3 soilFamily;float soilBand,soilIntact;
- vec3 soilBase=soilTint(terrainModeValue,soilDepth,vTerrainPoint,soilFamily,soilBand,soilIntact);
+ vec3 soilBase;
+ if(terrainModeValue>=7.5){soilBase=vColor.rgb;soilFamily=vec3(max(0.0,1.0-vTerrainInfo.z-vTerrainInfo.w),vTerrainInfo.z,vTerrainInfo.w);soilBand=0.0;soilIntact=0.0;}else{soilBase=soilTint(terrainModeValue,soilDepth,vTerrainPoint,soilFamily,soilBand,soilIntact);}
  vec3 deposited=vec3(max(0.0,1.0-vTerrainInfo.z-vTerrainInfo.w),vTerrainInfo.z,vTerrainInfo.w);
  soilFamily=mix(soilFamily,deposited,soilLoose);soilFamily/=max(.001,soilFamily.x+soilFamily.y+soilFamily.z);
  vec3 soilFillTint=soilFamily.x*vec3(.39,.25,.125)+soilFamily.y*vec3(.32,.16,.083)+soilFamily.z*vec3(.33,.32,.29);
@@ -351,8 +391,8 @@ function pavementTexture(concrete){
  const tx=new T.CanvasTexture(cv);tx.colorSpace=T.SRGBColorSpace;tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.repeat.set(terrainSize/(concrete?3:1.2),terrainSize/(concrete?3:1.2));return tx;
 }
 const pavementMaps=[pavementTexture(true),pavementTexture(false)];let earthMap=detail,earthBump=detail;
-function applyTerrainTexture(){const tx=terrainMode===6?pavementMaps[0]:terrainMode===7?pavementMaps[1]:earthMap;groundMaterial.map=tx;groundMaterial.bumpMap=terrainMode>=6?tx:earthBump;groundMaterial.bumpScale=terrainMode===6?.004:terrainMode===7?.009:.025;groundMaterial.needsUpdate=true}
-function setTerrainMode(mode){if(!Number.isInteger(mode)||mode<0||mode>7)mode=1;if(mode===terrainMode)return;terrainMode=mode;terrainModeUniform.value=mode;for(let i=0;i<heights.length;i++)paintVertex(i);geo.attributes.color.needsUpdate=true;geo.attributes.terrainInfo.needsUpdate=true;geo.attributes.fractureInfo.needsUpdate=true;applyTerrainTexture()}
+function applyTerrainTexture(){const tx=terrainMode===6?pavementMaps[0]:terrainMode===7?pavementMaps[1]:earthMap;groundMaterial.map=tx;groundMaterial.bumpMap=terrainMode===6||terrainMode===7?tx:earthBump;groundMaterial.bumpScale=terrainMode===6?.004:terrainMode===7?.009:.025;groundMaterial.needsUpdate=true}
+function setTerrainMode(mode){if(!Number.isInteger(mode)||mode<0||mode>17)mode=1;if(mode===terrainMode)return;terrainMode=mode;terrainModeUniform.value=mode;for(let i=0;i<heights.length;i++)paintVertex(i);geo.attributes.color.needsUpdate=true;geo.attributes.terrainInfo.needsUpdate=true;geo.attributes.fractureInfo.needsUpdate=true;applyTerrainTexture()}
 let photoAssetsReady=Promise.resolve(false);
 if(typeof EARTH_PHOTOS!=='undefined'){
  const loader=new T.TextureLoader();
@@ -386,7 +426,7 @@ function brush(xx,zz,r,fn){let ix=Math.round((xx+half)/step),iz=Math.round((zz+h
 function relaxSoil(dt){
 if(dt<=0)return;let batch=Array.from(unstable).slice(0,360);
 for(const i of batch){unstable.delete(i);let ix=i%stride,iz=Math.floor(i/stride);if(ix<2||ix>subdivisions-2||iz<2||iz>subdivisions-2)continue;
-for(const j of [i-1,i+1,i-stride,i+stride,i-stride-1,i-stride+1,i+stride-1,i+stride+1]){let d=heights[i]-heights[j],src=d>0?i:j,g=layerForVertex(src);if(g.paved||g===GROUND_TYPES[4])continue;const mix=vertexMix(src),isLoose=looseDepth[src]>.0001,slope=isLoose?.69+.31*mix[0]+.13*mix[1]:(g.slope??.66),slump=isLoose?1-.65*mix[0]-.18*mix[1]:(g.slump??1),maxSlope=step*(Math.abs(j-i)>1&&Math.abs(j-i)!==stride?Math.SQRT2:1)*slope*(isLoose?1:1.18);if(Math.abs(d)>maxSlope+.004){let move=(Math.abs(d)-maxSlope)*Math.min(.18,dt*(isLoose?4.0:1.35)*slump)*Math.sign(d);change(i,heights[i]-move,undefined,undefined,mix);change(j,heights[j]+move,undefined,undefined,mix)}}}}
+for(const j of [i-1,i+1,i-stride,i+stride,i-stride-1,i-stride+1,i+stride-1,i+stride+1]){let d=heights[i]-heights[j],src=d>0?i:j,g=layerForVertex(src);if(g.paved||isRock(g))continue;const mix=vertexMix(src),isLoose=looseDepth[src]>.0001,slope=isLoose?.69+.31*mix[0]+.13*mix[1]:(g.slope??.66),slump=isLoose?1-.65*mix[0]-.18*mix[1]:(g.slump??1),maxSlope=step*(Math.abs(j-i)>1&&Math.abs(j-i)!==stride?Math.SQRT2:1)*slope*(isLoose?1:1.18);if(Math.abs(d)>maxSlope+.004){let move=(Math.abs(d)-maxSlope)*Math.min(.18,dt*(isLoose?4.0:1.35)*slump)*Math.sign(d);change(i,heights[i]-move,undefined,undefined,mix);change(j,heights[j]+move,undefined,undefined,mix)}}}}
 function refreshTerrain(){if(!dirty)return;pos.needsUpdate=true;geo.attributes.color.needsUpdate=true;geo.attributes.terrainInfo.needsUpdate=true;geo.attributes.fractureInfo.needsUpdate=true;let now=performance.now();if(now-lastNormals>80){geo.computeVertexNormals();lastNormals=now;dirty=false}}
 
 const earth=mat(0x8f785a,1),grass=mat(0x68764b,1),pine=mat(0x405a38,1),bark=mat(0x6a5440,1),stone=mat(0x77766a,1);
@@ -1001,7 +1041,7 @@ function editStrip(p,axis,width,floor,limit,depth,s,armWeight=.7,alignment=1,bre
  let volume=0;
  for(const [i,w] of cells){
   const old=heights[i],g=layerForVertex(i,old,s?Number(s.groundType):terrainMode);
-  if(g.paved||g===GROUND_TYPES[4]||(s&&maxBiteDepth(s,width,armWeight,g,alignment)<=0))continue;
+  if(g.paved||isRock(g)||(s&&maxBiteDepth(s,width,armWeight,g,alignment)<=0))continue;
   const layerLimit=looseDepth[i]>.0001?old-looseDepth[i]:-Infinity,available=Math.max(0,old-Math.max(floor,layerLimit));
   let rate=1;
   if(breaking&&available>1e-6&&looseDepth[i]<.0001){
@@ -1011,7 +1051,7 @@ function editStrip(p,axis,width,floor,limit,depth,s,armWeight=.7,alignment=1,bre
    crackCell(i,limit*w*(5+8*cohesion));
    rate=1-cohesion*.32+cohesion*.48*grain+cohesion*.26*fracture[i];
    // Damage adjoining banks only when a real blade contact occurs; they remain solid until cut.
-   if(cohesion>.18)for(const j of [i-1,i+1,i-stride,i+stride])if(j>=0&&j<heights.length&&looseDepth[j]<.0001&&Math.abs(heights[j]-old)<.35&&!layerForVertex(j).paved&&layerForVertex(j)!==GROUND_TYPES[4])crackCell(j,limit*w*cohesion*.75);
+   if(cohesion>.18)for(const j of [i-1,i+1,i-stride,i+stride])if(j>=0&&j<heights.length&&looseDepth[j]<.0001&&Math.abs(heights[j]-old)<.35&&!layerForVertex(j).paved&&!isRock(layerForVertex(j)))crackCell(j,limit*w*cohesion*.75);
   }
   const d=Math.min(available,limit*w*rate);if(d>0){change(i,old-d);volume+=d*step*step}
  }
@@ -1135,7 +1175,7 @@ function jackAgainstGround(prev,requested){
  if(requested.b>=prev.b-1e-9||Math.abs(requested.a-prev.a)+Math.abs(requested.k-prev.k)>.002||Math.abs(requested.x-prev.x)+Math.abs(requested.z-prev.z)>.002)return null;
  const old=contactProfile(prev),target=contactProfile(requested);if(!old||!target)return null;
  const pt=target.edgeGap<target.backGap?target.lip:target.back,g=materialAt(requested,pt.x,pt.z,heightAt(pt.x,pt.z)-.001);
- if(!(g.paved||g===GROUND_TYPES[4]||g.resistance>=230)||Math.min(target.edgeGap,target.backGap)>-.001)return null;
+ if(!(g.paved||isRock(g)||g.resistance>=230)||Math.min(target.edgeGap,target.backGap)>-.001)return null;
  const p=machineProfile(prev),reach=Math.hypot(pt.x+prev.x,pt.z-prev.z),support=Math.min(p.width*.48,p.track*.49);
  const [bucket,arm]=DIG_FORCE[MACHINE_PROFILES.indexOf(p)],available=(bucket*.70+arm*.30)*.85,required=machineWeight(prev)*support/Math.max(support,reach+support);
  if(available<required||reach<support*.9)return null;
@@ -1239,7 +1279,7 @@ function breakerStep(s,dt){
  const tip=tool.localToWorld(v(0,0,1.32)),axis=tool.localToWorld(v(0,0,1)).sub(tool.localToWorld(v(0,0,0))).normalize();
  if(axis.y>-.55||Math.abs(tip.y-heightAt(tip.x,tip.z))>Math.max(.10,s.scale*.14))return;
  const radius=Math.max(step*.80,Math.min(.42,s.scale*.23)),power=Math.max(.45,Math.sqrt(machineProfile(s).capacity/.28));let hit=false;
- brush(tip.x,tip.z,radius,(i,w)=>{const g=layerForVertex(i);if(!g.paved&&g!==GROUND_TYPES[4])return;hit=true;damage[i]+=dt*power*(.55+w*.9)*(g===ASPHALT?3.3:g===CONCRETE?1.6:.65);if(damage[i]>=1){const remaining=g.paved?Math.max(.01,g.thickness-Math.max(0,initial[i]-heights[i])):.12;looseDepth[i]=Math.max(looseDepth[i],remaining);looseClay[i]=0;looseGravel[i]=1;damage[i]=0;unstable.add(i)}paintVertex(i);dirty=true});
+ brush(tip.x,tip.z,radius,(i,w)=>{const g=layerForVertex(i);if(!g.paved&&!isRock(g))return;hit=true;damage[i]+=dt*power*(.55+w*.9)*(g===ASPHALT?3.3:g===CONCRETE?1.6:.65);if(damage[i]>=1){const remaining=g.paved?Math.max(.01,g.thickness-Math.max(0,initial[i]-heights[i])):.12;looseDepth[i]=Math.max(looseDepth[i],remaining);looseClay[i]=0;looseGravel[i]=1;damage[i]=0;unstable.add(i)}paintVertex(i);dirty=true});
  if(hit){workMode='破砕';excavationLoad=.8;chisel.position.z=.96+Math.sin(performance.now()*.045)*.025}
 }
 function soilStep(s){
@@ -1277,7 +1317,7 @@ previousTip=tooth.clone();
 intake.count=0;incoming.length=0;breakerStep(s,dt);animateSoil(dt);const bw=spec?.W??.77,angle=s.b+s.a+s.k;
 updateCarriedMaterial();updateFill(bucket?Math.min(1,Math.max(0,soil)/capacity):0,bw,fillUpY/fillNorm,fillUpZ/fillNorm,performance.now());
 relaxSoil(dt);refreshTerrain();
-let info=bucket?'土量 '+Math.round(soil*1000)/1000+' / '+Math.round(capacity*1000)/1000+' m³':'掘削用バケットに交換';if(workMode)info+=' / '+workMode;if(Math.abs(bodyPitch)+Math.abs(bodyRoll)>.008&&workMode!=='車体浮き')info+=' / 車体浮き';if(excavationLoad>.35)info+=' / 負荷 '+Math.min(100,Math.round(excavationLoad*100))+'%';if(s.contact)info+=' / 接地';if(s.active){const g=materialAt(s,tooth.x,tooth.z,heightAt(tooth.x,tooth.z)-.001);info+=' / '+g.name+' / 深さ '+Math.max(0,originalAt(tooth.x,tooth.z)-tooth.y).toFixed(2)+' m'}const localized=typeof tr==='function'?tr(info):info;if(localized!==lastSoilInfo){lastSoilInfo=localized;document.getElementById('soilInfo').textContent=localized}
+let info=(kumamotoProfile(terrainMode)?kumamotoProfile(terrainMode).name+' / ':'')+(bucket?'土量 '+Math.round(soil*1000)/1000+' / '+Math.round(capacity*1000)/1000+' m³':'掘削用バケットに交換');if(workMode)info+=' / '+workMode;if(Math.abs(bodyPitch)+Math.abs(bodyRoll)>.008&&workMode!=='車体浮き')info+=' / 車体浮き';if(excavationLoad>.35)info+=' / 負荷 '+Math.min(100,Math.round(excavationLoad*100))+'%';if(s.contact)info+=' / 接地';if(s.active){const g=materialAt(s,tooth.x,tooth.z,heightAt(tooth.x,tooth.z)-.001);info+=' / '+g.name+' / 深さ '+Math.max(0,originalAt(tooth.x,tooth.z)-tooth.y).toFixed(2)+' m'}const localized=typeof tr==='function'?tr(info):info;if(localized!==lastSoilInfo){lastSoilInfo=localized;document.getElementById('soilInfo').textContent=localized}
 }
 let width=0,height=0,profileKey='';
 

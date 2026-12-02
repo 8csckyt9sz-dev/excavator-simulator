@@ -236,6 +236,7 @@ for(let y=0;y<256;y++)for(let x=0;x<256;x++){const p=(y*256+x)*4,n=grainFields.m
  cutImage.data[p+2]=stoneField(x,y)+n[3]*22+fine*12;cutImage.data[p+3]=255;
 }cutCtx.putImageData(cutImage,0,0);
 const cutMap=new T.CanvasTexture(cutCanvas);cutMap.colorSpace=T.NoColorSpace;cutMap.wrapS=cutMap.wrapT=T.RepeatWrapping;cutMap.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+const looseBumps=[0,1,2].map(channel=>{const cv=document.createElement('canvas');cv.width=cv.height=256;const ctx=cv.getContext('2d'),im=ctx.createImageData(256,256);for(let i=0;i<im.data.length;i+=4){const value=cutImage.data[i+channel];im.data[i]=im.data[i+1]=im.data[i+2]=value;im.data[i+3]=255}ctx.putImageData(im,0,0);const tx=new T.CanvasTexture(cv);tx.colorSpace=T.NoColorSpace;tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.repeat.set(3,3);return tx});
 const terrainModeUniform={value:terrainMode};
 groundMaterial.customProgramCacheKey=()=> 'earthwork-soil-material-v51';
 groundMaterial.onBeforeCompile=shader=>{
@@ -627,9 +628,15 @@ function hydraulicSamples(s){
  for(let j=0;j<24;j++){const theta=j*Math.PI/12,ny=Math.cos(theta),nz=Math.sin(theta);for(const side of [-1,0,1]){let best=null,score=-Infinity;for(const p of points){const x=p.y*ny+p.z*nz+side*p.x*.35;if(x>score){score=x;best=p}}if(best)result.push([best.x,best.y,best.z,0])}}
  hydraulicCache.set(key,result);return result;
 }
-const soilMat=weathered(new T.MeshStandardMaterial({color:0x967b60,roughness:1,side:T.DoubleSide}),2);
+const soilMat=weathered(new T.MeshStandardMaterial({color:0x967b60,roughness:1,bumpMap:looseBumps[0],bumpScale:.025,side:T.DoubleSide}),2);
 const carried=mesh(tool,new T.BufferGeometry(),soilMat,0,0,0,false);carried.visible=false;
-const clodGeo=new T.IcosahedronGeometry(1,1),clodMat=weathered(mat(0x927556,1),2);
+const clodGeo=new T.IcosahedronGeometry(1,1),clodMat=weathered(mat(0xffffff,1),2);
+const clodPos=clodGeo.attributes.position;for(let i=0;i<clodPos.count;i++){const x=clodPos.getX(i),y=clodPos.getY(i),z=clodPos.getZ(i),r=.87+.17*Math.sin(x*14.7+y*19.1+z*9.7)*Math.cos(z*12.7-y*5.9);clodPos.setXYZ(i,x*r,y*r,z*r)}clodGeo.computeVertexNormals();
+const sandTint=new T.Color(0x9e794b),clayTint=new T.Color(0x79503b),gravelTint=new T.Color(0x85817a),clodTint=new T.Color();
+function mixedTint(clay,gravel){const sand=Math.max(0,1-clay-gravel);return clodTint.setRGB(sandTint.r*sand+clayTint.r*clay+gravelTint.r*gravel,sandTint.g*sand+clayTint.g*clay+gravelTint.g*gravel,sandTint.b*sand+clayTint.b*clay+gravelTint.b*gravel)}
+let lastLooseFamily=-1;
+function updateCarriedMaterial(){if(soil<=.00001)return;const clay=soilClay/soil,gravel=soilGravel/soil,sand=Math.max(0,1-clay-gravel),family=clay>sand&&clay>=gravel?1:gravel>sand?2:0;soilMat.color.copy(mixedTint(clay,gravel));soilMat.roughness=.98-.20*clay;soilMat.bumpScale=.018+.022*gravel-.008*clay;if(family!==lastLooseFamily){lastLooseFamily=family;soilMat.bumpMap=looseBumps[family]}}
+
 const intake=new T.InstancedMesh(clodGeo,clodMat,64),falling=new T.InstancedMesh(clodGeo,clodMat,96);
 intake.count=falling.count=0;intake.frustumCulled=falling.frustumCulled=false;tool.add(intake);scene.add(falling);
 const clodDummy=new T.Object3D(),incoming=[],drops=[];
@@ -642,7 +649,7 @@ function updateFill(f,bw,ny,nz,now){carried.visible=f>.002;if(!carried.visible)r
 function deposit(xx,zz,amount,radius,mix){let cells=[],total=0;brush(xx,zz,radius,(i,w)=>{cells.push([i,w]);total+=w});if(total<=0)return false;for(const [i,w] of cells)change(i,heights[i]+amount*w/total/(step*step),undefined,undefined,mix);return true}
 function launchDrops(amount,bw,s,cap){if(amount<=0||drops.length>=96)return 0;let n=Math.min(96-drops.length,Math.max(1,Math.min(12,Math.ceil(amount/(cap*.006)))));for(let i=0;i<n;i++){let start=tool.localToWorld(v((rnd()-.5)*bw*.76,fillSpec?fillSpec.lip[1]:.10,fillSpec?fillSpec.lip[0]:.74));let end=tool.localToWorld(v(0,fillSpec?fillSpec.lip[1]+fillSpec.normalY*.5:-.32,fillSpec?fillSpec.lip[0]+fillSpec.normalZ*.5:.95)),origin=tool.localToWorld(v(0,0,0));let vel=end.sub(origin).normalize().multiplyScalar(.18+rnd()*.45);vel.y-=.15;drops.push({p:start,vel,amount:amount/n,mass:amount/n*(soil>0?soilMass/soil:0),mix:soil>0?[soilClay/soil,soilGravel/soil]:[0,0],r:Math.max(.012,Math.cbrt(amount/n)*.48),life:0,spread:Math.max(step*1.15,bw*s.scale*.18)})}return amount}
 function animateSoil(dt){intake.count=0;incoming.length=0;
-for(let i=drops.length-1;i>=0;i--){let p=drops[i],previousY=p.p.y;p.life+=dt;p.vel.y-=9.81*dt;p.p.addScaledVector(p.vel,dt);if(courseLanding(p,previousY)){drops.splice(i,1);continue}if(p.p.y<=heightAt(p.p.x,p.p.z)+p.r*.4||p.life>4){courseGroundLanding(p);if(!deposit(p.p.x,p.p.z,p.amount,p.spread,p.mix))deposit(Math.max(-half+.5,Math.min(half-.5,p.p.x)),Math.max(-half+.5,Math.min(half-.5,p.p.z)),p.amount,p.spread,p.mix);drops.splice(i,1)}}falling.count=drops.length;drops.forEach((p,i)=>{clodDummy.position.copy(p.p);clodDummy.scale.set(p.r,p.r*.85,p.r*.9);clodDummy.rotation.set(p.life*5,i,p.life*3);clodDummy.updateMatrix();falling.setMatrixAt(i,clodDummy.matrix)});falling.instanceMatrix.needsUpdate=true;}
+for(let i=drops.length-1;i>=0;i--){let p=drops[i],previousY=p.p.y;p.life+=dt;p.vel.y-=9.81*dt;p.p.addScaledVector(p.vel,dt);if(courseLanding(p,previousY)){drops.splice(i,1);continue}if(p.p.y<=heightAt(p.p.x,p.p.z)+p.r*.4||p.life>4){courseGroundLanding(p);if(!deposit(p.p.x,p.p.z,p.amount,p.spread,p.mix))deposit(Math.max(-half+.5,Math.min(half-.5,p.p.x)),Math.max(-half+.5,Math.min(half-.5,p.p.z)),p.amount,p.spread,p.mix);drops.splice(i,1)}}falling.count=drops.length;drops.forEach((p,i)=>{clodDummy.position.copy(p.p);clodDummy.scale.set(p.r,p.r*.85,p.r*.9);clodDummy.rotation.set(p.life*5,i,p.life*3);clodDummy.updateMatrix();falling.setMatrixAt(i,clodDummy.matrix);falling.setColorAt(i,mixedTint(p.mix?.[0]||0,p.mix?.[1]||0))});falling.instanceMatrix.needsUpdate=true;if(falling.instanceColor)falling.instanceColor.needsUpdate=true;}
 
 const courseObjects=group(scene);let course=null,courseBlocked=false;
 const markYellow=mat(0xf0bd31,.7),markGreen=mat(0x6dd9a0,.7),barrierMat=mat(0xe7a13b,.85);
@@ -1105,7 +1112,7 @@ pendingCut=0;
 }
 previousTip=tooth.clone();
 breakerStep(s,dt);animateSoil(dt);const bw=spec?.W??.77,angle=s.b+s.a+s.k;
-updateFill(bucket?Math.min(1,Math.max(0,soil)/capacity):0,bw,Math.cos(angle),Math.sin(angle),performance.now());
+updateCarriedMaterial();updateFill(bucket?Math.min(1,Math.max(0,soil)/capacity):0,bw,Math.cos(angle),Math.sin(angle),performance.now());
 relaxSoil(dt);refreshTerrain();
 let info=bucket?'土量 '+Math.round(soil*1000)/1000+' / '+Math.round(capacity*1000)/1000+' m³':'掘削用バケットに交換';if(workMode)info+=' / '+workMode;if(excavationLoad>.35)info+=' / 負荷 '+Math.min(100,Math.round(excavationLoad*100))+'%';if(s.contact)info+=' / 接地';if(s.active){const g=materialAt(s,tooth.x,tooth.z,heightAt(tooth.x,tooth.z)-.001);info+=' / '+g.name+' / 深さ '+Math.max(0,originalAt(tooth.x,tooth.z)-tooth.y).toFixed(2)+' m'}const localized=typeof tr==='function'?tr(info):info;if(localized!==lastSoilInfo){lastSoilInfo=localized;document.getElementById('soilInfo').textContent=localized}
 }

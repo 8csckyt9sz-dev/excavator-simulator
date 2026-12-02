@@ -427,7 +427,7 @@ function brush(xx,zz,r,fn){let ix=Math.round((xx+half)/step),iz=Math.round((zz+h
 function relaxSoil(dt){
 if(dt<=0)return;let batch=Array.from(unstable).slice(0,360);
 for(const i of batch){unstable.delete(i);let ix=i%stride,iz=Math.floor(i/stride);if(ix<2||ix>subdivisions-2||iz<2||iz>subdivisions-2)continue;
-for(const j of [i-1,i+1,i-stride,i+stride,i-stride-1,i-stride+1,i+stride-1,i+stride+1]){let d=heights[i]-heights[j],src=d>0?i:j,g=layerForVertex(src);if(g.paved||isRock(g))continue;const mix=vertexMix(src),isLoose=looseDepth[src]>.0001,slope=isLoose?.69+.31*mix[0]+.13*mix[1]:(g.slope??.66),slump=isLoose?1-.65*mix[0]-.18*mix[1]:(g.slump??1),maxSlope=step*(Math.abs(j-i)>1&&Math.abs(j-i)!==stride?Math.SQRT2:1)*slope*(isLoose?1:1.18);if(Math.abs(d)>maxSlope+.004){let move=(Math.abs(d)-maxSlope)*Math.min(.18,dt*(isLoose?4.0:1.35)*slump)*Math.sign(d);change(i,heights[i]-move,undefined,undefined,mix);change(j,heights[j]+move,undefined,undefined,mix)}}}}
+for(const j of [i-1,i+1,i-stride,i+stride,i-stride-1,i-stride+1,i+stride-1,i+stride+1]){let d=heights[i]-heights[j],src=d>0?i:j,g=layerForVertex(src);if(g.paved||isRock(g))continue;const mix=vertexMix(src),isLoose=looseDepth[src]>.0001,slope=isLoose?.69+.31*mix[0]+.13*mix[1]:(g.slope??.66),slump=isLoose?1-.65*mix[0]-.18*mix[1]:(g.slump??1),maxSlope=step*(Math.abs(j-i)>1&&Math.abs(j-i)!==stride?Math.SQRT2:1)*slope*(isLoose?1:1.65);if(Math.abs(d)>maxSlope+.004){let move=(Math.abs(d)-maxSlope)*Math.min(.18,dt*(isLoose?4.0:.55)*slump)*Math.sign(d);change(i,heights[i]-move,undefined,undefined,mix);change(j,heights[j]+move,undefined,undefined,mix)}}}}
 function refreshTerrain(){if(!dirty)return;pos.needsUpdate=true;geo.attributes.color.needsUpdate=true;geo.attributes.terrainInfo.needsUpdate=true;geo.attributes.fractureInfo.needsUpdate=true;let now=performance.now();if(now-lastNormals>80){geo.computeVertexNormals();lastNormals=now;dirty=false}}
 
 const earth=mat(0x8f785a,1),grass=mat(0x68764b,1),pine=mat(0x405a38,1),bark=mat(0x6a5440,1),stone=mat(0x77766a,1);
@@ -1086,12 +1086,31 @@ function gradeStrip(prev,next,p,g){
  return removed;
 }
 
+function sweptBucketFloor(s,spec,edge,prior,includeShell){
+ const map=new Map(),sc=s.scale,width=spec.W*sc,axis=edge.axis;
+ function add(pt,r){
+  for(const [i,w] of edgeWeights(pt.x,pt.z,axis.x,axis.z,width,r).cells){
+   // Nearby grid points support the continuous collision interpolation.
+   const floor=pt.y+.015*sc+(1-w)*step*.24;
+   if(!map.has(i)||floor<map.get(i))map.set(i,floor);
+  }
+ }
+ add(edge.lip,Math.max(step,Math.hypot(edge.lip.x-prior.lip.x,edge.lip.z-prior.lip.z)+step*.6));
+ if(includeShell){
+  const curve=[...spec.shell,[spec.tip[1],spec.tip[0]]];
+  for(let i=0;i<curve.length-1;i++){
+   const [z0,y0]=curve[i],[z1,y1]=curve[i+1],count=Math.max(1,Math.ceil(Math.hypot(z1-z0,y1-y0)*sc/(step*.45)));
+   for(let j=0;j<=count;j++){const t=j/count;add(toolPoint(s,0,y0+(y1-y0)*t,z0+(z1-z0)*t),step*.8)}
+  }
+ }
+ return map;
+}
 function preCut(prev,next){
  const old=contactProfile(prev),p=contactProfile(next);if(!p||!old)return '';
  const dx=p.lip.x-old.lip.x,dz=p.lip.z-old.lip.z,dy=p.lip.y-old.lip.y,horiz=Math.hypot(dx,dz),travel=Math.hypot(horiz,dy),width=p.bw*next.scale;
  const pressing=next.b<prev.b-1e-8&&dy<-.000001,actuated=Math.abs(next.a-prev.a)+Math.abs(next.k-prev.k)>1e-8||pressing,closing=next.k<prev.k-1e-8,pulling=next.a<prev.a-1e-8;
  if(travel<1e-8)return '';
- const grade=gradingMotion(prev,next,old,p);if(grade){const removed=gradeStrip(prev,next,p,grade);return removed>0?'整地':'背面接地'}
+ const grade=gradingMotion(prev,next,old,p);if(grade&&!(next.att!==1&&closing&&p.edgeGap<.025*next.scale)){const removed=gradeStrip(prev,next,p,grade);return removed>0?'整地':'背面接地'}
  if(!actuated)return '';
  const angle=next.b+next.a+next.k,t=next.yaw+next.swing,sc=next.scale;
  const forward=-Math.sin(t)*dx+Math.cos(t)*dz;
@@ -1099,9 +1118,10 @@ function preCut(prev,next){
  const into=forward*mouthZ+dy*mouthY;
  const shallow=horiz>1e-7&&Math.abs(dy)<horiz*.70;
  const lipFirst=p.edgeGap<p.backGap-.006*sc;
+ const engaged=(closing||pulling)&&into>travel*.045&&Math.min(p.edgeGap,p.backGap)<.012*sc&&(p.edgeGap<.08*sc||old.edgeGap<.025*sc);
  const shallowCut=shallow&&pulling&&forward<0&&mouthZ<-.10&&lipFirst&&p.edgeGap<.012*sc&&p.edgeGap>-.20*sc;
  const toothEntry=pressing&&lipFirst&&p.edgeGap<.012*sc&&mouthY<-.25&&into>travel*.20;
- const deepCut=((closing||pulling)&&into>travel*.065||toothEntry)&&p.edgeGap<.012*sc&&lipFirst;
+ const deepCut=engaged||toothEntry;
  const heel=p.backGap<.045*sc&&(p.backGap<=p.edgeGap+.008*sc||(!shallowCut&&!deepCut&&p.backDown));
  if(heel&&!shallowCut&&!deepCut){
   const gx=p.back.x-old.back.x,gz=p.back.z-old.back.z,gy=p.back.y-old.back.y,slide=Math.hypot(gx,gz);
@@ -1120,39 +1140,34 @@ function preCut(prev,next){
  for(let j=1;j<=n;j++){
   const q={...next};for(const key of ['x','z','yaw','swing','b','a','k'])q[key]=prev[key]+(next[key]-prev[key])*j/n;
   const edge=contactProfile(q);
-  if(edge.edgeGap>=-.0003*sc||edge.edgeGap>=edge.backGap-.004*sc){prior=edge;continue}
+  if(Math.min(edge.edgeGap,edge.backGap)>=-.0003*sc||(!scooping&&edge.edgeGap>=edge.backGap-.004*sc)){prior=edge;continue}
   const center={x:(edge.lip.x+prior.lip.x)*.5,z:(edge.lip.z+prior.lip.z)*.5};
   const sx=edge.lip.x-prior.lip.x,sz=edge.lip.z-prior.lip.z,sy=edge.lip.y-prior.lip.y,stroke=Math.hypot(sx,sz,sy);
   let penetration=0;for(let k=0;k<9;k++){const off=(k/8-.5)*width;penetration+=Math.max(0,heightAt(edge.lip.x+edge.axis.x*off,edge.lip.z+edge.axis.z*off)-edge.lip.y)}penetration/=9;
   const g=materialAt(q,edge.lip.x,edge.lip.z,heightAt(edge.lip.x,edge.lip.z)-.001),bite=maxBiteDepth(q,width,aw,g,alignment);
-  if(bite<=0||penetration<.0003*sc){prior=edge;continue}
+  if(bite<=0||(!scooping&&penetration<.0003*sc)){prior=edge;continue}
   const curl=closing?Math.abs(next.k-prev.k)*Math.hypot(...spec.tip)*sc/n:0,pull=pulling?Math.max(0,-forward)/n:0;
   const advance=scooping?Math.min(stroke,Math.max(0,into)/n+curl*.28,pull+curl):Math.min(stroke,Math.max(0,-sy));
   // Face thickness includes the continuous swept shell immediately behind the teeth,
   // limited by available digging force and the actual depth of contact.
-  const cutDepth=Math.min(bite,penetration);
-  const footprint=Math.max(step*.72,Math.hypot(sx,sz)+Math.min(spec.D*sc*.18,step*.8));
-  const cells=edgeWeights(center.x,center.z,edge.axis.x,edge.axis.z,width,footprint).cells;
+  const cutDepth=Math.min(bite,Math.max(penetration,-edge.backGap,0));
+  const envelope=sweptBucketFloor(q,spec,edge,prior,scooping&&engaged);
   const plan=[];let potential=0;
-  for(const [i,w] of cells){
-   const before=heights[i],material=layerForVertex(i,before,Number(q.groundType));
-   const localBite=maxBiteDepth(q,width,aw,material,alignment);
+  for(const [i,targetY] of envelope){
+   const before=heights[i],material=layerForVertex(i,before,Number(q.groundType)),localBite=maxBiteDepth(q,width,aw,material,alignment);
    if(localBite<=0)continue;
-   const maxDepth=Math.min(localBite,Math.max(.001,stroke*2.8));
-   const limit=looseDepth[i]>.0001?before-looseDepth[i]:-Infinity;
-   const floor=Math.max(limit,edge.lip.y);
-   const d=Math.min(Math.max(0,before-floor),maxDepth)*w;
+   const maxDepth=Math.min(localBite,Math.max(.001,stroke*3.8)),limit=looseDepth[i]>.0001?before-looseDepth[i]:-Infinity;
+   const d=Math.min(Math.max(0,before-Math.max(limit,targetY)),maxDepth);
    if(d<=1e-9)continue;
    const mix=vertexMix(i),cohesion=Math.min(.85,(material.resistance>=230?.38:.08)+mix[0]*.40+mix[1]*.12);
-   const grain=.5+.5*Math.sin(i*12.9898+Math.floor(before*13)*78.233);
-   const rough=1-cohesion*.18+cohesion*.32*grain;
-   plan.push({i,before,d:d*rough,mix,material,cohesion});potential+=d*rough*step*step;
+   plan.push({i,before,d,mix,material,cohesion});potential+=d*step*step;
   }
   if(potential<=0){prior=edge;continue}
-  // A scoop cannot remove material it cannot hold. Teeth-only contact displaces a
-  // narrow amount into a broad local berm instead of creating two artificial ridges.
-  const swept=width*advance*cutDepth*(scooping?1.18:.36);
-  const budget=scooping?Math.min(Math.max(0,cap-soil-taken),swept,potential):Math.min(swept,potential);
+  // Heightfield cells are finite: the old tiny swept-volume cap undercut the clearance
+  // required for the bucket's actual shape, leaving its shell stuck against the bank.
+  // Remove only contacted cells, with a local force-limited increment and available bucket volume.
+  const swept=width*Math.max(advance,stroke*.25)*cutDepth;
+  const budget=scooping?Math.min(Math.max(0,cap-soil-taken),potential):Math.min(potential,Math.max(swept, potential*.35));
   const ratio=Math.max(0,Math.min(1,budget/potential));
   for(const cell of plan){
    const {i,before,d,mix,material,cohesion}=cell,vol=d*ratio*step*step;
@@ -1198,12 +1213,12 @@ function resolveMotion(prev,next){
  if(old&&target&&(next.a<prev.a-1e-8||next.k<prev.k-1e-8||next.b<prev.b-1e-8)){
   const dx=target.lip.x-old.lip.x,dz=target.lip.z-old.lip.z,dy=target.lip.y-old.lip.y,travel=Math.hypot(dx,dz,dy),horizontal=Math.hypot(dx,dz),width=target.bw*next.scale;
   const angle=next.b+next.a+next.k,t=next.yaw+next.swing,forward=-Math.sin(t)*dx+Math.cos(t)*dz,mz=-target.ny*Math.sin(angle)+target.nz*Math.cos(angle),my=target.ny*Math.cos(angle)+target.nz*Math.sin(angle);
-  if(travel>1e-7&&target.edgeGap<.008*next.scale&&target.edgeGap<target.backGap-.006*next.scale&&(forward*mz+dy*my>travel*.055||(forward<0&&mz<-.1&&Math.abs(dy)<horizontal*.7))){
+  if(travel>1e-7&&Math.min(target.edgeGap,target.backGap)<.008*next.scale&&(target.edgeGap<.08*next.scale||old.edgeGap<.025*next.scale)&&(forward*mz+dy*my>travel*.055||(forward<0&&mz<-.1&&Math.abs(dy)<horizontal*.7))){
    const ux=horizontal>1e-7?dx/horizontal:Math.sin(t),uz=horizontal>1e-7?dz/horizontal:-Math.cos(t),aw=Math.abs(next.a-prev.a)/(Math.abs(next.a-prev.a)+Math.abs(next.k-prev.k)+1e-9);
    const ahead=Math.max(step*.75,width*.16),surface=Math.max(heightAt(target.lip.x,target.lip.z),heightAt(target.lip.x+ux*ahead,target.lip.z+uz*ahead));
    const g=materialAt(next,target.lip.x,target.lip.z,heightAt(target.lip.x,target.lip.z)-.001);// Hydraulic resistance slows cutting before the terrain edit. Do not apply a second
    // reduction to the same cut: it makes rigid bucket collision cancel every bite.
-   const penetration=Math.max(0,surface-target.lip.y),alignment=Math.max(0,Math.min(1,(forward*mz+dy*my)/travel)),fillRatio=soil/Math.max(.01,machineProfile(next).capacity*([1,1.15,.55,0,0,.8,0,0][next.att]||1));
+   const penetration=Math.max(0,surface-target.lip.y,-target.backGap),alignment=Math.max(0,Math.min(1,(forward*mz+dy*my)/travel)),fillRatio=soil/Math.max(.01,machineProfile(next).capacity*([1,1.15,.55,0,0,.8,0,0][next.att]||1));
    const response=cuttingResponse(next,width,aw,g,penetration,alignment,fillRatio);
    load=response.load;hydraulicRelief=response.blocked;
    const factor=response.speed;
@@ -1223,8 +1238,9 @@ function resolveMotion(prev,next){
  if(courseCollision(next)&&!previousObstacle)courseBlocked=true;
  function attempt(q,commit){
   if(!previousObstacle&&courseCollision(q))return false;
+  const oldCut=collisionDepth(prev,true),oldSolid=collisionDepth(prev,false);
   terrainTransaction=new Map();const mode=preCut(prev,q),cutting=mode==='掘削'||mode==='鋤取り';
-  const grading=mode==='整地'||mode==='背面接地';const limit=Math.max(collisionDepth(prev,cutting),grading?permitted:0)+.00008;
+  const grading=mode==='整地'||mode==='背面接地';const limit=Math.max(cutting?oldCut:oldSolid,grading?permitted:0)+.0005;
   const ok=collisionDepth(q,cutting)<=limit;
   if(ok&&commit){terrainTransaction=null;workMode=hydraulicRelief?'油圧リリーフ':mode;if(course&&!course.finished&&soil>before)course.dug+=soil-before;return true}
   rollback();return ok;

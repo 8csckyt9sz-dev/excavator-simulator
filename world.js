@@ -274,7 +274,7 @@ function familyMix(g){
 function soilRGB(g,mode=terrainMode){const v=g.tint??GROUND_TINTS[mode]??0x967b60;return [16,8,0].map(shift=>{const x=((v>>shift)&255)/255;return x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4)})}
 // Relative surface moisture, not a measured gravimetric water content.
 // Sun-exposed surfaces dry faster than clay-rich soil. Accelerated training time.
-function dryingRate(clay,gravel){return .006*(1-.58*clay+.40*gravel)}
+function dryingRate(clay,gravel){return .0012*(1-.58*clay+.40*gravel)}
 function exposedMoisture(i){const f=looseDepth[i]>.0001?[looseClay[i],looseGravel[i]]:familyMix(layerForVertex(i));return .08+Math.max(0,moistureInfo[i*2]-.08)*Math.exp(-Math.max(0,soilClock.value-moistureInfo[i*2+1])*dryingRate(...f))}
 function freshMoisture(g,depth){if(g.paved||isRock(g))return .08;const [clay,gravel]=familyMix(g);return Math.min(.94,.50+.26*clay-.14*gravel+.16*(1-Math.exp(-Math.max(0,depth)*2)))}
 function excavationMix(i,depth){const m=vertexMix(i),g=layerForVertex(i),fraction=1-Math.exp(-Math.max(0,depth)/.035);m[5]+= (freshMoisture(g,initial[i]-heights[i]+depth)-m[5])*fraction;return m}
@@ -316,7 +316,7 @@ for(let y=0;y<256;y++)for(let x=0;x<256;x++){const p=(y*256+x)*4,n=grainFields.m
 const cutMap=new T.CanvasTexture(cutCanvas);cutMap.colorSpace=T.NoColorSpace;cutMap.wrapS=cutMap.wrapT=T.RepeatWrapping;cutMap.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
 const looseBumps=[0,1,2].map(channel=>{const cv=document.createElement('canvas');cv.width=cv.height=256;const ctx=cv.getContext('2d'),im=ctx.createImageData(256,256);for(let i=0;i<im.data.length;i+=4){const value=cutImage.data[i+channel];im.data[i]=im.data[i+1]=im.data[i+2]=value;im.data[i+3]=255}ctx.putImageData(im,0,0);const tx=new T.CanvasTexture(cv);tx.colorSpace=T.NoColorSpace;tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.repeat.set(3,3);return tx});
 const terrainModeUniform={value:terrainMode};
-groundMaterial.customProgramCacheKey=()=> 'earthwork-soil-material-v62';
+groundMaterial.customProgramCacheKey=()=> 'earthwork-soil-material-v63';
 groundMaterial.onBeforeCompile=shader=>{
  shader.uniforms.cutMap={value:cutMap};shader.uniforms.terrainModeValue=terrainModeUniform;shader.uniforms.soilClock=soilClock;
  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 terrainInfo; attribute float fractureInfo; attribute vec2 moistureInfo; varying vec2 vMoistureInfo; varying float vFracture; varying vec4 vTerrainInfo; varying vec3 vTerrainPoint;').replace('#include <begin_vertex>','#include <begin_vertex>\nvTerrainInfo=terrainInfo; vMoistureInfo=moistureInfo; vFracture=fractureInfo; vTerrainPoint=position;');
@@ -370,7 +370,7 @@ groundMaterial.onBeforeCompile=shader=>{
  soilFamily=mix(soilFamily,deposited,soilLoose);soilFamily/=max(.001,soilFamily.x+soilFamily.y+soilFamily.z);
  vec3 soilFillTint=soilFamily.x*vec3(.39,.25,.125)+soilFamily.y*vec3(.32,.16,.083)+soilFamily.z*vec3(.33,.32,.29);
  soilBase=mix(soilBase,vColor.rgb,soilLoose);
- float dryingRate=.006*(1.0-.58*soilFamily.y+.40*soilFamily.z);
+ float dryingRate=.0012*(1.0-.58*soilFamily.y+.40*soilFamily.z);
  float wetness=clamp(.08+max(0.0,vMoistureInfo.x-.08)*exp(-max(0.0,soilClock-vMoistureInfo.y)*dryingRate),.08,.96);
  float dryDust=pow(1.0-wetness,1.6)*.30;
  float soilExposure=(1.0-soilIntact*(1.0-soilLoose));
@@ -1389,7 +1389,7 @@ function breakerStep(s,dt){
  if(hit){workMode='破砕';excavationLoad=.8;chisel.position.z=.96+Math.sin(performance.now()*.045)*.025}
 }
 function soilStep(s){
-const dt=Math.max(0,Math.min(.075,s.dt||0));if(s.active){soilClock.value+=dt;if(soil>1e-8)soilWet=soil*.08+Math.max(0,soilWet-soil*.08)*Math.exp(-dt*.0015)}const bucket=[0,1,2,5].includes(s.att),capacity=Math.max(.01,machineProfile(s).capacity*([1,1.15,.55,0,0,.8,0,0][s.att]||1));
+const dt=Math.max(0,Math.min(.075,s.dt||0));if(s.active){soilClock.value+=dt;if(soil>1e-8)soilWet=soil*.08+Math.max(0,soilWet-soil*.08)*Math.exp(-dt*.0003)}const bucket=[0,1,2,5].includes(s.att),capacity=Math.max(.01,machineProfile(s).capacity*([1,1.15,.55,0,0,.8,0,0][s.att]||1));
 const spec=bucketSpec(s);if(spec){fillSpec=spec;cavity=cavityFor(spec)}const tipY=spec?.tip[0]??.26,tipZ=spec?.tip[1]??.97;
 const tooth=tool.localToWorld(v(0,tipY,tipZ));
 const dk=previousK===null?0:s.k-previousK;

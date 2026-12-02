@@ -1189,7 +1189,9 @@ function preCut(prev,next){
   const swept=width*Math.max(advance,stroke*.25)*cutDepth;
   // Shell clearance and material capture are separate: a full bucket still cuts,
   // but only the volume actually swept through its mouth enters the bucket.
-  const budget=scooping?potential:Math.min(potential,Math.max(swept,potential*.35));
+  const engagedHeight=Math.min(spec.H*sc,Math.max(cutDepth,-edge.backGap,stroke*2,step*.65));
+  const sweptShell=width*stroke*engagedHeight*2.8;
+  const budget=Math.min(potential,Math.max(swept,sweptShell));
   const capture=scooping?Math.min(Math.max(0,cap-soil-taken),potential,width*Math.max(0,advance)*cutDepth*(.82+.18*alignment)):0;
   const captureFraction=budget>0?Math.min(1,capture/budget):0;
   for(const i of envelope.keys())excluded.add(i);

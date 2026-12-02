@@ -1078,27 +1078,84 @@ function editStrip(p,axis,width,floor,limit,depth,s,armWeight=.7,alignment=1,bre
 
 function gradingMotion(prev,next,old,p){
  if(!old||!p)return null;
- const sc=next.scale,width=p.bw*sc,[z,y]=p.backLocal,prior=toolPoint(prev,0,y,z),dx=p.back.x-prior.x,dz=p.back.z-prior.z,dy=p.back.y-prior.y,slide=Math.hypot(dx,dz);
- if(slide<1e-7||Math.abs(dy)>slide*1.15)return null;
- const heelFirst=p.backGap<=p.edgeGap+.018*sc;
- const flatEdge=next.att===1&&Math.abs(p.lip.y-p.back.y)<.15*sc&&p.backGap<=p.edgeGap+.09*sc;
- if(!(heelFirst||flatEdge)||p.backGap>.055*sc||p.backGap<-.22*sc)return null;
- return {prior,dx,dz,dy,slide,width,sc};
+ const spec=bucketSpec(next),sc=next.scale,width=p.bw*sc,[z,y]=p.backLocal;
+ const prior=toolPoint(prev,0,y,z),dx=p.back.x-prior.x,dz=p.back.z-prior.z,dy=p.back.y-prior.y,slide=Math.hypot(dx,dz);
+ if(slide<1e-7||Math.abs(dy)>slide*(next.att===1?.90:1.0))return null;
+ const heelFirst=p.backGap<=p.edgeGap+.025*sc;
+ const flatEdge=next.att===1&&p.lip.y-p.back.y<spec.H*sc*.30&&p.lip.y-p.back.y>-.055*sc;
+ const lipBiting=p.edgeGap<p.backGap-.035*sc&&p.lip.y<p.back.y-.035*sc;
+ if(lipBiting||!(heelFirst||flatEdge)||Math.min(p.backGap,p.edgeGap)>.045*sc||Math.min(p.backGap,p.edgeGap)<-Math.max(.32*sc,spec.H*sc*.40))return null;
+ // A deliberate inward curl with teeth down remains an excavation, not grading.
+ if(next.att!==1&&next.k<prev.k-.001&&p.edgeGap<.025*sc)return null;
+ return {prior,dx,dz,dy,slide,width,sc,spec};
 }
 function gradeStrip(prev,next,p,g){
- const {prior,dx,dz,slide,width,sc}=g,ux=dx/slide,uz=dz/slide;
- const mid={x:(p.back.x+prior.x)*.5,z:(p.back.z+prior.z)*.5,y:(p.back.y+prior.y)*.5};
- const floor=mid.y,footprint=Math.max(step*.85,slide+step*.60);
- const removed=editStrip(mid,p.axis,width,floor,Math.min(.12*sc,slide*3.6),footprint,next);
- if(removed<=0)return 0;
+ const {prior,dx,dz,dy,slide,width,sc,spec}=g,ux=dx/slide,uz=dz/slide;
+ const floor=p.back.y,slope=dy/slide,axis=p.axis,cellArea=step*step;
+ const envelope=new Map();
+ // Sweep the actual bottom shell AND cutting lip through the commanded path.
+ // Retain the lowest surface over each cell, including the 2.2m slope bucket's full width.
+ const curve=[...spec.shell,[spec.tip[1],spec.tip[0]]],sampleCount=Math.max(1,Math.ceil(slide/(step*.45)));
+ for(let seg=0;seg<curve.length-1;seg++){
+  const [z0,y0]=curve[seg],[z1,y1]=curve[seg+1],n=Math.max(1,Math.ceil(Math.hypot(z1-z0,y1-y0)*sc/(step*.45)));
+  for(let j=0;j<=n;j++){
+   const t=j/n,yy=y0+(y1-y0)*t,zz=z0+(z1-z0)*t,q=toolPoint(next,0,yy,zz),oldQ=toolPoint(prev,0,yy,zz);
+   if(Math.min(q.y-floor,oldQ.y-prior.y)>Math.max(.10*sc,spec.H*sc*.20))continue;
+   for(let k=0;k<=sampleCount;k++){
+    const f=k/sampleCount,x=oldQ.x+(q.x-oldQ.x)*f,z=oldQ.z+(q.z-oldQ.z)*f,y=oldQ.y+(q.y-oldQ.y)*f;
+    for(const [i,w] of edgeWeights(x,z,axis.x,axis.z,width,step*.75).cells){
+     const target=y+.009*sc+(1-w)*step*.10;
+     if(!envelope.has(i)||target<envelope.get(i))envelope.set(i,target);
+    }
+   }
+  }
+ }
+ const plan=[];let total=0,source=[0,0,0,0,0,0];
+ for(const [i,target] of envelope){
+  const old=heights[i],material=layerForVertex(i,old,Number(next.groundType)),bite=maxBiteDepth(next,width,.65,material,.85);
+  if(bite<=0)continue;
+  const layerLimit=looseDepth[i]>.0001?old-looseDepth[i]:-Infinity;
+  const depth=Math.min(Math.max(0,old-Math.max(target,layerLimit)),bite,slide*5.0+.0005);
+  if(depth<=1e-7)continue;
+  const vol=depth*cellArea,mix=excavationMix(i,depth);
+  plan.push({i,old,depth});total+=vol;for(let k=0;k<6;k++)source[k]+=vol*mix[k];
+ }
+ if(total<=1e-10)return 0;
+ // Shave only as much as the machine can displace on this pass, not the
+ // entire depth of a mound in one frame.
+ const strength=diggingForce(next,width,.65),workLimit=width*slide*Math.min(spec.H*sc*.48,.12+strength/(width*220))*2.2;
+ const factor=Math.min(1,workLimit/total),removed=total*factor,mix=source.map(v=>v/total);
+ for(const v of plan)change(v.i,v.old-v.depth*factor);
  let remaining=removed;
- const {cells}=edgeWeights(mid.x,mid.z,p.axis.x,p.axis.z,width,footprint);
- for(const [i,w] of cells){const vol=Math.min(remaining,Math.max(0,floor-heights[i])*step*step*w);if(vol>0){change(i,heights[i]+vol/(step*step));remaining-=vol}if(remaining<1e-9)break}
- if(remaining>0){
-  const ahead=Math.max(step*1.5,footprint*.85),center={x:mid.x+ux*ahead,z:mid.z+uz*ahead};
-  const spread=edgeWeights(center.x,center.z,p.axis.x,p.axis.z,width,step*1.2);
-  if(spread.total>0){for(const [i,w] of spread.cells)change(i,heights[i]+remaining*w/spread.total/(step*step))}
-  else redistribute(mid,p.axis,width,remaining,dx,dz);
+ // Fill hollows inside the swept footprint, strictly below the working plane.
+ const fill=[];
+ for(const [i,target] of envelope){
+  const room=Math.max(0,target-.012*sc-heights[i])*cellArea;
+  if(room>1e-8)fill.push({i,room});
+ }
+ const room=fill.reduce((sum,q)=>sum+q.room,0),fillVolume=Math.min(remaining,room);
+ if(fillVolume>0&&room>0){for(const q of fill)change(q.i,heights[q.i]+fillVolume*q.room/room/cellArea,undefined,undefined,mix);remaining-=fillVolume}
+ // Excess travels in the actual push/pull direction. Put it in hollows first,
+ // then in a broad windrow just ahead of the leading edge, never inside the sole.
+ if(remaining>1e-10){
+  let front=0;
+  for(const i of envelope.keys())front=Math.max(front,(pos.getX(i)-p.back.x)*ux+(pos.getZ(i)-p.back.z)*uz);
+  const lead=front+step*.55,run=Math.max(step*2.4,spec.D*sc*.80),cells=[];
+  brush(p.back.x+ux*(lead+run*.5),p.back.z+uz*(lead+run*.5),Math.hypot(width*.7,run*.65)+step,(i)=>{
+   if(envelope.has(i))return;
+   const x=pos.getX(i)-p.back.x,z=pos.getZ(i)-p.back.z,f=x*ux+z*uz,side=Math.abs(x*axis.x+z*axis.z);
+   if(f<lead-step*.25||f>lead+run||side>width*.55+step*.3)return;
+   const target=floor+slope*f,space=Math.max(0,target-heights[i])*cellArea;
+   const w=Math.max(.015,1-side/(width*.60+step*.4))*Math.max(.06,1-Math.abs(f-lead-run*.45)/(run*.65));
+   cells.push({i,space,w});
+  });
+  const free=cells.reduce((sum,q)=>sum+q.space,0),amount=Math.min(remaining,free);
+  if(amount>0&&free>0){for(const q of cells)change(q.i,heights[q.i]+amount*q.space/free/cellArea,undefined,undefined,mix);remaining-=amount}
+  if(remaining>1e-10){
+   const weight=cells.reduce((sum,q)=>sum+q.w,0);
+   if(weight>0){for(const q of cells)change(q.i,heights[q.i]+remaining*q.w/weight/cellArea,undefined,undefined,mix)}
+   else spreadDisplacedSoil(p,width,remaining,dx,dz,mix,new Set(envelope.keys()));
+  }
  }
  return removed;
 }
@@ -1299,7 +1356,7 @@ function resolveMotion(prev,next){
  if(keys.every(k=>Math.abs(next[k]-prev[k])<1e-9)){excavationLoad*=.82;workMode='';return next;}
  const before=soil,massBefore=soilMass,clayBefore=soilClay,gravelBefore=soilGravel,rBefore=soilR,gBefore=soilG,bBefore=soilB,wetBefore=soilWet,pendingBefore=pendingCut;
  const old=contactProfile(prev);let target=contactProfile(next),load=0;
- if(old&&target&&(next.a<prev.a-1e-8||next.k<prev.k-1e-8||next.b<prev.b-1e-8)){
+ if(old&&target&&!gradingMotion(prev,next,old,target)&&(next.a<prev.a-1e-8||next.k<prev.k-1e-8||next.b<prev.b-1e-8)){
   const dx=target.lip.x-old.lip.x,dz=target.lip.z-old.lip.z,dy=target.lip.y-old.lip.y,travel=Math.hypot(dx,dz,dy),horizontal=Math.hypot(dx,dz),width=target.bw*next.scale;
   const angle=next.b+next.a+next.k,t=next.yaw+next.swing,forward=-Math.sin(t)*dx+Math.cos(t)*dz,mz=-target.ny*Math.sin(angle)+target.nz*Math.cos(angle),my=target.ny*Math.cos(angle)+target.nz*Math.sin(angle);
   if(travel>1e-7&&Math.min(target.edgeGap,target.backGap)<.008*next.scale&&(target.edgeGap<.08*next.scale||old.edgeGap<.025*next.scale)&&(forward*mz+dy*my>travel*.055||(forward<0&&mz<-.1&&Math.abs(dy)<horizontal*.7))){
@@ -1318,7 +1375,7 @@ function resolveMotion(prev,next){
  excavationLoad=load>excavationLoad?load:excavationLoad*.72+load*.28;
  const isGrading=!!gradingMotion(prev,next,old,target);
  // A shallow, moving heel may compact/shave soil. A stationary bucket is solid.
- const permitted=isGrading?.065*next.scale:0;
+ const permitted=isGrading?.035*next.scale:0;
  function rollback(){
   const tx=terrainTransaction;terrainTransaction=null;
   for(const [i,[y,loose,clay,gravel,crack,r,g,b,wet,stamp]] of tx)change(i,y,loose,[clay,gravel,r,g,b],undefined,crack,[wet,stamp]);soil=before;soilMass=massBefore;soilClay=clayBefore;soilGravel=gravelBefore;soilR=rBefore;soilG=gBefore;soilB=bBefore;soilWet=wetBefore;pendingCut=pendingBefore;

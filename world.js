@@ -1110,6 +1110,48 @@ function sweptBucketFloor(s,spec,edge,prior,includeShell){
  }
  return map;
 }
+// A local passive-failure wedge ahead of a buried cutting edge. The inclined
+// failure plane meets the free surface; its strength and geometry are soil dependent.
+// This is a heightfield approximation of shear failure, not a DEM particle solver.
+function shearWedge(s,spec,edge,prior,armWeight,alignment,stroke,advance){
+ const out=new Map(),width=spec.W*s.scale,H=spec.H*s.scale,D=spec.D*s.scale;
+ if(stroke<=1e-7||advance<=1e-7||alignment<.045)return out;
+ const dx=edge.lip.x-prior.lip.x,dz=edge.lip.z-prior.lip.z,ds=Math.hypot(dx,dz);
+ const angle=s.b+s.a+s.k,t=s.yaw+s.swing,mz=-edge.ny*Math.sin(angle)+edge.nz*Math.cos(angle);
+ let ux=ds>stroke*.12?dx/ds:-Math.sin(t)*Math.sign(mz||-1),uz=ds>stroke*.12?dz/ds:Math.cos(t)*Math.sign(mz||-1);
+ const g=materialAt(s,edge.lip.x,edge.lip.z,heightAt(edge.lip.x,edge.lip.z)-.001);
+ const bite=maxBiteDepth(s,width,armWeight,g,alignment);
+ if(bite<=0)return out;
+ const mix=familyMix(g),cohesion=Math.min(.88,.09+mix[0]*.64+mix[1]*.13+(g.resistance>=230?.18:0));
+ const inclination=(37+cohesion*23+mix[1]*5)*Math.PI/180,gradient=Math.tan(inclination);
+ const near=Math.min(D*.48,Math.max(step*.8,bite*.8)),bank=Math.max(heightAt(edge.lip.x,edge.lip.z),heightAt(edge.lip.x+ux*near,edge.lip.z+uz*near));
+ // Actual bank height, not depth below the original surface: don't excavate empty air.
+ const depth=Math.max(0,bank-edge.lip.y);
+ if(depth<Math.max(.025,H*.055))return out;
+ const height=Math.min(depth,H*1.12,bite*1.9),run=Math.min(D*.85,height/gradient);
+ if(run<.025)return out;
+ const freeSurfaceY=edge.lip.y+height;
+ const reach=Math.hypot(width*.55,run)+step;
+ brush(edge.lip.x+ux*run*.48,edge.lip.z+uz*run*.48,reach,(i)=>{
+  const x=pos.getX(i)-edge.lip.x,z=pos.getZ(i)-edge.lip.z,along=x*ux+z*uz,side=Math.abs(x*edge.axis.x+z*edge.axis.z);
+  if(along<-.18*step||along>run+step*.25||side>width*.5+step*.2)return;
+  const material=layerForVertex(i,heights[i],Number(s.groundType));
+  if(maxBiteDepth(s,width,armWeight,material,alignment)<=0)return;
+  const taper=Math.max(0,1-Math.pow(side/Math.max(.01,width*.57),4));
+  const plane=edge.lip.y+Math.max(0,along)*gradient+(1-taper)*height*.5;
+  const available=Math.min(height,Math.max(0,heights[i]-plane),Math.max(0,freeSurfaceY-plane));
+  if(available<=.002)return;
+  const strength=Math.min(1,bite/Math.max(.02,available)),priorDamage=fracture[i];
+  // Cohesive banks store strain before detaching a larger increment; sand flows
+  // progressively. The transaction restores cracks as well as volume on rollback.
+  const damage=advance/Math.max(.035,H*.16)*(.8+strength)*taper;
+  crackCell(i,damage);
+  const release=cohesion>.35?Math.max(.08,Math.min(1,(priorDamage+damage-.16)*2.7)):.65+.35*strength;
+  const limit=Math.min(available,bite,advance*(2.5+3*cohesion)*strength*release*taper);
+  if(limit>1e-7)out.set(i,{limit,plane,cohesion});
+ });
+ return out;
+}
 function spreadDisplacedSoil(p,width,amount,dx,dz,mix,excluded){
  if(amount<=1e-10)return;
  const len=Math.hypot(dx,dz),ux=len>1e-6?dx/len:-p.axis.z,uz=len>1e-6?dz/len:p.axis.x;
@@ -1172,15 +1214,21 @@ function preCut(prev,next){
   // limited by available digging force and the actual depth of contact.
   const cutDepth=Math.min(bite,Math.max(penetration,-edge.backGap,0));
   const envelope=sweptBucketFloor(q,spec,edge,prior,scooping&&engaged);
-  const plan=[];let potential=0;
-  for(const [i,targetY] of envelope){
+  const wedge=scooping&&engaged?shearWedge(q,spec,edge,prior,aw,alignment,stroke,advance):new Map();
+  const plan=[];let potential=0,detachable=0;
+  const candidates=new Set([...envelope.keys(),...wedge.keys()]);
+  for(const i of candidates){
+   const targetY=envelope.get(i)??Infinity;
    const before=heights[i],material=layerForVertex(i,before,Number(q.groundType)),localBite=maxBiteDepth(q,width,aw,material,alignment);
    if(localBite<=0)continue;
    const maxDepth=Math.min(localBite,Math.max(.001,stroke*3.8)),limit=looseDepth[i]>.0001?before-looseDepth[i]:-Infinity;
-   const d=Math.min(Math.max(0,before-Math.max(limit,targetY)),maxDepth);
+   const direct=Math.min(Math.max(0,before-Math.max(limit,targetY)),maxDepth),failure=wedge.get(i);
+   const detached=failure?Math.min(failure.limit,Math.max(0,before-Math.max(limit,failure.plane)),localBite):0;
+   // Avoid double-counting a column in both the shell and the failure wedge.
+   const d=Math.max(direct,detached),broken=Math.max(0,detached-direct);
    if(d<=1e-9)continue;
    const mix=vertexMix(i),cohesion=Math.min(.85,(material.resistance>=230?.38:.08)+mix[0]*.40+mix[1]*.12);
-   plan.push({i,before,d,mix,material,cohesion});potential+=d*step*step;
+   plan.push({i,before,d,mix,material,cohesion,broken});potential+=d*step*step;detachable+=broken*step*step;
   }
   if(potential<=0){prior=edge;continue}
   // Heightfield cells are finite: the old tiny swept-volume cap undercut the clearance
@@ -1191,11 +1239,14 @@ function preCut(prev,next){
   // but only the volume actually swept through its mouth enters the bucket.
   const engagedHeight=Math.min(spec.H*sc,Math.max(cutDepth,-edge.backGap,stroke*2,step*.65));
   const sweptShell=width*stroke*engagedHeight*2.8;
-  const budget=Math.min(potential,Math.max(swept,sweptShell));
-  const capture=scooping?Math.min(Math.max(0,cap-soil-taken),potential,width*Math.max(0,advance)*cutDepth*(.82+.18*alignment)):0;
-  const captureFraction=budget>0?Math.min(1,capture/budget):0;
-  for(const i of envelope.keys())excluded.add(i);
+  // The detached wedge supplies the mouth; a force-limited extra allowance
+  // comes only from actually failed columns, not a larger arbitrary cut brush.
+  const fractureBudget=Math.min(detachable,width*advance*Math.min(spec.H*sc,bite*1.7)*1.35);
+  const budget=Math.min(potential,Math.max(swept,sweptShell)+fractureBudget);
   const ratio=Math.max(0,Math.min(1,budget/potential));
+  const capture=scooping?Math.min(Math.max(0,cap-soil-taken),budget,width*Math.max(0,advance)*cutDepth*(.82+.18*alignment)+Math.min(fractureBudget,detachable*ratio)*(.7+.25*alignment)):0;
+  const captureFraction=budget>0?Math.min(1,capture/budget):0;
+  for(const i of candidates)excluded.add(i);
   for(const cell of plan){
    const {i,before,d,mix,material,cohesion}=cell,vol=d*ratio*step*step;
    if(vol<=1e-10)continue;

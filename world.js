@@ -648,19 +648,6 @@ function fillPolygon(f,ny,nz){let lo=Infinity,hi=-Infinity;for(const [z,y] of ca
 function updateFill(f,bw,ny,nz,now){carried.visible=f>.002;if(!carried.visible)return;if(now-lastFillTime<40&&Math.abs(f-lastFill)<.01)return;lastFillTime=now;lastFill=f;let points=fillPolygon(f,ny,nz);if(points.length<3)return;const sh=new T.Shape();points.forEach(([z,y],i)=>i?sh.lineTo(z,y):sh.moveTo(z,y));sh.closePath();const innerW=Math.max(.04,bw-(fillSpec?.thick||.02)*3);const g=new T.ExtrudeGeometry(sh,{depth:innerW,bevelEnabled:false});g.translate(0,0,-innerW/2);g.rotateY(-Math.PI/2);g.computeVertexNormals();carried.geometry.dispose();carried.geometry=g}
 function deposit(xx,zz,amount,radius,mix){let cells=[],total=0;brush(xx,zz,radius,(i,w)=>{cells.push([i,w]);total+=w});if(total<=0)return false;for(const [i,w] of cells)change(i,heights[i]+amount*w/total/(step*step),undefined,undefined,mix);return true}
 function launchDrops(amount,bw,s,cap){if(amount<=0||drops.length>=96)return 0;let n=Math.min(96-drops.length,Math.max(1,Math.min(12,Math.ceil(amount/(cap*.006)))));for(let i=0;i<n;i++){let start=tool.localToWorld(v((rnd()-.5)*bw*.76,fillSpec?fillSpec.lip[1]:.10,fillSpec?fillSpec.lip[0]:.74));let end=tool.localToWorld(v(0,fillSpec?fillSpec.lip[1]+fillSpec.normalY*.5:-.32,fillSpec?fillSpec.lip[0]+fillSpec.normalZ*.5:.95)),origin=tool.localToWorld(v(0,0,0));let vel=end.sub(origin).normalize().multiplyScalar(.18+rnd()*.45);vel.y-=.15;drops.push({p:start,vel,amount:amount/n,mass:amount/n*(soil>0?soilMass/soil:0),mix:soil>0?[soilClay/soil,soilGravel/soil]:[0,0],r:Math.max(.008,Math.cbrt(amount/n)*(.37+.24*(soil>0?soilClay/soil:0)+.10*(soil>0?soilGravel/soil:0))),life:0,spread:Math.max(step*1.15,bw*s.scale*(.23-.07*(soil>0?soilClay/soil:0)))})}return amount}
-function animateIntake(dt,volume,s,spec,capacity){
- if(spec&&volume>1e-8&&s.active&&s.engine&&s.unlocked){
-  const n=Math.min(64-incoming.length,Math.max(1,Math.min(8,Math.ceil(volume/Math.max(.00002,capacity*.009))))),mix=soil>0?[soilClay/soil,soilGravel/soil]:[0,0];
-  for(let j=0;j<n;j++){
-   const xx=(rnd()-.5)*spec.W*.84,yy=spec.tip[0]+(rnd()-.5)*spec.H*.08,zz=spec.tip[1]+rnd()*spec.D*.07;
-   incoming.push({start:v(xx,yy,zz),end:v(xx*.70,spec.H*.29,spec.D*.42),life:0,duration:.16+rnd()*.20,r:Math.max(.008,Math.min(spec.W*.085,Math.cbrt(volume/n)*.40/s.scale)),mix,seed:rnd()*6.28});
-  }
- }
- for(let i=incoming.length-1;i>=0;i--){incoming[i].life+=dt;if(incoming[i].life>=incoming[i].duration)incoming.splice(i,1)}
- intake.count=incoming.length;
- incoming.forEach((p,i)=>{const t=p.life/p.duration;clodDummy.position.copy(p.start).lerp(p.end,t);clodDummy.position.y-=Math.sin(Math.PI*t)*spec.H*.10;clodDummy.scale.set(p.r,p.r*.74,p.r*.88);clodDummy.rotation.set(p.seed+t*4,t*5,p.seed);clodDummy.updateMatrix();intake.setMatrixAt(i,clodDummy.matrix);intake.setColorAt(i,mixedTint(p.mix[0],p.mix[1]))});
- intake.instanceMatrix.needsUpdate=true;if(intake.instanceColor)intake.instanceColor.needsUpdate=true;
-}
 function animateSoil(dt){
 for(let i=drops.length-1;i>=0;i--){let p=drops[i],previousY=p.p.y;p.life+=dt;p.vel.y-=9.81*dt;p.p.addScaledVector(p.vel,dt);if(courseLanding(p,previousY)){drops.splice(i,1);continue}if(p.p.y<=heightAt(p.p.x,p.p.z)+p.r*.4||p.life>4){courseGroundLanding(p);if(!deposit(p.p.x,p.p.z,p.amount,p.spread,p.mix))deposit(Math.max(-half+.5,Math.min(half-.5,p.p.x)),Math.max(-half+.5,Math.min(half-.5,p.p.z)),p.amount,p.spread,p.mix);drops.splice(i,1)}}falling.count=drops.length;drops.forEach((p,i)=>{clodDummy.position.copy(p.p);clodDummy.scale.set(p.r,p.r*.85,p.r*.9);clodDummy.rotation.set(p.life*5,i,p.life*3);clodDummy.updateMatrix();falling.setMatrixAt(i,clodDummy.matrix);falling.setColorAt(i,mixedTint(p.mix?.[0]||0,p.mix?.[1]||0))});falling.instanceMatrix.needsUpdate=true;if(falling.instanceColor)falling.instanceColor.needsUpdate=true;}
 
@@ -994,7 +981,7 @@ function preCut(prev,next){
  }
  if(!shallowCut&&!deepCut)return '';
  const aw=Math.abs(next.a-prev.a)/(Math.abs(next.a-prev.a)+Math.abs(next.k-prev.k)+1e-9);
- let removed=0,removedMass=0,removedClay=0,removedGravel=0,physical=0,count=Math.min(8,Math.max(1,Math.ceil(travel/(step*.25))));
+ let removed=0,removedMass=0,removedClay=0,removedGravel=0,physical=0,captureVolume=0,count=Math.min(8,Math.max(1,Math.ceil(travel/(step*.25))));
  for(let j=1;j<=count;j++){
   const q={...next};for(const key of ['x','z','yaw','swing','b','a','k'])q[key]=prev[key]+(next[key]-prev[key])*j/count;
   const c=contactProfile(q);if(c.edgeGap>=-.0005*sc||c.edgeGap>=c.backGap-.006*sc)continue;
@@ -1006,15 +993,27 @@ function preCut(prev,next){
   if(depth<=0)continue;
   physical+=volume;
   const sourceMix=mixAt(c.lip.x,c.lip.z),cut=editStrip(c.lip,c.axis,width,c.lip.y+Math.max(0,penetration-bite),Math.max(.001*sc,travel*2.8/count),travel/count+step*.50,next);removed+=cut;removedMass+=cut*g.weight/9.81;removedClay+=cut*sourceMix[0];removedGravel+=cut*sourceMix[1];
+  // Lowering the boom breaks the surface but does not suck the cut into the bucket.
+  // Only an inward arm pull / bucket curl can sweep material through the mouth.
+  const curlTravel=Math.abs(next.k-prev.k)*Math.hypot(...bucketSpec(next).tip)*sc/count;
+  const pullTravel=pulling?Math.max(0,-forward)/count:0;
+  const mouthAdvance=Math.min(advance,pullTravel+curlTravel);
+  if((pulling||closing)&&mouthAdvance>1e-8){
+   const effectiveDepth=Math.min(bite,Math.max(depth,cut/(Math.max(.01,width)*Math.max(step*.65,travel/count+step*.50))));
+   const feed=width*mouthAdvance*effectiveDepth;
+   const alignment=Math.max(0,Math.min(1,into/Math.max(1e-8,travel)));
+   captureVolume+=Math.min(cut,feed*(shallowCut?.82:.92)*(.70+.30*alignment));
+  }
  }
  if(removed<=0)return '';
  const cap=Math.max(.01,machineProfile(next).capacity*([1,1.15,.55,0,0,.8,0,0][next.att]||1));
- // The bucket captures most of the material physically cut by the lip; the rest rolls
- // out beside it. A shallow skimming pass captures less than a curled digging pass.
- const entry=Math.max(0,Math.min(1,into/Math.max(1e-8,travel))),capture=shallowCut?.66+.19*entry:.76+.22*entry;
- const collected=Math.min(Math.max(0,cap-soil),removed*capture);
+ // Material enters only through the swept mouth volume; uncollected soil stays in the terrain.
+ const collected=Math.min(Math.max(0,cap-soil),removed,captureVolume);
  soilMass+=collected*(removedMass/removed);soilClay+=collected*removedClay/removed;soilGravel+=collected*removedGravel/removed;soil+=collected;pendingCut+=collected;
- redistribute(p.lip,p.axis,width,removed-collected,dx,dz,[removedClay/removed,removedGravel/removed]);
+ const rejected=removed-collected,source=[removedClay/removed,removedGravel/removed];
+ // For a straight tooth entry, push the displaced soil into a small ridge beside the cut.
+ // During a scoop, overflow rolls out of the bucket sides instead of travelling through air.
+ redistribute(p.lip,p.axis,width,rejected,dx,dz,source);
  return shallow?'鋤取り':'掘削';
 }
 function resolveMotion(prev,next){
@@ -1115,7 +1114,7 @@ function breakerStep(s,dt){
 }
 function soilStep(s){
 const dt=Math.max(0,Math.min(.075,s.dt||0));const bucket=[0,1,2,5].includes(s.att),capacity=Math.max(.01,machineProfile(s).capacity*([1,1.15,.55,0,0,.8,0,0][s.att]||1));
-const spec=bucketSpec(s);if(spec){fillSpec=spec;cavity=cavityFor(spec)}const intakeVolume=pendingCut;const tipY=spec?.tip[0]??.26,tipZ=spec?.tip[1]??.97;
+const spec=bucketSpec(s);if(spec){fillSpec=spec;cavity=cavityFor(spec)}const tipY=spec?.tip[0]??.26,tipZ=spec?.tip[1]??.97;
 const tooth=tool.localToWorld(v(0,tipY,tipZ));
 const dk=previousK===null?0:s.k-previousK;
 const scoop=scoopTravel(s.b,s.a,s.k,previousA,previousK,tipY,tipZ)*s.scale;
@@ -1136,7 +1135,7 @@ if(dumping){const amount=Math.min(soil-stableVolume,capacity*dt*(.3+Math.max(0,-
 pendingCut=0;
 }
 previousTip=tooth.clone();
-if(spec)animateIntake(dt,intakeVolume,s,spec,capacity);else{incoming.length=0;intake.count=0}breakerStep(s,dt);animateSoil(dt);const bw=spec?.W??.77,angle=s.b+s.a+s.k;
+intake.count=0;incoming.length=0;breakerStep(s,dt);animateSoil(dt);const bw=spec?.W??.77,angle=s.b+s.a+s.k;
 updateCarriedMaterial();updateFill(bucket?Math.min(1,Math.max(0,soil)/capacity):0,bw,Math.cos(angle),Math.sin(angle),performance.now());
 relaxSoil(dt);refreshTerrain();
 let info=bucket?'土量 '+Math.round(soil*1000)/1000+' / '+Math.round(capacity*1000)/1000+' m³':'掘削用バケットに交換';if(workMode)info+=' / '+workMode;if(excavationLoad>.35)info+=' / 負荷 '+Math.min(100,Math.round(excavationLoad*100))+'%';if(s.contact)info+=' / 接地';if(s.active){const g=materialAt(s,tooth.x,tooth.z,heightAt(tooth.x,tooth.z)-.001);info+=' / '+g.name+' / 深さ '+Math.max(0,originalAt(tooth.x,tooth.z)-tooth.y).toFixed(2)+' m'}const localized=typeof tr==='function'?tr(info):info;if(localized!==lastSoilInfo){lastSoilInfo=localized;document.getElementById('soilInfo').textContent=localized}

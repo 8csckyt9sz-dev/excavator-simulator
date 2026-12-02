@@ -44,6 +44,7 @@ const KUMAMOTO_SOILS={
  masa:{name:'風化花崗岩・真砂土',resistance:115,weight:18,tint:0xc49a63,slope:.87,slump:.62,family:[0,.22]},
  hard:{name:'強風化岩・硬質地盤',resistance:520,weight:22,tint:0x92816b,slope:1.65,slump:.16,family:[0,.65],entryDepth:.17},
  lava:{name:'安山岩・溶岩',resistance:3000,weight:26,tint:0x585b5b,slope:100,slump:0,rock:true,family:[0,1]},
+ granite:{name:'花崗岩',resistance:3200,weight:26,tint:0x9a9790,slope:100,slump:0,rock:true,family:[0,1]},
  sediment:{name:'砂岩・頁岩',resistance:2800,weight:25,tint:0x858477,slope:100,slump:0,rock:true,family:[0,1]},
  fill:{name:'造成盛土',resistance:85,weight:18,tint:0xa69173,slope:.78,slump:.85,family:[.08,.25]}
 };
@@ -56,7 +57,7 @@ const KUMAMOTO_PROFILES=[
  {name:'熊本平野型',layers:[[.6,'fill'],[2.1,'silt'],[4.5,'sand'],[6.3,'gravel'],[Infinity,'ash']]},
  {name:'玉名・有明沿岸型',layers:[[.7,'fill'],[1.6,'sand'],[5.9,'silt'],[8.4,'clay'],[Infinity,'sand']]},
  {name:'八代沖積平野型',layers:[[.45,'fill'],[1.55,'silt'],[3.6,'sand'],[7.0,'silt'],[Infinity,'gravel']]},
- {name:'花崗岩風化山地型',layers:[[.3,'black'],[1.6,'masa'],[3.0,'hard'],[Infinity,'sediment']]},
+ {name:'花崗岩風化山地型',layers:[[.3,'black'],[1.6,'masa'],[3.0,'hard'],[Infinity,'granite']]},
  {name:'県南堆積岩山地型',layers:[[.4,'black'],[1.0,'clay'],[2.3,'hard'],[Infinity,'sediment']]}
 ];
 function isRock(g){return g===GROUND_TYPES[4]||g.rock===true}
@@ -1361,5 +1362,5 @@ function inspect(s){
 }
 function canSwap(s,newAtt){return soil<.0001&&collisionDepth({...s,att:newAtt},false)<.01}
 function toolSwapped(){fillUpY=1;fillUpZ=0;priorToolVelocity=null;lastFillNY=lastFillNZ=NaN;hydraulicRelief=jacking=false;incoming.length=0;intake.count=0;previousTip=null;previousK=null;previousA=null;pendingCut=0;workMode='';excavationLoad=0;spillDelay=0;lastFill=-1;lastFillTime=-1}
-return {draw,resetTerrain,resolveMotion,inspect,photoAssetsReady,startCourse,courseTick,courseStatus,finishCourse,clearCourse,getLoad:()=>excavationLoad,canSwap,toolSwapped};
+return {draw,resetTerrain,setTerrainMode,resolveMotion,inspect,photoAssetsReady,startCourse,courseTick,courseStatus,finishCourse,clearCourse,getLoad:()=>excavationLoad,canSwap,toolSwapped};
 }

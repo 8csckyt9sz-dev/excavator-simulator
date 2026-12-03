@@ -1206,7 +1206,7 @@ function collisionDepth(s,cutting,steel=structureDepth(s),boomPress=false){
    const g=materialAt(s,pt.x,pt.z,surface-.001),firm=g.paved||isRock(g)||g.resistance>=230;
    // Static indentation only: real teeth get a little bite in soft soil.
    // The shell, blunt edges and firm ground never get excavation clearance.
-   allow=firm?.003:lip&&teeth?Math.min(.06,.030*sc*Math.sqrt(75/Math.max(25,g.resistance))):.004;
+   allow=firm?.003:lip&&teeth?Math.min(.045,.023*sc*Math.sqrt(75/Math.max(25,g.resistance))):.004;
   }
   worst=Math.max(worst,depth-allow);
  }
@@ -1459,11 +1459,17 @@ function spreadDisplacedSoil(p,width,amount,dx,dz,mix,excluded){
  if(total<=0){redistribute(p.lip,p.axis,width,amount,dx,dz,mix);return}
  for(const [i,w] of cells)change(i,heights[i]+amount*w/total/(step*step),undefined,undefined,mix);
 }
-function boomLowerOnly(prev,next){
- return next.b<prev.b-1e-8&&Math.abs(next.a-prev.a)+Math.abs(next.k-prev.k)<=1e-8;
+// A nearly straight stick swipe still predominantly presses down. Preserve
+// actual joint movement, but don't let incidental arm/curl open a cut.
+// Calibrated against normalized axes because the curl moves much faster.
+function isBoomPress(lower,arm,curl){
+ return lower>1e-8&&Math.hypot(arm,curl)<=lower*.34;
+}
+function boomDominates(prev,next){
+ return next.boomPressIntent===true||isBoomPress((prev.b-next.b)/.18,(next.a-prev.a)/.68,(next.k-prev.k)/.76);
 }
 function preCut(prev,next){
- if(boomLowerOnly(prev,next))return '';
+ if(boomDominates(prev,next))return '';
  const old=contactProfile(prev),p=contactProfile(next);if(!p||!old){const q=hydraulicGradeProfile(prev,next);if(!q)return '';const removed=gradeStrip(prev,next,q.p,q.g);return removed>0?'整地':'背面接地'}
  const dx=p.lip.x-old.lip.x,dz=p.lip.z-old.lip.z,dy=p.lip.y-old.lip.y,horiz=Math.hypot(dx,dz),travel=Math.hypot(horiz,dy),width=p.bw*next.scale;
  const actuated=Math.abs(next.a-prev.a)+Math.abs(next.k-prev.k)>1e-8,closing=next.k<prev.k-1e-8,pulling=next.a<prev.a-1e-8;
@@ -1659,7 +1665,7 @@ function resolveMotion(prev,next){
 }
 function resolveLinearMotion(prev,next){
  courseBlocked=false;hydraulicRelief=false;jacking=false;if(!next.active||!next.engine||!next.unlocked)return next;
- const requested={...next},boomPress=boomLowerOnly(prev,next);
+ const requested={...next},boomPress=boomDominates(prev,next);
  const maySettle=next.b>prev.b+1e-8||Math.abs(next.x-prev.x)+Math.abs(next.z-prev.z)+Math.abs(next.yaw-prev.yaw)>.0001;
  function settle(q){
   if(!maySettle||Math.abs(bodyPitch)+Math.abs(bodyRoll)<1e-8)return q;

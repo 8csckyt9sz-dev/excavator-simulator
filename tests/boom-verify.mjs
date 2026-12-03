@@ -50,7 +50,16 @@ try {
     sim.show({machine:3,attachment:0,b:.75,a:-1.35,k:-.45,groundType:1,cab:true});
     const contact=sim.step({b:-.375},150);
     const dig=sim.step({a:-.44,k:-.75,b:-.094},110);
-    return {soft,normal,rock,lift:dump(lift),combination:{contact:dump(contact),dig:dump(dig)}};
+    const offAxis=[];
+    for(const [machine,attachment] of [[3,0],[3,1],[3,2],[5,0]]){
+      const a=machine===3?-1.5:-1.35,k=machine===3?.10:-.45;
+      for(const angle of (attachment===0?[12,22,28]:[22])){
+       const start=sim.show({machine,attachment,b:.51,a,k,groundType:0,cab:true});sim.throttle(60);sim.leverAngles(0,angle);
+       const end=sim.lever([0,0],[0,-1],175);
+       offAxis.push({machine,attachment,angle,terrainChange:end.terrainMin-start.terrainMin,...dump(end)});
+      }
+    }
+    return {soft,normal,rock,lift:dump(lift),combination:{contact:dump(contact),dig:dump(dig)},offAxis};
   });
   console.log(JSON.stringify(behavior));
   for (const p of [behavior.soft,behavior.normal,behavior.rock]) {
@@ -65,8 +74,14 @@ try {
   assert.ok(behavior.rock.long.backDepth<=.006);
   assert.ok(behavior.lift.boom>behavior.rock.released.boom+.07,'boom can lift away');
   assert.ok(behavior.combination.dig.soil>.025,'arm pull/curl still loads soil');
+  for(const x of behavior.offAxis){
+    assert.equal(x.terrainChange,0,'small diagonal must not cut the ground '+JSON.stringify(x));
+    assert.equal(x.soil,0,'small diagonal must not load soil '+JSON.stringify(x));
+    assert.ok(x.depth<=.046&&x.backDepth<=.007,'only the teeth may enter slightly '+JSON.stringify(x));
+    assert.ok(x.boom<.50,'small diagonal still lowers the boom');
+  }
   assert.deepEqual(errors, []);
-  console.log('Boom-only contact and combined digging passed');
+  console.log('Straight and diagonal boom contact and combined digging passed');
 } finally {
   await browser?.close();
   server.close();

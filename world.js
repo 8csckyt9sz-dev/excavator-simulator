@@ -124,6 +124,12 @@ const FORMS={
  5:{shell:[[.12,-.15],[.065,.04],[.08,.23],[.22,.44],[.39,.53],[.56,.53],[.72,.44],[.86,.30],[.91,.24]],rim:[[.12,-.15],[.40,-.10],[.68,.06],[.91,.24]],tip:[.24,1.055]}
 };
 const CAD_BUCKET_SHELL=[[.10,.058],[-.06,.181],[-.109,.268],[-.087,.356],[.002,.489],[.057,.678],[.185,.824],[.308,.919],[.443,.953],[.581,.936],[.704,.871],[1.032,.611],[1.2268,.45666]];
+// The bucket and quick-hitch tools share the stick's mounting axes. Keep
+// these axes fixed for a given machine even when a bucket shell is scaled.
+function toolMount(s){
+ const p=machineProfile(s),f=FITS[MACHINE_PROFILES.indexOf(p)],sc=s.scale||1;
+ return {y:.42170218*f[2]/1.15/sc,z:-.20827585*f[1]/1.39253/sc,gap:f[3]/sc,pin:f[4]/sc};
+}
 const BUCKET_CACHE=new Map();
 function bucketSpec(s,att=s.att){
  const form=FORMS[att];if(!form)return null;
@@ -142,9 +148,10 @@ function bucketSpec(s,att=s.att){
   const zScale=D/1.39253,yScale=H/1.15;
   spec.cad=true;spec.cadZ=zScale;spec.cadY=yScale;spec.cadX=W/1.13;spec.pinHalf=Math.min(W*.43,gap/2+thick*2.2);
   spec.shell=CAD_BUCKET_SHELL.map(([z,y])=>[z*zScale,y*yScale]);spec.lip=spec.shell[spec.shell.length-1];
-  spec.rim=[spec.shell[0],spec.lip];spec.tip=[.32515*yScale,1.39253*zScale];spec.pin2Y=.40597*yScale;spec.pin2Z=-.18838*zScale;
+  spec.rim=[spec.shell[0],spec.lip];spec.tip=[.32515*yScale,1.39253*zScale];const mount=toolMount(s);spec.pin2Y=mount.y;spec.pin2Z=mount.z;
   const dy=spec.lip[1]-spec.rim[0][1],dz=spec.lip[0]-spec.rim[0][0],len=Math.hypot(dy,dz);spec.normalY=-dz/len;spec.normalZ=dy/len;
  }
+ if(!spec.cad){const mount=toolMount(s);spec.pin2Y=mount.y;spec.pin2Z=mount.z;}
  BUCKET_CACHE.set(key,spec);return spec;
 }
 
@@ -160,13 +167,16 @@ function machineBoomMin(s){
 // Closed four-bar linkage: bucket pin, rocker pivot, dogbone and rocker.
 // The two links retain fixed lengths for all bucket angles.
 function linkGeometry(s,k=s.k){
- const q=bucketSpec(s),{A}=rig(s);
- const pinY=q?(q.pin2Y??-q.H*.085):-.05,pinZ=q?(q.pin2Z??q.D*.23):.18,r=Math.hypot(pinY,pinZ);
+ const {A}=rig(s),{y:pinY,z:pinZ}=toolMount(s),r=Math.hypot(pinY,pinZ);
  const P={y:0,z:A*2.470/2.9},Q={y:pinY*Math.cos(k)+pinZ*Math.sin(k),z:A-pinY*Math.sin(k)+pinZ*Math.cos(k)};
- const d=Math.hypot(Q.y-P.y,Q.z-P.z),L1=(r+A*.43/2.9)*.56,L2=(r+A*.43/2.9)*.56;
+ // Scale reference bracket and fixed link proportions to the rendered pins;
+ // lengths are simulator estimates, not manufacturer service dimensions.
+ const reach=r+A*.43/2.9,d=Math.hypot(Q.y-P.y,Q.z-P.z),L1=reach*.698,L2=reach*.564;
  const along=(L1*L1-L2*L2+d*d)/(2*d),perp=Math.sqrt(Math.max(0,L1*L1-along*along));
  const uy=(Q.y-P.y)/d,uz=(Q.z-P.z)/d;
- const C={y:P.y+uy*along-uz*perp,z:P.z+uz*along+uy*perp};
+ // Select the crossed solution on the back of the stick, where the bucket
+ // cylinder pivots. The other intersection buries the rod in the steelwork.
+ const C={y:P.y+uy*along+uz*perp,z:P.z+uz*along-uy*perp};
  return {P,Q,C,L1,L2,d,valid:d<=L1+L2+1e-9&&d>=Math.abs(L1-L2)-1e-9};
 }
 
@@ -594,21 +604,58 @@ const boomRodPin=group(boom),singleBasePin=group(upper);
 const boomRodAxle=cyl(boomRodPin,steel,0,0,0,.05,.56,'x'),singleBaseAxle=cyl(singleBasePin,steel,0,0,0,.05,.32,'x');
 for(const x of [-.14,.14])cyl(singleBasePin,paint,x,0,0,.085,.055,'x');
 const liftTwin=realisticRam(upper,.087);
-const rockerBars=[],dogBars=[],linkPins=[];
-for(const side of [-1,1]){rockerBars.push(segment(arm,paint,.034));dogBars.push(segment(arm,steel,.029))}
-for(let i=0;i<3;i++){const p=group(arm);cyl(p,steel,0,0,0,.059,.36,'x');for(const side of [-1,1]){cyl(p,paint,side*.142,0,0,.083,.055,'x');cyl(p,chrome,side*.178,0,0,.039,.016,'x')}linkPins.push(p)}
+// Pin plates have actual bores centered on the joint axes, not cylinder
+// meshes pretending to be the pair of linkage plates.
+function boredPlate(parent,material,centres,width,r,hole,support=[]){
+ const candidates=[...support];
+ for(const [z,y] of centres)for(let i=0;i<16;i++){const t=i*Math.PI/8;candidates.push([z+r*Math.cos(t),y+r*Math.sin(t)])}
+ const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),sorted=candidates.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+ function edge(inOrder){const a=[];for(const pt of inOrder){while(a.length>1&&cross(a.at(-2),a.at(-1),pt)<=0)a.pop();a.push(pt)}a.pop();return a}
+ const outer=[...edge(sorted),...edge([...sorted].reverse())],sh=new T.Shape();
+ outer.forEach(([z,y],i)=>i?sh.lineTo(z,y):sh.moveTo(z,y));sh.closePath();
+ for(const [z,y] of centres){const p=new T.Path();p.absarc(z,y,hole,0,Math.PI*2,true);sh.holes.push(p)}
+ const geo=new T.ExtrudeGeometry(sh,{depth:width,bevelEnabled:false,curveSegments:12});geo.translate(0,0,-width/2);geo.rotateY(-Math.PI/2);
+ return mesh(parent,geo,material);
+}
+function clearLinkGroup(parent){
+ for(const child of [...parent.children]){child.traverse(o=>o.geometry?.dispose());parent.remove(child)}
+}
+const rockerGroup=group(arm),dogGroup=group(arm),linkPins=[group(arm),group(arm),group(arm)];
+let linkageKey='';
+function updateLinkage(s,link){
+ const {p,sc}=rig(s),m=toolMount(s),q=bucketSpec(s),key=p.id+':'+s.att;
+ if(key!==linkageKey){
+  linkageKey=key;
+  for(const g of [rockerGroup,dogGroup,...linkPins])clearLinkGroup(g);
+  const armHalf=.135*p.width/2.8/sc,thick=Math.max(.018,m.pin*.46),hole=m.pin*.52,r=m.pin*.94;
+  const rockerOffset=armHalf+thick*.49,dogOffset=Math.max(hole,q?.cad?q.pinHalf-thick*.53:m.gap*.5+thick*.45);
+  for(const side of [-1,1]){
+   boredPlate(rockerGroup,paint,[[0,0],[link.L1,0]],thick,r,hole).position.x=side*rockerOffset;
+   boredPlate(dogGroup,steel,[[0,0],[link.L2,0]],thick,r,hole).position.x=side*dogOffset;
+  }
+  // The H-link cross member ties the two dogbone ears together.
+  cyl(dogGroup,steel,0,0,link.L2*.53,r*.73,dogOffset*2,'x');
+  for(const [i,half] of [[0,rockerOffset],[1,Math.max(rockerOffset,dogOffset)],[2,dogOffset]]){
+   cyl(linkPins[i],steel,0,0,0,m.pin*.50,half*2+thick*1.55,'x');
+   for(const side of [-1,1])cyl(linkPins[i],chrome,side*(half+thick*.66),0,0,m.pin*.58,thick*.30,'x');
+  }
+ }
+ const {P,C,Q}=link;
+ for(const [g,A,B] of [[rockerGroup,P,C],[dogGroup,C,Q]]){g.position.set(0,A.y,A.z);g.rotation.x=-Math.atan2(B.y-A.y,B.z-A.z)}
+ [P,C,Q].forEach((p,i)=>linkPins[i].position.set(0,p.y,p.z));
+}
 function rotateYZ(y,z,angle){return [y*Math.cos(angle)+z*Math.sin(angle),-y*Math.sin(angle)+z*Math.cos(angle)]}
 function ramEnds(s,b=s.b,a=s.a,k=s.k){
  const {B,A,X,Y,Z}=rig(s);
  const {p,sc}=rig(s),bs=B/cadBoomLen,rodPin=mapBoom(1.396,0,2.174),[by,bz]=rotateYZ(rodPin[1]*bs,rodPin[2]*bs,b),link=linkGeometry(s,k);
  const deck=p.deck/sc,front=Math.max(p.cabD*.55+.08,p.track*.40)/sc,baseY=deck+.205*(Y-deck)/.83,baseZ=Z+(.875-.18)*(front-Z)/1.14;
- const [ay,az]=rotateYZ(.06458*A/2.9,-.70467*A/2.9,a);
- const stickAnchor=mapBoom(1.59038,0,2.91902),bScale=B/cadBoomLen;
- return {liftA:[X,baseY,baseZ],liftB:[X,Y+by,Z+bz],stickA:[0,stickAnchor[1]*bScale,stickAnchor[2]*bScale],stickB:[0,ay,B+az],bucketA:[0,.55771*A/2.9,.26341*A/2.9],bucketB:[0,link.C.y,link.C.z],link};
+ const [ay,az]=rotateYZ(.06487877*A/2.9,-.70467388*A/2.9,a);
+ const stickAnchor=mapBoom(1.59067467,0,2.91902233),bScale=B/cadBoomLen;
+ return {liftA:[X,baseY,baseZ],liftB:[X,Y+by,Z+bz],stickA:[0,stickAnchor[1]*bScale,stickAnchor[2]*bScale],stickB:[0,ay,B+az],bucketA:[0,.55771668*A/2.9,.26373561*A/2.9],bucketB:[0,link.C.y,link.C.z],link};
 }
 const ramLengths=new Map();
 function minRamLengths(s){
- const key=machineProfile(s).id+':'+s.att;if(ramLengths.has(key))return ramLengths.get(key);
+ const key=machineProfile(s).id;if(ramLengths.has(key))return ramLengths.get(key);
  const mins=[Infinity,Infinity,Infinity];for(let b=machineBoomMin(s);b<=1.381;b+=.025){let e=ramEnds(s,b,-1.2,-.5);mins[0]=Math.min(mins[0],Math.hypot(...e.liftA.map((x,i)=>x-e.liftB[i])))}
  for(let a=-2.4;a<=-.149;a+=.025){let e=ramEnds(s,.5,a,-.5);mins[1]=Math.min(mins[1],Math.hypot(...e.stickA.map((x,i)=>x-e.stickB[i])))}
  for(let k=-1.8;k<=.651;k+=.025){let e=ramEnds(s,.5,-1.2,k);mins[2]=Math.min(mins[2],Math.hypot(...e.bucketA.map((x,i)=>x-e.bucketB[i])))}
@@ -620,9 +667,7 @@ function updateRams(s){
  const la=v(...e.liftA),lb=v(...e.liftB);if(twin){la.x=X-spacing;lb.x=X-boomSpacing;placeRam(liftTwin,v(X+spacing,la.y,la.z),v(X+boomSpacing,lb.y,lb.z),lengths[0])}
  const rodPin=mapBoom(1.396,0,2.174),bs=rig(s).B/cadBoomLen;boomRodPin.position.set(0,rodPin[1]*bs,rodPin[2]*bs);boomRodPin.scale.set(bodyW/2.8,bs,bs);singleBasePin.visible=!twin;singleBasePin.position.set(...e.liftA);
  placeRam(lift,la,lb,lengths[0]);placeRam(stickCylinder,v(...e.stickA),v(...e.stickB),lengths[1]);placeRam(bucketCylinder,v(...e.bucketA),v(...e.bucketB),lengths[2]);
- const q=bucketSpec(s),offset=q?Math.max(.065,q.cad?q.pinHalf:q.gap*.5+q.thick*1.3):.15;
- for(let i=0;i<2;i++){const x=(i?1:-1)*offset;place(rockerBars[i],v(x,P.y,P.z),v(x,C.y,C.z));place(dogBars[i],v(x,C.y,C.z),v(x,Q.y,Q.z))}
- [P,C,Q].forEach((p,i)=>linkPins[i].position.set(0,p.y,p.z));
+ updateLinkage(s,e.link);
 }
 
 function adjust(pair,a,b,f=.58){const mid=a.clone().lerp(b,f);place(pair[0],a,mid);place(pair[1],mid,b)}
@@ -633,7 +678,16 @@ const tools=[];const worn=weathered(mat(0x777774,.46,.73),1),bucketSteel=weather
 function curvedPlate(p,points,w,m){const curve=new T.CatmullRomCurve3(points.map(([z,y])=>v(0,y,z)),false,'centripetal');let verts=[],ix=[],normals;const count=22;for(let j=0;j<=count;j++){let q=curve.getPoint(j/count);verts.push(-w/2,q.y,q.z,w/2,q.y,q.z)}for(let j=0;j<count;j++){let i=j*2;ix.push(i,i+1,i+2,i+1,i+3,i+2)}const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(verts,3));geom.setIndex(ix);geom.computeVertexNormals();let mm=m.clone();mm.side=T.DoubleSide;return mesh(p,geom,mm)}
 // Build continuous thickness steel shell, not a solid block. All parts use the same physical profile.
 function cadBucket(spec){
- const g=group(tool),C=Math.cos(.9),S=Math.sin(.9),mapX=x=>{const d=Math.abs(x),v=d<=.215?d/.215*spec.pinHalf:spec.pinHalf+(d-.215)/(.565-.215)*(spec.W/2-spec.pinHalf);return Math.sign(x)*v},tf=(x,y,z)=>{let yy=z+.41007984,zz=1.12030852-y;return [mapX(x),(yy*C+zz*S)*spec.cadY,(zz*C-yy*S)*spec.cadZ]};
+ const g=group(tool),C=Math.cos(.9),S=Math.sin(.9);
+ const mapX=x=>{const d=Math.abs(x),v=d<=.215?d/.215*spec.pinHalf:spec.pinHalf+(d-.215)/(.565-.215)*(spec.W/2-spec.pinHalf);return Math.sign(x)*v};
+ const dy=spec.pin2Y-.42170218*spec.cadY,dz=spec.pin2Z+.20827585*spec.cadZ;
+ function tf(x,y,z){
+  const yy=z+.41007984,zz=1.12030852-y,py=yy*C+zz*S,pz=zz*C-yy*S;
+  // Preserve the standard pin axes when dressing the narrow shell. The blend
+  // is fully rigid in the secondary bore and falls to zero away from its ears.
+  const t=Math.max(0,Math.min(1,(.22-Math.hypot(py-.42170218,pz+.20827585))/.13)),blend=t*t*(3-2*t);
+  return [mapX(x),py*spec.cadY+dy*blend,pz*spec.cadZ+dz*blend];
+ }
  for(const i of [0,1,2])cadMesh(g,'bucket',i,tf,i===0?bucketSteel:worn);
  // Side cutters in their original assembled CAD coordinate system.
  for(const [idx,tx,ty,tz] of [[3,-.39529881,.545,-1.06852674],[4,-.39529881,-.545,-1.06852674]])cadMesh(g,'bucket',idx,(x,y,z)=>tf(x+ty,y+tz+1.12030852,z+tx-.41007984),worn);
@@ -680,13 +734,8 @@ function bucket(spec){
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setIndex([0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,3,7,6,3,6,2,0,4,7,0,7,3,1,2,6,1,6,5]);geo.computeVertexNormals();mesh(g,geo,worn,x,0,0);
  }
  // Two real mounting ears with open pin bores, welded to the reinforced header.
- const pinZ=spec.D*.23,pinY=-spec.H*.085,earT=thick*2.4;
- for(const sign of [-1,1]){
-  const sh=new T.Shape();const r=pin*.95;sh.moveTo(-r,-r);sh.quadraticCurveTo(-r*1.3,r,-r*.1,r*1.12);sh.quadraticCurveTo(pinZ*.55,r*1.1,pinZ+r*.65,pinY+r*.80);sh.quadraticCurveTo(pinZ+r*1.15,pinY,pinZ+r*.45,pinY-r);sh.lineTo(top[0]+spec.D*.07,top[1]+spec.H*.13);sh.lineTo(-r,-r);sh.closePath();
-  for(const [z,y] of [[0,0],[pinZ,pinY]]){const hole=new T.Path();hole.absarc(z,y,pin*.52,0,Math.PI*2,true);sh.holes.push(hole)}
-  const geo=new T.ExtrudeGeometry(sh,{depth:earT,bevelEnabled:false});geo.translate(0,0,-earT/2);geo.rotateY(-Math.PI/2);mesh(g,geo,backMat,sign*(gap/2+earT/2),0,0);
- }
- cyl(g,steel,0,0,0,pin*.50,gap+earT*2,'x');cyl(g,steel,0,pinY,pinZ,pin*.50,gap+earT*2,'x');
+ const pinZ=spec.pin2Z,pinY=spec.pin2Y,earT=thick*2.4;
+ buildMountEars(g,backMat,{y:pinY,z:pinZ,gap,pin},earT,[[top[0]+spec.D*.07,top[1]+spec.H*.13],[top[0]+spec.D*.19,top[1]+spec.H*.14]]);
  return g;
 }
 let bucketKey='';
@@ -694,7 +743,19 @@ function rebuildBuckets(s){const key=machineProfile(s).id;if(key===bucketKey)ret
  for(const att of [0,1,2,5]){if(tools[att]){tool.remove(tools[att]);tools[att].traverse(o=>{if(o.geometry)o.geometry.dispose()})}tools[att]=bucket(bucketSpec(s,att))}
 }
 const attachmentPaint=mat(0xd65b23,.48,.25),crusherPaint=mat(0x235c87,.48,.27),breakerPaint=mat(0x3f5159,.57,.28),jawSteel=mat(0x4d5355,.65,.55), jawEdge=mat(0x858983,.47,.65);
-function mount(g,w=.32){for(const x of [-w/2,w/2]){extrude(g,attachmentPaint,[[-.10,-.07],[.12,-.15],[.24,-.08],[.24,.09],[.06,.12],[-.10,.07]],.065,x,0,0,.016);cyl(g,worn,x,0,0,.082,.076,'x');cyl(g,worn,x,-.05,.18,.065,.076,'x')}cyl(g,chrome,0,0,0,.045,w+.12,'x');cyl(g,chrome,0,-.05,.18,.037,w+.12,'x')}
+function buildMountEars(g,material,m,thick,support){
+ for(const side of [-1,1])boredPlate(g,material,[[0,0],[m.z,m.y]],thick,m.pin*.98,m.pin*.52,support).position.x=side*(m.gap*.5+thick*.5);
+ for(const [y,z] of [[0,0],[m.y,m.z]])cyl(g,steel,0,y,z,m.pin*.50,m.gap+thick*2.15,'x');
+}
+const hydraulicMounts=new Map();
+function mount(g){const plate=group(g);hydraulicMounts.set(g,{plate,key:''})}
+function fitHydraulicMount(g,s,scale){
+ const mount=hydraulicMounts.get(g),key=machineProfile(s).id;
+ if(!mount||mount.key===key)return;
+ mount.key=key;clearLinkGroup(mount.plate);mount.plate.scale.set(...scale.map(x=>1/x));
+ const m=toolMount(s),[,sy,sz]=scale;
+ buildMountEars(mount.plate,attachmentPaint,m,Math.max(.022,m.pin*.7),[[.15*sz,-.11*sy],[.22*sz,.12*sy]]);
+}
 const breaker=group(tool);mount(breaker,.30);
 extrude(breaker,breakerPaint,[[.12,-.15],[.27,-.20],[.82,-.20],[.96,-.12],[.96,.12],[.82,.20],[.27,.20],[.12,.15]],.34,0,0,0,.025);
 for(const x of [-.185,.185]){box(breaker,steel,x,0,.53,.035,.34,.62);box(breaker,breakerPaint,x*1.10,0,.43,.02,.20,.38);for(const z of [.32,.72])cyl(breaker,worn,x,0,z,.041,.045,'x')}
@@ -726,7 +787,7 @@ mechanisms.push({att:7,joints:[{j:moving,sign:1,open:.70}],cylinders:[jawCylinde
 const hydraulicCache=new Map();
 function hydraulicScale(s,att){const p=machineProfile(s),f=FITS[MACHINE_PROFILES.indexOf(p)],sc=s.scale||1;const ratio=f[3]/.182;const axial=Math.pow(p.capacity/.28,.28)/sc;return [Math.max(.36,ratio/sc),axial,axial]}
 function applyHydraulic(s){
- for(const att of [3,4,6,7]){const o=tools[att];o.scale.set(...hydraulicScale(s,att))}
+ for(const att of [3,4,6,7]){const o=tools[att],scale=hydraulicScale(s,att);o.scale.set(...scale);fitHydraulicMount(o,s,scale)}
  for(const m of mechanisms){for(const q of m.joints)q.j.rotation.x=q.sign*q.open*(1-(s.aux||0));for(const c of m.cylinders)updateJawCylinder(c)}
 }
 function hydraulicSamples(s){
@@ -754,21 +815,53 @@ const HEAP_EXTRA=.28;
 let cavity=[],fillSpec=null;function cavityFor(q){return [...q.shell.map(([z,y])=>[z,y-q.thick*1.2]),...q.rim.slice(1,-1).reverse()]};
 function area(poly){let sum=0;for(let i=0;i<poly.length;i++){let a=poly[i],b=poly[(i+1)%poly.length];sum+=a[0]*b[1]-a[1]*b[0]}return Math.abs(sum)*.5}
 function clipFill(poly,ny,nz,level){let out=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],da=a[1]*ny+a[0]*nz-level,db=b[1]*ny+b[0]*nz-level;if(da<=0)out.push(a);if((da<=0)!==(db<=0)){let t=da/(da-db);out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}}return out}
-function fillPolygon(f,ny,nz){let lo=Infinity,hi=-Infinity;for(const [z,y] of cavity){let h=y*ny+z*nz;lo=Math.min(lo,h);hi=Math.max(hi,h)}let target=area(cavity)*Math.max(0,Math.min(.96,f*.96));for(let i=0;i<15;i++){let mid=(lo+hi)/2;if(area(clipFill(cavity,ny,nz,mid))<target)lo=mid;else hi=mid}return clipFill(cavity,ny,nz,(lo+hi)/2)}
+// Render from the bucket's real profile without changing the retained-volume model.
+ // Inset the soil from the steel and the hinge clearance. At a heaped load the
+ // free surface is supported by the mouth aperture, not by an unrelated
+ // horizontal chord through the back of a tilted bucket.
+ const renderProfiles=new WeakMap();
+ function renderFillProfile(spec){
+  if(renderProfiles.has(spec))return renderProfiles.get(spec);
+  const contour=[...spec.shell,...spec.rim.slice(1,-1).reverse()];
+  const zc=contour.reduce((sum,[z])=>sum+z,0)/contour.length,yc=contour.reduce((sum,[,y])=>sum+y,0)/contour.length;
+  const profile=contour.map(([z,y])=>[z+(zc-z)*.044,y+(yc-y)*.044]);
+  renderProfiles.set(spec,profile);return profile;
+ }
+ function fillPolygon(poly,f,ny,nz){
+  let lo=Infinity,hi=-Infinity;
+  for(const [z,y] of poly){const h=y*ny+z*nz;lo=Math.min(lo,h);hi=Math.max(hi,h)}
+  const target=area(poly)*Math.max(0,Math.min(.997,f*.997));
+  for(let i=0;i<17;i++){const mid=(lo+hi)/2;if(area(clipFill(poly,ny,nz,mid))<target)lo=mid;else hi=mid}
+  return clipFill(poly,ny,nz,(lo+hi)/2);
+ }
 let lastFillNY=NaN,lastFillNZ=NaN,fillUpY=1,fillUpZ=0,priorToolVelocity=null;
 function updateFill(f,bw,ny,nz,now){
  carried.visible=f>.002;if(!carried.visible)return;
  if(now-lastFillTime<45&&Math.abs(f-lastFill)<.008&&Math.abs(ny-lastFillNY)+Math.abs(nz-lastFillNZ)<.035)return;
  lastFillTime=now;lastFill=f;lastFillNY=ny;lastFillNZ=nz;
- const points=fillPolygon(f,ny,nz);if(points.length<3)return;
+ const rimY=fillSpec.normalY,rimZ=fillSpec.normalZ;
+ const ratio=Math.max(0,Math.min(1,(f-.77)/.23)),rimBlend=ratio*ratio*(3-2*ratio);
+ const baseY=ny,baseZ=nz;
+ ny+=rimBlend*(rimY-ny);nz+=rimBlend*(rimZ-nz);
+ const len=Math.hypot(ny,nz);
+ if(len<.001){ny=rimY;nz=rimZ}else{ny/=len;nz/=len}
+ const profile=renderFillProfile(fillSpec),points=fillPolygon(profile,f,ny,nz);
+ if(points.length<3){carried.visible=false;return}
+ // Keep the cap's crest over the centerline and mostly up, but never let
+ // a transient bucket pitch move it beyond the supporting mouth.
+ const lean=Math.max(-.22,Math.min(.22,(-rimZ*baseY+rimY*baseZ)*.4));
+ const moundY=rimY-rimZ*lean,moundZ=rimZ+rimY*lean;
  const innerW=Math.max(.04,bw-(fillSpec?.thick||.02)*3),level=Math.max(...points.map(([z,y])=>y*ny+z*nz));
  const sh=new T.Shape();points.forEach(([z,y],i)=>i?sh.lineTo(z,y):sh.moveTo(z,y));sh.closePath();
  const solid=new T.ExtrudeGeometry(sh,{depth:innerW,bevelEnabled:false});solid.translate(0,0,-innerW/2);solid.rotateY(-Math.PI/2);
- const src=solid.attributes.position,srcUV=solid.attributes.uv,verts=[],uvs=[];
+ const src=solid.attributes.position,srcUV=solid.attributes.uv,srcN=solid.attributes.normal,verts=[],uvs=[],normals=[];
  for(let i=0;i<src.count;i+=3){
   const top=[i,i+1,i+2].every(j=>Math.abs(src.getY(j)*ny+src.getZ(j)*nz-level)<.0002);
-  if(top)continue;
-  for(let j=i;j<i+3;j++){verts.push(src.getX(j),src.getY(j),src.getZ(j));uvs.push(srcUV.getX(j),srcUV.getY(j))}
+  // Side plates are already steel. Omitting the hidden soil end-caps also
+  // prevents a nominal-width approximation from drawing over the CAD plates.
+  const side=[i,i+1,i+2].every(j=>Math.abs(Math.abs(src.getX(j))-innerW*.5)<.0002);
+  if(top||side)continue;
+  for(let j=i;j<i+3;j++){verts.push(src.getX(j),src.getY(j),src.getZ(j));uvs.push(srcUV.getX(j),srcUV.getY(j));normals.push(srcN.getX(j),srcN.getY(j),srcN.getZ(j))}
  }
  const clay=soil>0?soilClay/soil:0,gravel=soil>0?soilGravel/soil:0,extra=Math.max(0,f-1);
  for(let i=0;i<points.length;i++){
@@ -778,17 +871,28 @@ function updateFill(f,bw,ny,nz,now){
   const nx=18,nzSteps=14,amplitude=Math.min(.095*(1+.45*gravel+.30*clay),fillSpec.H*.13,length*.17,fillSpec.H*f*.28,fillSpec.H*Math.max(.16,1-f)*.55),grid=[];
   // The struck volume occupies the shell; the surplus is a rounded heap
   // supported by the rim, with the surface falling back to the edges.
-  const heap=Math.min(fillSpec.H*.60,Math.min(length,innerW)*.65,extra*area(cavity)/Math.max(.001,length*.42));
+  const heap=Math.min(fillSpec.H*.60,Math.min(length,innerW)*.65,extra*area(profile)/Math.max(.001,length*.42));
   for(let j=0;j<=nzSteps;j++)for(let k=0;k<=nx;k++){
    const u=k/nx,vv=j/nzSteps,x=(u-.5)*innerW,edge=Math.sin(Math.PI*u)*Math.sin(Math.PI*vv);
    const n=Math.sin(u*6.283*2)*Math.sin(vv*6.283*1)*.58+Math.sin(u*6.283*5)*Math.sin(vv*6.283*3)*.24+Math.sin(u*6.283*7)*Math.sin(vv*6.283*5)*.18;
    const bulge=Math.max(0,1-((u-.5)*2)**2)*Math.max(0,1-((vv-.5)*2)**2);
-   const h=amplitude*edge*n+heap*bulge;grid.push([x,y0+(y1-y0)*vv+ny*h,z0+(z1-z0)*vv+nz*h,u,vv]);
+   const h=amplitude*edge*n,crest=heap*bulge;grid.push([x,y0+(y1-y0)*vv+ny*h+moundY*crest,z0+(z1-z0)*vv+nz*h+moundZ*crest,u,vv]);
   }
-  function triangle(a,b,c){const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]],up=(u[2]*v[0]-u[0]*v[2])*ny+(u[0]*v[1]-u[1]*v[0])*nz;if(up<0)[b,c]=[c,b];for(const q of [a,b,c]){verts.push(q[0],q[1],q[2]);uvs.push(q[3],q[4])}}
+  // Shared grid normals, so the heap is a single joined surface instead
+  // of a faceted patchwork. Dirt granularity still comes from the material.
+  for(let j=0;j<=nzSteps;j++)for(let k=0;k<=nx;k++){
+   const at=(jj,kk)=>grid[jj*(nx+1)+kk];
+   const L=at(j,Math.max(0,k-1)),R=at(j,Math.min(nx,k+1)),D=at(Math.max(0,j-1),k),U=at(Math.min(nzSteps,j+1),k);
+   const du=[R[0]-L[0],R[1]-L[1],R[2]-L[2]],dv=[U[0]-D[0],U[1]-D[1],U[2]-D[2]];
+   const normal=[du[1]*dv[2]-du[2]*dv[1],du[2]*dv[0]-du[0]*dv[2],du[0]*dv[1]-du[1]*dv[0]];
+   const sign=normal[1]*ny+normal[2]*nz<0?-1:1,d=Math.max(1e-9,Math.hypot(...normal));
+   at(j,k).push(...normal.map(n=>n*sign/d));
+  }
+  function triangle(a,b,c){const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]],up=(u[2]*v[0]-u[0]*v[2])*ny+(u[0]*v[1]-u[1]*v[0])*nz;if(up<0)[b,c]=[c,b];for(const q of [a,b,c]){verts.push(q[0],q[1],q[2]);uvs.push(q[3],q[4]);normals.push(q[5],q[6],q[7])}}
+
   for(let j=0;j<nzSteps;j++)for(let k=0;k<nx;k++){const n=j*(nx+1)+k;triangle(grid[n],grid[n+1],grid[n+nx+1]);triangle(grid[n+1],grid[n+nx+2],grid[n+nx+1])}
  }
- solid.dispose();const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(verts,3));g.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));g.computeVertexNormals();carried.geometry.dispose();carried.geometry=g;
+ solid.dispose();const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(verts,3));g.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));carried.geometry.dispose();carried.geometry=g;
 }
 function deposit(xx,zz,amount,radius,mix){let cells=[],total=0;brush(xx,zz,radius,(i,w)=>{const smooth=w*w*(3-2*w);cells.push([i,smooth]);total+=smooth});if(total<=0)return false;for(const [i,w] of cells)change(i,heights[i]+amount*w/total/(step*step),undefined,undefined,mix);return true}
 function launchDrops(amount,bw,s,cap,motion,sideSpill){
@@ -1090,15 +1194,23 @@ function structureDepth(s){
  return depth;
 }
 const steelClear=(depth,previous=0)=>depth<=Math.max(STEEL_TOLERANCE,previous)+1e-6;
-function collisionDepth(s,cutting,steel=structureDepth(s)){
+function collisionDepth(s,cutting,steel=structureDepth(s),boomPress=false){
  const {B,A,X,Y,Z}=rig(s);const angle=s.b+s.a+s.k,armAngle=s.b+s.a,sc=s.scale,f=bodyFrame(s);
  const hy=Y+B*Math.sin(s.b)+A*Math.sin(armAngle),hz=Z+B*Math.cos(s.b)+A*Math.cos(armAngle);
  let worst=0;
- function sample(xx,yy,zz,allow){
-  const pt=bodyWorld(s,(X+xx)*sc,yy*sc,zz*sc,f);
-  worst=Math.max(worst,heightAt(pt.x,pt.z)-pt.y-allow*sc);
+ const teeth=boomPress&&(bucketSpec(s)?.teeth??0)>0;
+ function sample(xx,yy,zz,lip){
+  const pt=bodyWorld(s,(X+xx)*sc,yy*sc,zz*sc,f),surface=heightAt(pt.x,pt.z),depth=surface-pt.y;
+  let allow=(lip?(cutting?.22:.035):(cutting?.075:.018))*sc;
+  if(boomPress&&depth>0){
+   const g=materialAt(s,pt.x,pt.z,surface-.001),firm=g.paved||isRock(g)||g.resistance>=230;
+   // Static indentation only: real teeth get a little bite in soft soil.
+   // The shell, blunt edges and firm ground never get excavation clearance.
+   allow=firm?.003:lip&&teeth?Math.min(.06,.030*sc*Math.sqrt(75/Math.max(25,g.resistance))):.004;
+  }
+  worst=Math.max(worst,depth-allow);
  }
- for(const [xx,yy,zz,lip] of samplesFor(s)){sample(xx,hy+yy*Math.cos(angle)+zz*Math.sin(angle),hz-yy*Math.sin(angle)+zz*Math.cos(angle),lip?(cutting?.22:.035):(cutting?.075:.018))}
+ for(const [xx,yy,zz,lip] of samplesFor(s)){sample(xx,hy+yy*Math.cos(angle)+zz*Math.sin(angle),hz-yy*Math.sin(angle)+zz*Math.cos(angle),lip)}
  worst=Math.max(worst,steel-STEEL_TOLERANCE);
  return worst;
 }
@@ -1347,10 +1459,14 @@ function spreadDisplacedSoil(p,width,amount,dx,dz,mix,excluded){
  if(total<=0){redistribute(p.lip,p.axis,width,amount,dx,dz,mix);return}
  for(const [i,w] of cells)change(i,heights[i]+amount*w/total/(step*step),undefined,undefined,mix);
 }
+function boomLowerOnly(prev,next){
+ return next.b<prev.b-1e-8&&Math.abs(next.a-prev.a)+Math.abs(next.k-prev.k)<=1e-8;
+}
 function preCut(prev,next){
+ if(boomLowerOnly(prev,next))return '';
  const old=contactProfile(prev),p=contactProfile(next);if(!p||!old){const q=hydraulicGradeProfile(prev,next);if(!q)return '';const removed=gradeStrip(prev,next,q.p,q.g);return removed>0?'整地':'背面接地'}
  const dx=p.lip.x-old.lip.x,dz=p.lip.z-old.lip.z,dy=p.lip.y-old.lip.y,horiz=Math.hypot(dx,dz),travel=Math.hypot(horiz,dy),width=p.bw*next.scale;
- const pressing=next.b<prev.b-1e-8&&dy<-.000001,actuated=Math.abs(next.a-prev.a)+Math.abs(next.k-prev.k)>1e-8||pressing,closing=next.k<prev.k-1e-8,pulling=next.a<prev.a-1e-8;
+ const actuated=Math.abs(next.a-prev.a)+Math.abs(next.k-prev.k)>1e-8,closing=next.k<prev.k-1e-8,pulling=next.a<prev.a-1e-8;
  if(travel<1e-8)return '';
  const grade=gradingMotion(prev,next,old,p);if(grade){const removed=gradeStrip(prev,next,p,grade);return removed>0?'整地':'背面接地'}
  if(!actuated)return '';
@@ -1362,8 +1478,7 @@ function preCut(prev,next){
  const lipFirst=p.edgeGap<p.backGap-.006*sc;
  const engaged=(closing||pulling)&&into>travel*.045&&Math.min(p.edgeGap,p.backGap)<.012*sc&&(p.edgeGap<.08*sc||old.edgeGap<.025*sc);
  const shallowCut=shallow&&pulling&&forward<0&&mouthZ<-.10&&lipFirst&&p.edgeGap<.012*sc&&p.edgeGap>-.20*sc;
- const toothEntry=pressing&&lipFirst&&p.edgeGap<.012*sc&&mouthY<-.25&&into>travel*.20;
- const deepCut=engaged||toothEntry;
+ const deepCut=engaged;
  const heel=p.backGap<.045*sc&&(p.backGap<=p.edgeGap+.008*sc||(!shallowCut&&!deepCut&&p.backDown));
  if(heel&&!shallowCut&&!deepCut){
   const gx=p.back.x-old.back.x,gz=p.back.z-old.back.z,gy=p.back.y-old.back.y,slide=Math.hypot(gx,gz);
@@ -1444,7 +1559,7 @@ function preCut(prev,next){
  soil+=taken;soilMass+=mass;soilClay+=clay;soilGravel+=gravel;soilR+=rgb[0];soilG+=rgb[1];soilB+=rgb[2];soilWet+=wetSum;pendingCut+=taken;
  return shallow?'鋤取り':'掘削';
 }
-function jackAgainstGround(prev,requested){
+function jackAgainstGround(prev,requested,boomPress=false){
  if(requested.b>=prev.b-1e-9||Math.abs(requested.a-prev.a)+Math.abs(requested.k-prev.k)>.002||Math.abs(requested.x-prev.x)+Math.abs(requested.z-prev.z)>.002)return null;
  const old=contactProfile(prev),target=contactProfile(requested);if(!old||!target)return null;
  const pt=target.edgeGap<target.backGap?target.lip:target.back,g=materialAt(requested,pt.x,pt.z,heightAt(pt.x,pt.z)-.001);
@@ -1456,7 +1571,8 @@ function jackAgainstGround(prev,requested){
  const needed=Math.max(.001,-Math.min(target.edgeGap,target.backGap)-.008),d=Math.min(.018,needed/Math.max(.4,reach+support));
  const q={...requested,bodyPitch:Math.max(-.13,Math.min(.13,bodyPitch-d*localZ/len)),bodyRoll:Math.max(-.13,Math.min(.13,bodyRoll+d*localX/len))};
  // One correction step only; the existing rigid contact still rejects excessive penetration.
- if(!steelClear(structureDepth(q),structureDepth(prev))||collisionDepth(q,false)>Math.max(.004,collisionDepth(prev,false))+1e-6||courseCollision(q))return null;
+ const steel=structureDepth(q),oldSteel=structureDepth(prev);
+ if(!steelClear(steel,oldSteel)||collisionDepth(q,false,steel,boomPress)>Math.max(boomPress?.0005:.004,collisionDepth(prev,false,oldSteel,boomPress))+1e-6||courseCollision(q))return null;
  return q;
 }
 // Effective slew torque in kNm, calibrated simulation estimates rather than
@@ -1543,7 +1659,7 @@ function resolveMotion(prev,next){
 }
 function resolveLinearMotion(prev,next){
  courseBlocked=false;hydraulicRelief=false;jacking=false;if(!next.active||!next.engine||!next.unlocked)return next;
- const requested={...next};
+ const requested={...next},boomPress=boomLowerOnly(prev,next);
  const maySettle=next.b>prev.b+1e-8||Math.abs(next.x-prev.x)+Math.abs(next.z-prev.z)+Math.abs(next.yaw-prev.yaw)>.0001;
  function settle(q){
   if(!maySettle||Math.abs(bodyPitch)+Math.abs(bodyRoll)<1e-8)return q;
@@ -1559,7 +1675,7 @@ function resolveLinearMotion(prev,next){
  if(keys.every(k=>Math.abs(next[k]-prev[k])<1e-9)){excavationLoad*=.82;workMode='';return next;}
  const before=soil,massBefore=soilMass,clayBefore=soilClay,gravelBefore=soilGravel,rBefore=soilR,gBefore=soilG,bBefore=soilB,wetBefore=soilWet,pendingBefore=pendingCut;
  const old=contactProfile(prev);let target=contactProfile(next),load=0;
- if(old&&target&&!gradingMotion(prev,next,old,target)&&(next.a<prev.a-1e-8||next.k<prev.k-1e-8||next.b<prev.b-1e-8)){
+ if(!boomPress&&old&&target&&!gradingMotion(prev,next,old,target)&&(next.a<prev.a-1e-8||next.k<prev.k-1e-8)){
   const dx=target.lip.x-old.lip.x,dz=target.lip.z-old.lip.z,dy=target.lip.y-old.lip.y,travel=Math.hypot(dx,dz,dy),horizontal=Math.hypot(dx,dz),width=target.bw*next.scale;
   const angle=next.b+next.a+next.k,t=next.yaw+next.swing,forward=-Math.sin(t)*dx+Math.cos(t)*dz,mz=-target.ny*Math.sin(angle)+target.nz*Math.cos(angle),my=target.ny*Math.cos(angle)+target.nz*Math.sin(angle);
   if(travel>1e-7&&Math.min(target.edgeGap,target.backGap)<.008*next.scale&&(target.edgeGap<.08*next.scale||old.edgeGap<.025*next.scale)&&(forward*mz+dy*my>travel*.055||(forward<0&&mz<-.1&&Math.abs(dy)<horizontal*.7))){
@@ -1576,7 +1692,7 @@ function resolveLinearMotion(prev,next){
   }
  }
  excavationLoad=load>excavationLoad?load:excavationLoad*.72+load*.28;
- const isGrading=!!(gradingMotion(prev,next,old,target)||(!target&&hydraulicGradeProfile(prev,next)));
+ const isGrading=!boomPress&&!!(gradingMotion(prev,next,old,target)||(!target&&hydraulicGradeProfile(prev,next)));
  // A shallow, moving heel may compact/shave soil. A stationary bucket is solid.
  const permitted=isGrading?(target?.035:.018)*next.scale:0;
  function rollback(){
@@ -1584,12 +1700,18 @@ function resolveLinearMotion(prev,next){
   for(const [i,[y,loose,clay,gravel,crack,r,g,b,wet,stamp]] of tx)change(i,y,loose,[clay,gravel,r,g,b],undefined,crack,[wet,stamp]);soil=before;soilMass=massBefore;soilClay=clayBefore;soilGravel=gravelBefore;soilR=rBefore;soilG=gBefore;soilB=bBefore;soilWet=wetBefore;pendingCut=pendingBefore;
  }
  const previousObstacle=courseCollision(prev),oldStructure=structureDepth(prev);
- const oldCut=collisionDepth(prev,true,oldStructure),oldSolid=collisionDepth(prev,false,oldStructure);
+ const oldCut=boomPress?0:collisionDepth(prev,true,oldStructure),oldSolid=collisionDepth(prev,false,oldStructure,boomPress);
  if(courseCollision(next)&&!previousObstacle)courseBlocked=true;
  function attempt(q,commit){
   if(!previousObstacle&&courseCollision(q))return false;
   // Steel cannot make its own clearance by triggering a bucket terrain edit.
-  if(!steelClear(structureDepth(q),oldStructure))return false;
+  const initialSteel=structureDepth(q);
+  if(!steelClear(initialSteel,oldStructure))return false;
+  if(boomPress){
+   const ok=collisionDepth(q,false,initialSteel,true)<=Math.max(.0005,oldSolid)+1e-8;
+   if(ok&&commit)workMode='';
+   return ok;
+  }
   terrainTransaction=new Map();const mode=preCut(prev,q),cutting=mode==='掘削'||mode==='鋤取り';
   const grading=mode==='整地'||mode==='背面接地';const limit=Math.max(cutting?oldCut:oldSolid,grading?permitted:0)+.0005;
   const depth=structureDepth(q),ok=collisionDepth(q,cutting,depth)<=limit&&steelClear(depth,oldStructure);
@@ -1597,7 +1719,7 @@ function resolveLinearMotion(prev,next){
   rollback();return ok;
  }
  if(attempt(next,true))return settle(next);
- const raised=jackAgainstGround(prev,requested);if(raised){bodyPitch=raised.bodyPitch;bodyRoll=raised.bodyRoll;jacking=true;workMode='車体浮き';excavationLoad=Math.max(1,excavationLoad);return raised;}
+ const raised=jackAgainstGround(prev,requested,boomPress);if(raised){bodyPitch=raised.bodyPitch;bodyRoll=raised.bodyRoll;jacking=true;workMode='車体浮き';excavationLoad=Math.max(1,excavationLoad);return raised;}
  // Preserve the requested boom/arm/bucket ratio instead of accepting each axis
  // independently. Independent advancement was bending a coordinated grading pass.
  let lo=0,hi=1,accepted={...prev,aux:next.aux};const lerp=t=>{const q={...next};for(const key of keys)q[key]=prev[key]+(next[key]-prev[key])*t;return q};
@@ -1618,6 +1740,7 @@ function resolveLinearMotion(prev,next){
  attempt(accepted,true);
  if(hydraulicRelief)workMode='油圧リリーフ';
  else if(!steelClear(structureDepth(next),oldStructure))workMode='アーム接地';
+ else if(boomPress)workMode='接地';
  accepted.contact=true;return settle(accepted);
 }
 

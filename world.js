@@ -1076,17 +1076,39 @@ function editStrip(p,axis,width,floor,limit,depth,s,armWeight=.7,alignment=1,bre
  return volume;
 }
 
+// Hydraulic tools grade only using their real lowest contact points, not a
+// fictional full-width bucket. Hammering and jaw actuation are not grading.
+function hydraulicGradeProfile(prev,next){
+ if(bucketSpec(next)||next.att===3&&next.aux||prev.aux!==next.aux)return null;
+ const points=hydraulicSamples(next);if(!points.length)return null;
+ const sc=next.scale,t=next.yaw+next.swing,axis={x:-Math.cos(t),z:-Math.sin(t)},contacts=[];
+ let low=Infinity;
+ for(const local of points){
+  const [x,y,z]=local,q=toolPoint(next,x,y,z),o=toolPoint(prev,x,y,z);
+  low=Math.min(low,q.y);contacts.push({local,q,o});
+ }
+ const lowest=contacts.reduce((a,b)=>a.q.y<b.q.y?a:b);
+ const p={back:lowest.q,axis},prior=lowest.o,dx=p.back.x-prior.x,dz=p.back.z-prior.z,dy=p.back.y-prior.y,slide=Math.hypot(dx,dz);
+ if(slide<1e-7||Math.abs(dy)>slide*.95)return null;
+ const near=contacts.filter(v=>v.q.y<=low+Math.max(.045,sc*.075));
+ const gap=Math.min(...near.map(v=>v.q.y-heightAt(v.q.x,v.q.z)));
+ if(gap>.045*sc||gap<-.25*sc)return null;
+ const spanX=Math.max(...near.map(v=>v.local[0]))-Math.min(...near.map(v=>v.local[0]));
+ const spanZ=Math.max(...near.map(v=>v.local[2]))-Math.min(...near.map(v=>v.local[2]));
+ const width=Math.max(step*.60,spanX*sc+sc*.10),spec={H:Math.max(.22,sc*.35)/sc,D:Math.max(step*2,spanZ*sc+.15)/sc};
+ return {p,g:{prior,dx,dz,dy,slide,width,sc,spec,contacts:near}};
+}
 function gradingMotion(prev,next,old,p){
  if(!old||!p)return null;
  const spec=bucketSpec(next),sc=next.scale,width=p.bw*sc,[z,y]=p.backLocal;
  const prior=toolPoint(prev,0,y,z),dx=p.back.x-prior.x,dz=p.back.z-prior.z,dy=p.back.y-prior.y,slide=Math.hypot(dx,dz);
  if(slide<1e-7||Math.abs(dy)>slide*(next.att===1?.90:1.0))return null;
  const heelFirst=p.backGap<=p.edgeGap+.025*sc;
- const flatEdge=next.att===1&&p.lip.y-p.back.y<spec.H*sc*.30&&p.lip.y-p.back.y>-.055*sc;
+ const flatEdge=p.lip.y-p.back.y<spec.H*sc*.30&&p.lip.y-p.back.y>-.055*sc;
  const lipBiting=p.edgeGap<p.backGap-.035*sc&&p.lip.y<p.back.y-.035*sc;
  if(lipBiting||!(heelFirst||flatEdge)||Math.min(p.backGap,p.edgeGap)>.045*sc||Math.min(p.backGap,p.edgeGap)<-Math.max(.32*sc,spec.H*sc*.40))return null;
  // A deliberate inward curl with teeth down remains an excavation, not grading.
- if(next.att!==1&&next.k<prev.k-.001&&p.edgeGap<.025*sc)return null;
+ if(next.att!==1&&next.k<prev.k-.001&&p.edgeGap<.025*sc&&p.lip.y<p.back.y-.025*sc)return null;
  return {prior,dx,dz,dy,slide,width,sc,spec};
 }
 function gradeStrip(prev,next,p,g){
@@ -1095,7 +1117,18 @@ function gradeStrip(prev,next,p,g){
  const envelope=new Map();
  // Sweep the actual bottom shell AND cutting lip through the commanded path.
  // Retain the lowest surface over each cell, including the 2.2m slope bucket's full width.
- const curve=[...spec.shell,[spec.tip[1],spec.tip[0]]],sampleCount=Math.max(1,Math.ceil(slide/(step*.45)));
+ const sampleCount=Math.max(1,Math.ceil(slide/(step*.45)));
+ if(g.contacts){
+  const patch=Math.max(step*.65,Math.min(.22*sc,width));
+  for(const {q,o} of g.contacts)for(let k=0;k<=sampleCount;k++){
+   const f=k/sampleCount,x=o.x+(q.x-o.x)*f,z=o.z+(q.z-o.z)*f,y=o.y+(q.y-o.y)*f;
+   for(const [i,w] of edgeWeights(x,z,axis.x,axis.z,patch,patch).cells){
+    const target=y+.009*sc+(1-w)*step*.08;
+    if(!envelope.has(i)||target<envelope.get(i))envelope.set(i,target);
+   }
+  }
+ }else{
+ const curve=[...spec.shell,[spec.tip[1],spec.tip[0]]];
  for(let seg=0;seg<curve.length-1;seg++){
   const [z0,y0]=curve[seg],[z1,y1]=curve[seg+1],n=Math.max(1,Math.ceil(Math.hypot(z1-z0,y1-y0)*sc/(step*.45)));
   for(let j=0;j<=n;j++){
@@ -1109,6 +1142,7 @@ function gradeStrip(prev,next,p,g){
     }
    }
   }
+ }
  }
  const plan=[];let total=0,source=[0,0,0,0,0,0];
  for(const [i,target] of envelope){
@@ -1237,11 +1271,11 @@ function spreadDisplacedSoil(p,width,amount,dx,dz,mix,excluded){
  for(const [i,w] of cells)change(i,heights[i]+amount*w/total/(step*step),undefined,undefined,mix);
 }
 function preCut(prev,next){
- const old=contactProfile(prev),p=contactProfile(next);if(!p||!old)return '';
+ const old=contactProfile(prev),p=contactProfile(next);if(!p||!old){const q=hydraulicGradeProfile(prev,next);if(!q)return '';const removed=gradeStrip(prev,next,q.p,q.g);return removed>0?'整地':'背面接地'}
  const dx=p.lip.x-old.lip.x,dz=p.lip.z-old.lip.z,dy=p.lip.y-old.lip.y,horiz=Math.hypot(dx,dz),travel=Math.hypot(horiz,dy),width=p.bw*next.scale;
  const pressing=next.b<prev.b-1e-8&&dy<-.000001,actuated=Math.abs(next.a-prev.a)+Math.abs(next.k-prev.k)>1e-8||pressing,closing=next.k<prev.k-1e-8,pulling=next.a<prev.a-1e-8;
  if(travel<1e-8)return '';
- const grade=gradingMotion(prev,next,old,p);if(grade&&!(next.att!==1&&closing&&p.edgeGap<.025*next.scale)){const removed=gradeStrip(prev,next,p,grade);return removed>0?'整地':'背面接地'}
+ const grade=gradingMotion(prev,next,old,p);if(grade){const removed=gradeStrip(prev,next,p,grade);return removed>0?'整地':'背面接地'}
  if(!actuated)return '';
  const angle=next.b+next.a+next.k,t=next.yaw+next.swing,sc=next.scale;
  const forward=-Math.sin(t)*dx+Math.cos(t)*dz;
@@ -1373,9 +1407,9 @@ function resolveMotion(prev,next){
   }
  }
  excavationLoad=load>excavationLoad?load:excavationLoad*.72+load*.28;
- const isGrading=!!gradingMotion(prev,next,old,target);
+ const isGrading=!!(gradingMotion(prev,next,old,target)||(!target&&hydraulicGradeProfile(prev,next)));
  // A shallow, moving heel may compact/shave soil. A stationary bucket is solid.
- const permitted=isGrading?.035*next.scale:0;
+ const permitted=isGrading?(target?.035:.018)*next.scale:0;
  function rollback(){
   const tx=terrainTransaction;terrainTransaction=null;
   for(const [i,[y,loose,clay,gravel,crack,r,g,b,wet,stamp]] of tx)change(i,y,loose,[clay,gravel,r,g,b],undefined,crack,[wet,stamp]);soil=before;soilMass=massBefore;soilClay=clayBefore;soilGravel=gravelBefore;soilR=rBefore;soilG=gBefore;soilB=bBefore;soilWet=wetBefore;pendingCut=pendingBefore;

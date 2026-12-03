@@ -1013,6 +1013,31 @@ function bodyWorld(s,x,y,z,f=bodyFrame(s)){
  const x0=-x*f.cs-z*f.ss,z0=-x*f.ss+z*f.cs,x1=x0*f.cr-y*f.sr,y1=x0*f.sr+y*f.cr,y2=y1*f.cp-z0*f.sp,z2=y1*f.sp+z0*f.cp;
  return {x:-s.x+x1*f.cy-z2*f.sy,y:f.y+y2,z:s.z+x1*f.sy+z2*f.cy};
 }
+// Approximate cross sections of the steelwork. Include both side faces and the
+// underside; the former center-line-only test missed embedded arms.
+function structureSections(s){
+ const {B,A,X,Y,Z,sc,p}=rig(s),f=bodyFrame(s),out=[];
+ const bw=Math.max(.12,p.width*.12),aw=Math.max(.09,p.width*.095),bh=Math.max(.12,p.width*.14),ah=Math.max(.10,p.width*.10);
+ for(const [part,L,angle,baseY,baseZ,w,h] of [
+  ['boom',B*sc,s.b,Y*sc,Z*sc,bw,bh],
+  ['arm',A*sc,s.b+s.a,(Y+B*Math.sin(s.b))*sc,(Z+B*Math.cos(s.b))*sc,aw,ah]
+ ]){
+  const n=Math.max(4,Math.ceil(L/.18)),ds=L/n;
+  for(let i=0;i<n;i++){
+   const d=(i+.5)*ds,yy=baseY+d*Math.sin(angle),zz=baseZ+d*Math.cos(angle),points=[];
+   for(const side of [-1,0,1])for(const lower of [-1,0,1]){
+    const offset=lower*h*.5;
+    points.push(bodyWorld(s,X*sc+side*w*.5,yy+offset*Math.cos(angle),zz-offset*Math.sin(angle),f));
+   }
+   out.push({part,points,ds,w,h});
+  }
+ }
+ return out;
+}
+function structureDepth(s){
+ let depth=0;for(const section of structureSections(s))for(const pt of section.points)depth=Math.max(depth,heightAt(pt.x,pt.z)-pt.y-.012);
+ return depth;
+}
 function collisionDepth(s,cutting){
  const {B,A,X,Y,Z}=rig(s);const angle=s.b+s.a+s.k,armAngle=s.b+s.a,sc=s.scale,f=bodyFrame(s);
  const hy=Y+B*Math.sin(s.b)+A*Math.sin(armAngle),hz=Z+B*Math.cos(s.b)+A*Math.cos(armAngle);
@@ -1022,7 +1047,7 @@ function collisionDepth(s,cutting){
   worst=Math.max(worst,heightAt(pt.x,pt.z)-pt.y-allow*sc);
  }
  for(const [xx,yy,zz,lip] of samplesFor(s)){sample(xx,hy+yy*Math.cos(angle)+zz*Math.sin(angle),hz-yy*Math.sin(angle)+zz*Math.cos(angle),lip?(cutting?.22:.035):(cutting?.075:.018))}
- for(const frac of [.18,.42,.70,.96]){const d=A*frac;sample(0,Y+B*Math.sin(s.b)+d*Math.sin(armAngle)-.12,Z+B*Math.cos(s.b)+d*Math.cos(armAngle),.015)}
+ worst=Math.max(worst,structureDepth(s));
  return worst;
 }
 
@@ -1382,7 +1407,89 @@ function jackAgainstGround(prev,requested){
  if(collisionDepth(q,false)>collisionDepth(prev,false)+.012||courseCollision(q))return null;
  return q;
 }
+// Effective slew torque in kNm, calibrated simulation estimates rather than
+// manufacturer specifications. Side-loaded embedded steel cannot use curl force.
+const SLEW_TORQUE=[2.2,8.5,13,23,40,70,110];
+function slewContact(s,delta){
+ const {p,sc}=rig(s),limit=SLEW_TORQUE[MACHINE_PROFILES.indexOf(p)],sign=Math.sign(delta)||1;
+ let torque=0,structure=0,toolDepth=0,hard=false;
+ const center={x:-s.x,z:s.z},reach=pt=>Math.hypot(pt.x-center.x,pt.z-center.z);
+ for(const section of structureSections(s)){
+  let depth=0,contact=null;
+  for(const pt of section.points){const d=heightAt(pt.x,pt.z)-pt.y;if(d>depth){depth=d;contact=pt}}
+  if(!contact||depth<=.012)continue;
+  structure=Math.max(structure,depth);const g=materialAt(s,contact.x,contact.z,contact.y);
+  if(g.paved||isRock(g)){hard=true;continue}
+  const area=section.ds*Math.min(section.h+section.w*.45,depth)*.9;
+  torque+=reach(contact)*area*(g.resistance*.78+g.weight*depth*1.6);
+ }
+ const spec=bucketSpec(s),samples=samplesFor(s),local=samples.filter(q=>sign*q[0]>=-1e-7),contacts=[];
+ for(const q of local){const pt=toolPoint(s,q[0],q[1],q[2]),depth=heightAt(pt.x,pt.z)-pt.y;if(depth>.012)contacts.push({pt,depth});toolDepth=Math.max(toolDepth,depth)}
+ if(contacts.length){
+  const deepest=contacts.reduce((a,b)=>a.depth>b.depth?a:b);
+  const g=materialAt(s,deepest.pt.x,deepest.pt.z,deepest.pt.y);
+  if(g.paved||isRock(g))hard=true;
+  const length=spec?spec.D*sc:Math.max(.18,p.bucket*.65),height=spec?spec.H*sc:Math.max(.20,p.bucket*.6);
+  const area=length*Math.min(height,toolDepth)*.70;
+  torque+=reach(deepest.pt)*area*(g.resistance*.70+g.weight*toolDepth*1.5);
+ }
+ // Sideways forcing of the arm itself is not a digging operation. An embedded
+ // arm has to be withdrawn instead of passing through soil at constant depth.
+ const embedded=structure>Math.max(.065,p.width*.055);
+ const load=hard||embedded?Math.max(1.05,torque/limit):torque/limit;
+ return {load,structure,toolDepth,blocked:hard||embedded||load>=1,contacts,limit};
+}
+function slewMotion(prev,next){
+ const delta=next.swing-prev.swing;
+ if(Math.abs(delta)<1e-9)return next;
+ const start=slewContact(prev,delta),end=slewContact(next,delta),load=Math.max(start.load,end.load);
+ excavationLoad=Math.max(excavationLoad,Math.min(1,load));
+ if(start.blocked||end.blocked){
+  hydraulicRelief=true;workMode='旋回抵抗';return {...next,swing:prev.swing,contact:true};
+ }
+ const factor=Math.max(0,1-load),target={...next,swing:prev.swing+delta*factor};
+ // Keep low-resistance, shallow side scraping. Do not turn slew into a
+ // full-width excavation or allow a buried arm to carve an invisible tunnel.
+ const contact=slewContact(target,delta),oldStructure=structureDepth(prev);
+ if(structureDepth(target)>Math.max(.008,oldStructure)+.001){
+  workMode='旋回抵抗';return {...next,swing:prev.swing,contact:true};
+ }
+ const oldDepth=collisionDepth(prev,false),p=machineProfile(target),sideLimit=Math.min(.16,p.bucket*.15),patch=Math.max(step*.8,Math.min(.23,p.bucket*.28));
+ if(contact.toolDepth>sideLimit){
+  workMode='旋回抵抗';return {...next,swing:prev.swing,contact:true};
+ }
+ const plan=new Map();
+ if(contact.toolDepth>.015&&Math.abs(target.swing-prev.swing)>1e-9){
+  for(const {pt,depth} of contact.contacts){
+   if(depth>sideLimit)continue;
+   brush(pt.x,pt.z,patch,(i,w)=>{
+    const material=layerForVertex(i,heights[i],Number(target.groundType));if(material.paved||isRock(material)||material.resistance>=230)return;
+    const d=Math.min(Math.max(0,heights[i]-pt.y+.003),depth,Math.abs(target.swing-prev.swing)*Math.hypot(pt.x+target.x,pt.z-target.z)*2.2)*w;
+    if(d>0)plan.set(i,Math.max(d,plan.get(i)||0));
+   });
+  }
+ }
+ const saved=terrainTransaction;terrainTransaction=new Map();
+ let volume=0,mix=[0,0,0,0,0,0];
+ for(const [i,d] of plan){const m=excavationMix(i,d),vol=d*step*step;for(let j=0;j<6;j++)mix[j]+=m[j]*vol;volume+=vol;change(i,heights[i]-d)}
+ if(volume>1e-10){
+  const q=contact.contacts.reduce((a,b)=>a.depth>b.depth?a:b).pt,t=target.yaw+target.swing,ux=-Math.cos(t)*Math.sign(delta),uz=-Math.sin(t)*Math.sign(delta);
+  const point={lip:q,axis:{x:Math.sin(t),z:-Math.cos(t)}};
+  spreadDisplacedSoil(point,patch,volume,ux,uz,mix.map(v=>v/volume),new Set(plan.keys()));
+ }
+ const ok=collisionDepth(target,false)<=Math.max(oldDepth,.018*target.scale)+.001&&!courseCollision(target);
+ if(!ok){const tx=terrainTransaction;terrainTransaction=null;for(const [i,[y,l,cl,gr,cr,r,g,b,wet,stamp]] of tx)change(i,y,l,[cl,gr,r,g,b],undefined,cr,[wet,stamp]);terrainTransaction=saved;workMode='旋回抵抗';return {...next,swing:prev.swing,contact:true}}
+ terrainTransaction=saved;if(load>.04)workMode='旋回抵抗';return target;
+}
 function resolveMotion(prev,next){
+ if(!next.active||!next.engine||!next.unlocked)return next;
+ // Separate slew from the boom/arm/bucket sweep, so the grading and scoop
+ // routines cannot accidentally erase a bank sideways. Lifting remains possible.
+ if(Math.abs(next.swing-prev.swing)<1e-9)return resolveLinearMotion(prev,next);
+ const joint=resolveLinearMotion(prev,{...next,swing:prev.swing});
+ return slewMotion(joint,{...joint,swing:next.swing});
+}
+function resolveLinearMotion(prev,next){
  courseBlocked=false;hydraulicRelief=false;jacking=false;if(!next.active||!next.engine||!next.unlocked)return next;
  const requested={...next};
  if(next.b>prev.b+1e-8||Math.abs(next.x-prev.x)+Math.abs(next.z-prev.z)+Math.abs(next.yaw-prev.yaw)>.0001){bodyPitch*=.88;bodyRoll*=.88;if(Math.abs(bodyPitch)+Math.abs(bodyRoll)<.0001)bodyPitch=bodyRoll=0;}
@@ -1418,10 +1525,10 @@ function resolveMotion(prev,next){
  if(courseCollision(next)&&!previousObstacle)courseBlocked=true;
  function attempt(q,commit){
   if(!previousObstacle&&courseCollision(q))return false;
-  const oldCut=collisionDepth(prev,true),oldSolid=collisionDepth(prev,false);
+  const oldCut=collisionDepth(prev,true),oldSolid=collisionDepth(prev,false),oldStructure=structureDepth(prev);
   terrainTransaction=new Map();const mode=preCut(prev,q),cutting=mode==='掘削'||mode==='鋤取り';
   const grading=mode==='整地'||mode==='背面接地';const limit=Math.max(cutting?oldCut:oldSolid,grading?permitted:0)+.0005;
-  const ok=collisionDepth(q,cutting)<=limit;
+  const ok=collisionDepth(q,cutting)<=limit&&structureDepth(q)<=Math.max(.006,oldStructure)+.0005;
   if(ok&&commit){terrainTransaction=null;workMode=hydraulicRelief?'油圧リリーフ':mode;if(course&&!course.finished&&soil>before)course.dug+=soil-before;return true}
   rollback();return ok;
  }

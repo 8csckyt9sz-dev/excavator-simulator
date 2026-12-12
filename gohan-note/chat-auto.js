@@ -12,12 +12,12 @@ function chatAutoInstall(){
   try{
    if(cloudEnabled())throw Error('旧双方向連携を使用中です。解除前にバックアップを保存してください。');
    if(storageError)throw Error('端末保存エラー。データを保護するため中止しました。');
-   if(localStorage.getItem('gohan-chat-sync-key-v1')){await legacySyncNow();if(syncMessage!=='チャット連携済み')throw Error('旧データの同期に失敗しました。旧設定を確認してください。');}
+   // Export the actual local state without blocking on old network or decryption errors.
    let k=key(),id=localStorage.getItem(MIG);
    if(!k){k=hex(crypto.getRandomValues(new Uint8Array(32)));localStorage.setItem(KEY,k)}
    if(!id){id=hex(crypto.getRandomValues(new Uint8Array(16)));localStorage.setItem(MIG,id)}
    localStorage.setItem(RECOVERY,JSON.stringify(data));
-   download({schema:'gohan-migration-v3',migrationId:id,key:k,exportedAt:new Date().toISOString(),data:clone(data)},'gohan-migration.json');
+   download({schema:'gohan-migration-v3',migrationId:id,key:k,exportedAt:new Date().toISOString(),legacySyncStatus:syncMessage,data:clone(data)},'gohan-migration.json');
    close();status('初回移行ファイルをChatGPTに送ってください');
   }catch(e){status('移行エラー：'+e.message,true);alert(e.message)}
  }

@@ -504,50 +504,156 @@ function homeFacade(g,o,p,e,floors,entrance){
  if(floors>1)bx(f,corner,0,3.16,.016,length,.17,.092,false);
  batch(f);
 }
+const corridorBrick=mat(0x6d7279,.92), corridorFloor=mat(0xa5a39a,.89),corridorSoffit=mat(0xd6d5ce,.95),
+      corridorTile=mat(0xaeb2ac,.87),corridorStone=mat(0x777a80,.91),corridorPier=mat(0x5d626a,.88),
+      corridorReturn=mat(0xb8b9b4,.91),corridorFixture=mat(0xc4cdd2,.54),
+      corridorFrame=mat(0x333a40,.62),corridorDoors=[mat(0x493c38,.79),mat(0x4d5157,.76),mat(0x595351,.80)],
+      corridorMat=mat(0x383a3a,.99),corridorWindow=[mat(0x3c464b,.45),mat(0x595c57,.42),mat(0x78838a,.42),mat(0x5e5050,.47)];
+warmWindow(corridorFixture,0xf1f5ff,1.7);
+corridorWindow.forEach((m,i)=>warmWindow(m,[0xfce7bc,0xfbcf9b,0xdbe8fa,0xe5ac85][i],[.024,.27,.089,.13][i]));
+// Surface light is baked into the repeating architectural modules, not point lights on every building.
+function corridorSurface(material,id,tiled,glow){
+ material.customProgramCacheKey=()=> 'machi513-apartment-'+id;
+ material.onBeforeCompile=shader=>{
+  shader.uniforms.apartmentNight=weatherUniforms.dark;
+  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vAptUV; varying vec3 vAptW;')
+   .replace('#include <project_vertex>',`#include <project_vertex>
+    vec4 aptP=vec4(transformed,1.);
+    #ifdef USE_INSTANCING
+      aptP=instanceMatrix*aptP;
+    #endif
+    vAptW=(modelMatrix*aptP).xyz;
+    vAptUV=uv;`);
+  shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+    uniform float apartmentNight; varying vec2 vAptUV; varying vec3 vAptW;
+    float brickSeed(vec2 aptCell){return fract(sin(dot(aptCell,vec2(133.71,297.13)))*29421.234);}
+  `).replace('#include <color_fragment>',`#include <color_fragment>
+    float aptTone=1.;
+    ${tiled?`vec3 aptNormal=abs(cross(dFdx(vAptW),dFdy(vAptW)));
+    vec2 aptPlane=aptNormal.y>max(aptNormal.x,aptNormal.z)?vAptW.xz:vec2(aptNormal.x>aptNormal.z?vAptW.z:vAptW.x,vAptW.y);
+    vec2 aptGrid=aptPlane*vec2(4.5,9.0);
+    aptGrid.x+=mod(floor(aptGrid.y),2.)*.5;
+    vec2 aptGap=abs(fract(aptGrid)-.5);
+    float aptAA=1.-smoothstep(.22,.63,max(fwidth(aptGrid.x),fwidth(aptGrid.y)));
+    float aptJoint=(smoothstep(.432,.489,max(aptGap.x,aptGap.y)))*aptAA;
+    aptTone=(.85+brickSeed(floor(aptGrid))*.25)*(1.-aptJoint*.24);
+    `:`aptTone=.94+.045*sin(vAptW.x*7.13+vAptW.z*3.97)*cos(vAptW.y*8.53+vAptW.z*2.5);`}
+    diffuseColor.rgb*=aptTone;
+  `).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+    vec2 aptD=(vAptUV-vec2(.5,${id==='floor'?'.52':'.84'}))*vec2(${id==='floor'?'2.5,1.9':'2.55,1.6'});
+    float aptPool=exp(-dot(aptD,aptD)*2.35);
+    totalEmissiveRadiance+=apartmentNight*(.009+aptPool*${glow.toFixed(3)})*aptTone*vec3(.79,.84,1.);
+  `);
+ };
+}
+corridorSurface(corridorTile,'wall',true,.27);corridorSurface(corridorBrick,'brick',true,.035);
+corridorSurface(corridorFloor,'floor',false,.19);corridorSurface(corridorSoffit,'soffit',false,.14);
+corridorSurface(corridorReturn,'return',true,.15);corridorSurface(corridorPier,'pier',true,.047);
+corridorSurface(corridorStone,'steps',false,.12);
 function gardenApartment(g,o,w,d,h,cx,cz,angle,floors){
- const s=localBoxGroup(g,cx,cz,angle),front=d/2,depth=Math.min(1.40,d*.20),face=front-depth, unitH=h/floors;
- const cool=o.id%2===0, core=cool?facadeConcrete:wallMats[1];
- bx(s,core,0,h/2,-depth/2,w,h,d-depth);
+ const s=localBoxGroup(g,cx,cz,angle),front=d/2,depth=Math.min(2.72,d*.34),face=front-depth,unit=h/floors;
+ const count=clamp(Math.round(w/3.55),2,13),bay=w/count;
+ const hasStair=count>=3&&bay>=2.60&&depth>=2.02&&floors>=3&&floors<=12;
+ const stairBay=o.id%2?0:count-1,stairSign=stairBay===0?1:-1;
+ bx(s,corridorTile,0,h/2,-depth/2,w,h,d-depth);
  for(const side of [-1,1]){
-  bx(s,core,side*(w/2-.16),h/2,front-depth/2,.32,h,depth);
-  facadePlane(s,cool?'apartment-modern':'apartment-older',d-depth,h,side*(w/2+.008),h/2,-depth/2,side*Math.PI/2,Math.max(1,Math.round(d/7.4)),h/6.2,false);
+  bx(s,corridorPier,side*(w/2-.105),h/2,front-depth/2,.20,h,depth);
+
  }
- facadePlane(s,cool?'apartment-modern':'apartment-older',w,h,0,h/2,-front-.013,Math.PI,Math.max(1,Math.round(w/7.4)),h/6.2,false);
- const count=clamp(Math.round(w/3.75),2,13),bay=w/count,stairs=count>=3&&floors>=3&&floors<=12&&bay>=2.6;
- for(let floor=0;floor<floors;floor++){
-  const y=floor*unitH;
-  bx(s,facadeConcrete,0,y+.07,front-depth*.5,w,.19,depth,false);
+
+ const edge=front-.12,mid=face+depth*.5;
+ // Frame the side and rear windows in relief rather than painting a flat window grid.
+ function rearElevation(length,x,z,rotation){
+  const faceGroup=localBoxGroup(s,x,z,rotation),columns=clamp(Math.round(length/3.45),2,14),B=length/columns;
+  for(let i=0;i<floors;i++){
+   const y=i*unit;
+   bx(faceGroup,corridorStone,0,y+.19,.020,length-.08,.084,.058,false);
+   for(let j=0;j<columns;j++){
+    const u=(j+.5)*B-length/2, width=Math.max(.57,B*(j%4===2?.45:.63));
+    const centre=y+unit*.56;
+    bx(faceGroup,corridorFrame,u,centre,.050,width+.107,1.34,.101,false);
+    bx(faceGroup,corridorWindow[(o.id+i*3+j)%4],u,centre,.102,width,1.22,.042,false);
+    bx(faceGroup,silver,u,centre,.130,.046,1.24,.028,false);
+    bx(faceGroup,corridorStone,u,centre-.69,.123,width+.22,.089,.21,false);
+   }
+  }
+  batch(faceGroup);
+ }
+ for(const side of [-1,1])rearElevation(d-depth,side*w/2,-depth/2,side*Math.PI/2);
+ rearElevation(w,0,-front,Math.PI);
+ function flight(x,y,z,sign,run,D){
+  const N=8,step=run/N,rise=unit/(N*2);
+  for(let i=0;i<N;i++){
+   const px=x+sign*((i+.5)*step-run/2),top=y+(i+1)*rise;
+   bx(s,corridorStone,px,top-.126,z,step+.006,.252,D);
+   bx(s,corridorFrame,px+sign*(-step/2+.027),top+.009,z,.041,.021,D-.055,false);
+  }
+  for(const side of [-1,1]){
+   const zz=z+side*(D/2-.047),x0=x-sign*run/2,x1=x+sign*run/2;
+   const a=[x0,y+.055,zz],b=[x1,y+unit/2+.055,zz];
+   beam(s,corridorBrick,a,b,.23);
+   const topA=[a[0],a[1]+.91,zz],topB=[b[0],b[1]+.91,zz];
+   beam(s,corridorFrame,topA,topB,.052);
+   for(const t of [.04,.35,.67,.96])bx(s,corridorFrame,x0+(x1-x0)*t,y+unit*.5*t+.50,zz,.035,.91,.041,false);
+  }
+ }
+ for(let f=0;f<floors;f++){
+  const y=f*unit;
   for(let j=0;j<count;j++){
-   const x=(j+.5)*bay-w/2, glassWidth=bay*.58;
-   if(stairs&&j===0){
-    if(floor<floors-1){
-     const run=bay*.78,t=run/7;
-     for(let i=0;i<7;i++){
-      bx(s,facadeConcrete,x-run/2+(i+.5)*t,y+.13+(i+1)*unitH/14,front-.31,t+.014,.11,.52,false);
-      bx(s,facadeConcrete,x+run/2-(i+.5)*t,y+.13+unitH/2+(i+1)*unitH/14,face+.29,t+.014,.11,.50,false);
-     }
-     beam(s,frameMat,[x-run/2,y+.97,front-.085],[x+run/2,y+.97+unitH/2,front-.085],.062);
-     bx(s,facadeConcrete,x+run/2,y+.12+unitH*.50,front-depth*.50,bay*.16,.14,depth-.14,false);
+   const x=(j+.5)*bay-w/2;
+   bx(s,corridorTile,x,y+unit/2,face+.014,bay-.017,unit-.1,.030,false);
+   const stair=hasStair&&j===stairBay;
+   if(stair){
+    const run=bay*.54,D=depth*.325,turn=bay*.24;
+    const inner=x+stairSign*bay*.327,outer=x-stairSign*(bay/2-turn/2-.07);
+    bx(s,corridorPier,x-stairSign*(bay/2-.119),y+unit/2,mid,.22,unit,depth-.25);
+    if(f<floors-1){
+     const a=x-stairSign*bay*.045;
+     flight(a,y+.14,mid+depth*.226,-stairSign,run,D);
+     flight(a,y+.14+unit*.5,mid-depth*.226,stairSign,run,D);
+     bx(s,corridorStone,outer,y+.015+unit*.50,mid,turn,.25,depth-.23);
+     bx(s,corridorBrick,outer,y+.52+unit*.50,edge,turn,.79,.125);
+     bx(s,corridorFrame,outer,y+.94+unit*.50,edge,turn,.05,.153,false);
     }
-    bx(s,localLamp,x,y+unitH-.23,face+.34,.45,.09,.25,false);continue;
+    bx(s,corridorStone,inner,y+.042,mid,bay*.345,.20,depth-.13);
+    bx(s,corridorBrick,inner,y+.61,edge,bay*.345,.86,.124);
+    bx(s,corridorFixture,x,y+unit-.25,face+.39,.48,.082,.18,false);
+    bx(s,corridorSoffit,x,y+unit-.13,face+.46,bay-.18,.16,.94,false);
+    continue;
    }
-   bx(s,frameMat,x,y+1.41,face+.028,glassWidth+.11,2.03,.081,false);
-   bx(s,windowVariants[(o.id+j+floor)%5],x,y+1.41,face+.078,glassWidth,1.91,.050,false);
-   bx(s,silver,x,y+1.41,face+.105,.045,1.90,.026,false);
-   if(floor){
-    const railing=cool?balconyGlass:balconyMat;
-    bx(s,railing,x,y+.65,front-.16,bay-.16,.89,.062,false);
-    bx(s,frameMat,x,y+1.12,front-.16,bay-.12,.057,.068,false);
-    if((j+floor+o.id)%4===0){bx(s,kioskCasing,x+bay*.33,y+.44,face+.20,.55,.55,.38,false);bx(s,frameMat,x+bay*.33,y+.49,face+.401,.37,.30,.032,false);}
-   }else if(j===Math.floor(count/2)){
-    bx(s,localLamp,x,y+2.48,front-.34,bay*.72,.05,.12,false);
-    bx(s,entryMat,x,y+.19,front-.65,bay*.67,.04,.88,false);
+   bx(s,corridorFloor,x,y+.075,mid,bay-.007,.15,depth-.025);
+   bx(s,corridorSoffit,x,y+unit-.039,mid,bay-.011,.102,depth-.046,false);
+   bx(s,corridorStone,x,y+.084,edge,bay-.015,.23,.19);
+   if(f){
+    bx(s,corridorBrick,x,y+.56,edge,bay-.11,.80,.171);
+    bx(s,corridorStone,x,y+.98,edge,bay-.10,.087,.21);
    }
+   if(j<count-1)bx(s,corridorPier,x+bay/2,y+unit*.5,edge,.136,unit-.11,.30);
+   const doorX=x-bay*.23,doorW=Math.min(.94,bay*.32),doorH=2.05;
+   bx(s,corridorFrame,doorX,y+.16+doorH/2,face+.046,doorW+.095,doorH+.105,.100,false);
+   bx(s,corridorDoors[(o.id+f+j)%3],doorX,y+.163+doorH/2,face+.102,doorW,doorH,.044,false);
+   bx(s,silver,doorX+doorW*.34,y+1.11,face+.141,.075,.139,.042,false);
+   bx(s,corridorStone,doorX,y+.155,face+.14,doorW+.14,.045,.24,false);
+   bx(s,corridorMat,doorX,y+.156,face+.40,doorW*.86,.008,.324,false);
+   bx(s,offWhite,doorX-doorW*.67,y+1.48,face+.066,.125,.198,.048,false);
+   const wx=x+bay*.214,ww=bay*.318,wy=y+1.60;
+   bx(s,corridorFrame,wx,wy,face+.042,ww+.12,.967,.097,false);
+   bx(s,corridorWindow[(o.id+f*3+j)%4],wx,wy,face+.083,ww,.862,.046,false);
+   bx(s,silver,wx,wy,face+.111,.036,.884,.027,false);
+   bx(s,corridorStone,wx,wy-.47,face+.094,ww+.17,.046,.15,false);
+   bx(s,corridorFixture,x,y+unit-.107,face+depth*.36,.55,.085,.182,false);
+   if(j%3===1)bx(s,silver,x+bay*.425,y+unit*.53,face+.091,.056,unit,.061,false);
   }
  }
  bx(s,roofMembrane,0,h+.09,0,w,.18,d,false);
- for(const side of [-1,1]){bx(s,foundation,side*(w/2-.1),h+.28,0,.20,.45,d);bx(s,foundation,0,h+.28,side*(d/2-.1),w,.45,.20);}
- if(w>9&&d>7)bx(s,core,w*.29,h+.68,-d*.27,w*.17,1.18,d*.17);
+ for(const side of [-1,1]){
+  bx(s,corridorPier,side*(w/2-.10),h+.245,0,.198,.31,d);
+  bx(s,corridorPier,0,h+.245,side*(d/2-.10),w,.31,.198);
+ }
+ if(w>9&&d>7){
+  bx(s,corridorTile,w*.29,h+.68,-d*.27,w*.17,1.18,d*.17);
+  bx(s,roofMembrane,w*.29,h+1.31,-d*.27,w*.18,.10,d*.18,false);
+ }
  batch(s);
 }
 function littlePlanter(g,x,z,w=1.2){

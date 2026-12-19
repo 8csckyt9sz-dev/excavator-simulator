@@ -1,0 +1,23 @@
+Machikei graphics asset credits
+Poly Haven CC0 assets (photo-based texture scans and HDRI):
+https://polyhaven.com/license
+https://polyhaven.com/a/asphalt_02
+https://polyhaven.com/a/grey_roof_tiles
+https://polyhaven.com/a/grass_ground
+https://polyhaven.com/a/aerial_grass_rock
+https://polyhaven.com/a/concrete_pavement
+https://polyhaven.com/a/white_plaster_rough_01
+https://polyhaven.com/a/weathered_plank_siding
+https://polyhaven.com/a/concrete_tile_facade
+https://polyhaven.com/a/box_profile_metal_sheet
+https://polyhaven.com/a/gravel_ground_01
+https://polyhaven.com/a/farm_soil
+https://polyhaven.com/a/concrete_wall_008
+https://polyhaven.com/a/rural_asphalt_road
+https://polyhaven.com/a/tree_small_02 (tree mesh optimized and leaf materials adapted for browser rendering)
+Additional Japanese architectural and agricultural texture tiles generated for this game.
+Version 4: 9 original architectural house models authored in Blender for this game (editable source: art/build_models.py).
+Photoreal Japanese residential, commercial, apartment and office facade textures generated for this game as original art. No game screenshot or existing game asset is embedded.
+Three.js library and rendering addons provided under the MIT license.
+
+Original hatchback and kei-car 3D models generated in Blender (art/build_cars.py).

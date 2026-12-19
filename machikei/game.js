@@ -234,7 +234,7 @@ let saved=false;try{const s=JSON.parse(localStorage.getItem(SAVE));if(s&&s.versi
 const scene=new T.Scene();scene.background=new T.Color(0xb1c9d4);scene.fog=new T.FogExp2(0xc0d3d2,0.00023);
 let renderer;try{renderer=new T.WebGLRenderer({canvas:$('#world'),antialias:true,powerPreference:'high-performance'});}catch{ $('#loading').innerHTML='<h2>3D表示に対応していません</h2><p>Safari・Chromeで開いてください。</p>';throw Error('WebGL unavailable')}
 renderer.setPixelRatio(Math.min(devicePixelRatio,mobileRender?1.2:1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.NeutralToneMapping;renderer.toneMappingExposure=1.02;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
-const camera=new T.PerspectiveCamera(47,1,.4,40000), target=new T.Vector3(0,0,0);let az=.78,elev=.75,dist=240,mode='orbit',moveMode=false,streetPos=new T.Vector3(0,1.8,36),heading=Math.PI;
+const camera=new T.PerspectiveCamera(47,1,.4,40000), target=new T.Vector3(0,0,0);let az=.78,elev=.75,dist=240,mode='orbit',moveMode=false,touchMapRotate=false,touchMapUI=matchMedia('(pointer: coarse)').matches,streetPos=new T.Vector3(0,1.8,36),heading=Math.PI;
 const hemi=new T.HemisphereLight(0xd5e6f7,0x82887a,.86);scene.add(hemi);
 const sun=new T.DirectionalLight(0xffefdb,2.95);sun.position.set(-260,239,205);sun.castShadow=true;
 const shadowSize=mobileRender?1792:3584;sun.shadow.mapSize.set(shadowSize,shadowSize);sun.shadow.camera.left=-180;sun.shadow.camera.right=180;sun.shadow.camera.top=180;sun.shadow.camera.bottom=-180;sun.shadow.camera.far=1100;sun.shadow.bias=-.000083;sun.shadow.normalBias=.047;sun.shadow.radius=1.45;scene.add(sun,sun.target);
@@ -5150,7 +5150,7 @@ setMissionHidden(missionHidden,false);
 function mission(){return missionDefs[Math.min(state.mission,missionDefs.length-1)]}
 function updateUI(){if(!state.occupancy)state.occupancy=migrateActivity(state.lots,describeLot,roadConnection,lot=>({category:defs[lot.type][6],area:validLayout(lot.layout,lot.w,lot.d)?useCounts(lot.layout).B:lot.w*lot.d}));lotActivity=readActivity(state.lots,describeLot,state.occupancy);state.occupancy=saveActivity(lotActivity);if(inspectedLot&&!$('#inspect').hidden){if(state.lots.includes(inspectedLot))inspect(inspectedLot);else{inspectedLot=null;$('#inspect').hidden=true;}}let m=metrics();trafficBudget=streetBudget(m.pop);$('#money').textContent=moneyFmt(state.money);$('#pop').textContent=fmt(m.pop)+' 人';$('#coverage').textContent=m.cov+'%';$('#level').textContent='Lv.'+state.level;$('#xpbar').style.width=state.xp%100+'%';$('#xptext').textContent=(state.xp%100)+' / 100 XP';let [title,tasks,reward]=mission();$('#missionnum').textContent=(state.mission+1)+' / '+missionDefs.length;$('#missiontitle').textContent=state.mission>=missionDefs.length?'自由開発':title;$('#missiontasks').replaceChildren();let all=true;for(let [k,n,label] of tasks){let count=state.counts[k]||0;all&&=count>=n;let div=document.createElement('div');div.className='task'+(count>=n?' done':'');div.innerHTML='<span>'+label+'</span><b>'+Math.min(count,n)+'/'+n+'</b>';let bar=document.createElement('div');bar.className='taskbar';bar.innerHTML='<i style="width:'+Math.min(100,count/n*100)+'%"></i>';$('#missiontasks').append(div,bar)}$('#reward').textContent='報酬 '+moneyFmt(reward)+' · 100 XP';$('#claim').disabled=!all||state.mission>=missionDefs.length;$('#clock').textContent='第'+state.date+'日　'+(state.night?'夜':'昼')+' '+(state.rain?'雨':'晴れ');save()}
 
-function showCatalog(){let cat=$('#catalog');cat.replaceChildren();$$('#categories button').forEach(x=>x.classList.toggle('active',x.dataset.cat===category));$('#lotsettings').hidden=true;$('#roadsettings').hidden=true;$('#districtsettings').hidden=category!=='district';
+function showCatalog(){syncMapMode748();let cat=$('#catalog');cat.replaceChildren();$$('#categories button').forEach(x=>x.classList.toggle('active',x.dataset.cat===category));$('#lotsettings').hidden=true;$('#roadsettings').hidden=true;$('#districtsettings').hidden=category!=='district';
  if(category==='district'){for(let [id,[name,color]] of Object.entries(services)){let b=document.createElement('button');b.className=zoneMode===id?'active':'';b.innerHTML='<span class="ico" style="background:#'+color.toString(16)+'55">▧</span><span class="label">'+name+'<small>管轄・供給区域</small></span>';b.onclick=()=>{cancelPlacement();zoneMode=id;refreshZones();dist=Math.max(dist,8500);target.set(0,0,0);mode='orbit';showCatalog();toast('1マス=1km² · '+name+'エリア')};cat.append(b)}updatePlacementUI();return}
  if(category==='delete'){let b=document.createElement('button');b.textContent='▧ 敷地・道路を撤去';b.className=selected==='delete'?'active':'';b.onclick=()=>{selected=selected==='delete'?null:'delete';currentLayout=null;showCatalog();toast('撤去する敷地か道路をタップ')};cat.append(b);updatePlacementUI();return}
  for(let [id,d] of Object.entries(defs)){if(d[6]!==category||id==='avenue')continue;let b=document.createElement('button'),locked=d[2]>state.level;b.className=(selected===id?'active ':'')+(locked?'locked':'');b.innerHTML='<span class="ico">'+d[1]+'</span><span class="label">'+d[0]+'<small>'+(locked?'Lv.'+d[2]+'で解放':d[6]==='road'?'車線数・通行方向を設定':moneyFmt(d[3]))+'</small></span>';b.onclick=()=>{if(locked){toast('Lv.'+d[2]+'で解放される');return}if(selected===id){if(placingLot())openPlanner();else cancelPlacement();return}beginConstruction(id)};cat.append(b)}
@@ -5867,8 +5867,16 @@ function walkStreet661(mx,mz){
  if(streetClear661(streetPos.x,z))streetPos.z=z;
 }
 
-function setMode(m){mode=m;moveMode=false;$('#orbit').classList.toggle('active',m==='orbit');$('#street').classList.toggle('active',m==='street');$('#pan').classList.remove('active');$('#streetcontrols').hidden=m!=='street';if(m==='street'){restorePlacementView();const clear=chooseStreet661(Math.round(target.x),Math.round(target.z)+5);streetPos.set(clear.x,1.8,clear.z);heading=Math.PI;elev=.78;selected=null;roadStart=null;currentLayout=null;hovered=false;ghost.visible=false;showCatalog()}$('#hint').textContent=m==='street'?'ドラッグで見回す · 矢印で歩く':placingRoad()?'道路グリッド：始点 → 終点':'ドラッグで回転 · ピンチで拡大';}
-$('#orbit').onclick=()=>setMode('orbit');$('#street').onclick=()=>setMode('street');$('#pan').onclick=()=>{if(mode!=='orbit')setMode('orbit');moveMode=!moveMode;$('#pan').classList.toggle('active',moveMode);$('#hint').textContent=moveMode?'ドラッグで地図移動':placingLot()?'敷地を指で移動 → ここに建設':placingRoad()?'道路グリッド：始点 → 終点':'ドラッグで回転 · ピンチで拡大';if(placingRoad())syncRoadProgress();if(placingLot())updatePlacementUI()};$('#plus').onclick=()=>dist=clamp(dist*.7,18,22000);$('#minus').onclick=()=>dist=clamp(dist*1.4,18,22000);$('#home').onclick=()=>{setMode('orbit');target.set(0,0,0);dist=240;elev=(placingLot()||placingRoad())?1.535:.75;az=(placingLot()||placingRoad())?0:.78};$('#sun').onclick=()=>{state.night=!state.night;lighting();updateUI()};$('#rain').onclick=()=>{state.rain=!state.rain;lighting();updateUI()};function lighting(){
+function touchExplore748(){return mode==='orbit'&&!placingLot()&&!placingRoad();}
+function syncMapMode748(){
+ const button=$('#pan'),rotate=touchMapUI&&touchExplore748();
+ button.textContent=rotate?'回転':'移動';
+ button.title=rotate?'指一本を地図の移動／回転で切替':'地図を移動';
+ const on=mode==='orbit'&&(rotate?touchMapRotate:moveMode);
+ button.classList.toggle('active',on);button.setAttribute('aria-pressed',String(on));
+}
+function setMode(m){mode=m;moveMode=false;touchMapRotate=false;$('#orbit').classList.toggle('active',m==='orbit');$('#street').classList.toggle('active',m==='street');$('#pan').classList.remove('active');$('#streetcontrols').hidden=m!=='street';if(m==='street'){restorePlacementView();const clear=chooseStreet661(Math.round(target.x),Math.round(target.z)+5);streetPos.set(clear.x,1.8,clear.z);heading=Math.PI;elev=.78;selected=null;roadStart=null;currentLayout=null;hovered=false;ghost.visible=false;showCatalog()}syncMapMode748();}
+$('#orbit').onclick=()=>setMode('orbit');$('#street').onclick=()=>setMode('street');$('#pan').onclick=()=>{const fromStreet=mode==='street';if(mode!=='orbit')setMode('orbit');if(touchMapUI&&touchExplore748()){if(!fromStreet)touchMapRotate=!touchMapRotate;}else moveMode=!moveMode;syncMapMode748();if(placingRoad())syncRoadProgress();if(placingLot())updatePlacementUI()};$('#plus').onclick=()=>dist=clamp(dist*.7,18,22000);$('#minus').onclick=()=>dist=clamp(dist*1.4,18,22000);$('#home').onclick=()=>{setMode('orbit');target.set(0,0,0);dist=240;elev=(placingLot()||placingRoad())?1.535:.75;az=(placingLot()||placingRoad())?0:.78};$('#sun').onclick=()=>{state.night=!state.night;lighting();updateUI()};$('#rain').onclick=()=>{state.rain=!state.rain;lighting();updateUI()};function lighting(){
  const night=state.night,rain=state.rain;
  scene.background.set(night?0x243142:rain?0x8798a3:0xaec4d1);scene.fog.color.copy(scene.background);
  hemi.color.set(night?0x99b7e5:rain?0xcbdbe5:0xc5ddff);hemi.groundColor.set(night?0x586274:0xa8aa94);
@@ -5887,26 +5895,45 @@ const canvas=$('#world'),ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0
 const pointers=new Map();let touchMoved=false,last=null,gesture=null,anchorBefore=null;
 function mapPoint(e){return groundAt(e.clientX,e.clientY)}
 canvas.addEventListener('pointerdown',e=>{
- e.preventDefault();canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY});
+ e.preventDefault();canvas.setPointerCapture(e.pointerId);
+ if(!pointers.size&&e.pointerType==='touch'&&!touchMapUI){touchMapUI=true;syncMapMode748();}
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY});
  if(pointers.size===1){touchMoved=false;last=null;const v=mapPoint(e);anchorBefore={x:hover.x,z:hover.z,visible:hovered};
   if(placingLot()&&!moveMode&&e.button!==2){gesture={kind:'lot',dx:0,dz:0};if(v){if(hovered&&Math.abs(v.x-hover.x)<=currentLayout.w/2&&Math.abs(v.z-hover.z)<=currentLayout.d/2){gesture.dx=hover.x-v.x;gesture.dz=hover.z-v.z}else setPlacementAnchor(v.x,v.z)}} 
   else if(selected&&defs[selected]?.[6]==='road'&&!moveMode&&e.button!==2){gesture={kind:'road'};if(v){hover.copy(v);hovered=true}}
-  else gesture={kind:'camera'};
+  else gesture={kind:'camera',panTouch:e.pointerType==='touch'&&touchExplore748()&&!touchMapRotate};
  }else{touchMoved=true;if((gesture?.kind==='lot'||gesture?.kind==='road')&&anchorBefore){hover.set(anchorBefore.x,0,anchorBefore.z);hovered=anchorBefore.visible;if(placingLot())updatePlacementUI()}gesture={kind:'multi'};const a=[...pointers.values()];last={d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};}
 });
 canvas.addEventListener('pointermove',e=>{
  let p=pointers.get(e.pointerId);if(!p){if(!placingLot()){const v=mapPoint(e);if(v){hover.copy(v);hovered=true}}return}
- const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;if(Math.hypot(p.x-p.ox,p.y-p.oy)>4)touchMoved=true;
+ let dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+ const firstDrag=!touchMoved&&Math.hypot(p.x-p.ox,p.y-p.oy)>4;
+ if(firstDrag){touchMoved=true;if(gesture?.panTouch){dx=p.x-p.ox;dy=p.y-p.oy;}}
  if(pointers.size>=2){const a=[...pointers.values()],distance=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),cx=(a[0].x+a[1].x)/2,cy=(a[0].y+a[1].y)/2;if(last){moveCameraGround(last.x,last.y,cx,cy,dist*last.d/Math.max(8,distance))}last={d:distance,x:cx,y:cy};gesture={kind:'multi'};return}
  if(gesture?.kind==='multi')return;
  if(gesture?.kind==='lot'){const v=mapPoint(e);if(v)setPlacementAnchor(v.x+gesture.dx,v.z+gesture.dz);return}
  if(gesture?.kind==='road'){const v=mapPoint(e);if(v){hover.copy(v);hovered=true}return}
- if(touchMoved){if(mode==='street'){heading-=dx*.008;elev=clamp(elev+dy*.006,.25,1.35)}else if(moveMode||e.buttons===2){moveCameraGround(e.clientX-dx,e.clientY-dy,e.clientX,e.clientY,dist)}else{az-=dx*.006;elev=clamp(elev+dy*.005,.3,1.53)}}
+ if(touchMoved){if(mode==='street'){heading-=dx*.008;elev=clamp(elev+dy*.006,.25,1.35)}else if(gesture?.panTouch&&!moveMode){dragMap748(e.clientX-dx,e.clientY-dy,e.clientX,e.clientY);}
+  else if(moveMode||e.buttons===2){moveCameraGround(e.clientX-dx,e.clientY-dy,e.clientX,e.clientY,dist)}else{az-=dx*.006;elev=clamp(elev+dy*.005,.3,1.53)}}
 });
 function moveCameraGround(x0,y0,x1,y1,newDist){
  if(mode!=='orbit'){dist=clamp(newDist,18,22000);return}
  cam();const before=groundAt(x0,y0);dist=clamp(newDist,18,22000);cam();const after=groundAt(x1,y1);
  if(before&&after){target.x=clamp(target.x+before.x-after.x,-B,B);target.z=clamp(target.z+before.z-after.z,-B,B);cam()}
+}
+function dragMap748(x0,y0,x1,y1){
+ cam();
+ const a=groundAt(x0,y0),b=groundAt(x1,y1),dx=x1-x0,dy=y1-y0,r=canvas.getBoundingClientRect();
+ // Near the horizon a tiny movement can intersect ground kilometres away.
+ // Work on a tangent plane there instead of teleporting the camera.
+ if(!a||!b||Math.hypot(a.x-b.x,a.z-b.z)>dist*Math.hypot(dx,dy)/Math.max(1,r.height)*7){
+  const k=2*Math.tan(camera.fov*Math.PI/360)*dist/Math.max(1,r.height);
+  target.x=clamp(target.x+(-Math.cos(az)*dx-Math.sin(az)*dy)*k,-B,B);
+  target.z=clamp(target.z+( Math.sin(az)*dx-Math.cos(az)*dy)*k,-B,B);
+ }else{
+  target.x=clamp(target.x+a.x-b.x,-B,B);target.z=clamp(target.z+a.z-b.z,-B,B);
+ }
+ cam();
 }
 function panCamera(dx,dy){let scale=dist*.0016;target.x=clamp(target.x+(-Math.cos(az)*dx-Math.sin(az)*dy)*scale,-B,B);target.z=clamp(target.z+(Math.sin(az)*dx-Math.cos(az)*dy)*scale,-B,B)}
 

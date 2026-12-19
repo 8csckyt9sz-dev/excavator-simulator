@@ -1,12 +1,12 @@
 import {legacyRoadEdges,indexRoadEdges,driveRoadEdge,currentRoadArms,roadCollisionBox,planRoadMetres} from './road-metre.js?v=766';
-import {fitParkingLayout} from './parking-fit.js?v=761';
+import {fitParkingLayout} from './parking-fit.js?v=767';
 import {WALK_STEP,walkSnap,walkBounds,walkGraph,planWalk,maxTwoLanes,arcadeBays} from './walkways.js?v=761';
 import {advanceClock,atNight,clockLabel,cityPhase,workCanDepart,workCanLeave,normalizeMinute,CLOCK_SPEEDS} from './city-time.js?v=751';
 import {assessNeeds,schoolPlaces759,education759,MAX_SCHOOL_WALK} from './resident-needs.js?v=761';
 import * as T from './vendor/three.module.js';
 import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,bayAtCell,selectBay,addParkingBay,removeParkingBay} from './layout.js?v=760';
 import {parkingLayout,fitSurfaceParking,rotateSurfaceParking,parkingAreaBreakdown,streetBudget,lotPeople,readActivity,migrateActivity,nextActivity,saveActivity,visitsForDay, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageLayout, rotateGarage, garageRampCell, garageCapacity} from './lot-activity.js?v=763';
-import {lotAccess,tripPaths,walkingRoute,routeLength,parkedCommute} from './town-trips.js?v=761';
+import {lotAccess,tripPaths,walkingRoute,routeLength,parkedCommute} from './town-trips.js?v=767';
 import {HOME_FLOORS,housingType,multiHome,unitBasedApartment,APARTMENT_DEFAULT_ROOMS,MAX_APARTMENT_ROOMS,cleanRooms,apartmentEnvelope} from './housing-types.js?v=759';
 import {canGrow,firstFloors,buildingJob,siteProgress,constructionPhase,chooseExterior,considerGrowth} from './site-growth.js?v=759';
 import {UNDERGROUND_WIDTH,UNDERGROUND_LENGTH,MIN_PARKING_DEPTH,MAX_PARKING_DEPTH,DEFAULT_PARKING_DEPTH,parkingDepth,parkingBasements,undergroundSpaces,undergroundGate,undergroundAccess} from './underground-parking.js?v=761';
@@ -6048,6 +6048,11 @@ let roadPick766=null,roadEnd766=null,roadEndReady766=false;
 function resetRoadDraft766(){
  roadPick766=roadStart=roadEnd766=null;roadEndReady766=false;roadPreviewKey='';
 }
+function pickRoadStart767(p){
+ if(!p||roadStart)return;
+ const q=touchRoadAnchor766(p);if(roadPick766?.x===q.x&&roadPick766?.z===q.z)return;
+ roadPick766=q;roadPreviewKey='';refreshRoadPreview();
+}
 function touchRoadAnchor766(p){
  const snap=streetPoint762(p.x,p.z);
  let best=null,score=Infinity;
@@ -6127,7 +6132,7 @@ function syncRoadProgress(plan,footBlocked=false){
  action.textContent=roadStart?'道路を設置':'始点を決定';
  action.disabled=moveMode||(roadStart?!roadEndReady766||!roadOK766(plan):!roadPick766);
  back.disabled=moveMode||!roadStart;
- const msg=moveMode?'地図移動中':!roadStart?roadPick766?'① 始点を確認して「始点を決定」':'① 地図をタップして始点を選ぶ':
+ const msg=moveMode?'地図移動中':!roadStart?roadPick766?'① 始点を確認して「始点を決定」':'① タップかドラッグで始点を選ぶ':
   !roadEnd766?'② 黄色の始点から指でまっすぐ伸ばす':!plan?.metres?'新しく敷ける区間がありません':
   !canBuildRoad(plan)?'この区間は道路・歩道・敷地と重なっています':roadPrice766(plan)>state.money?'資金が不足しています':
   (roadEndReady766?'③ 道路を設置 ・ ':'② 指を離すと終点 ・ ')+plan.metres+'m';
@@ -6245,7 +6250,7 @@ function showCatalog(){syncMapMode748();let cat=$('#catalog');cat.replaceChildre
  if(placingLot())$('#lotsettings').hidden=false;updatePlacementUI();
 }
 const roadPanel=document.createElement('div');roadPanel.id='roadsettings';roadPanel.hidden=true;
-roadPanel.innerHTML='<div id="roadLaneControl"><button id="laneMinus" aria-label="車線を減らす">−</button><div><strong id="laneCount"></strong><small>車線数（合計）</small></div><button id="lanePlus" aria-label="車線を増やす">＋</button></div><div id="roadDirection" role="group" aria-label="通行方向"><button id="twoWay" aria-pressed="true">対面通行</button><button id="oneWay" aria-pressed="false">一方通行</button></div><button id="roadReverse" hidden aria-label="一方通行の方向反転">始点 → 終点</button><div id="roadMeasure"><b id="roadtotal"></b><small id="roadDetail"></small></div><div id="roadActions766"><button id="roadBack766" type="button">戻る</button><button id="cancelroad" type="button">取消</button><button id="roadCommit766" class="primary" type="button" disabled>始点を決定</button></div><p id="roadGridStatus" aria-live="polite">① 地図をタップして始点を選ぶ</p>';
+roadPanel.innerHTML='<div id="roadLaneControl"><button id="laneMinus" aria-label="車線を減らす">−</button><div><strong id="laneCount"></strong><small>車線数（合計）</small></div><button id="lanePlus" aria-label="車線を増やす">＋</button></div><div id="roadDirection" role="group" aria-label="通行方向"><button id="twoWay" aria-pressed="true">対面通行</button><button id="oneWay" aria-pressed="false">一方通行</button></div><button id="roadReverse" hidden aria-label="一方通行の方向反転">始点 → 終点</button><div id="roadMeasure"><b id="roadtotal"></b><small id="roadDetail"></small></div><div id="roadActions766"><button id="roadBack766" type="button">戻る</button><button id="cancelroad" type="button">取消</button><button id="roadCommit766" class="primary" type="button" disabled>始点を決定</button></div><p id="roadGridStatus" aria-live="polite">① タップかドラッグで始点を選ぶ</p>';
 $('#lotsettings').before(roadPanel);
 function updateRoadSettings(){
  const foot=selected==='walkway';$('#roadLaneControl').hidden=$('#roadDirection').hidden=$('#roadBack766').hidden=$('#roadCommit766').hidden=foot;
@@ -6456,7 +6461,7 @@ function openPlanner(edit=null,initial=false){
  if(edit?.job758){toast('工事が終わると再設計できます');return;}
  initialPlan=initial;editingLot=edit;const t=edit?.type||selected;if(!t||t==='delete'||defs[t][6]==='road')return;
  if(edit){const w=Math.round(edit.w),d=Math.round(edit.d);if(validLayout(edit.layout,w,d))draftLayout={...edit.layout};else{draftLayout=t==='parkingLot'?parkingLayout(w,d):createLayout(w,d,t==='field'?'F':'G');if(!natureType(t)){let bw=clamp(Math.round(edit.bw||edit.w*.7),1,w),bd=clamp(Math.round(edit.bd||edit.d*.69),1,d),x=Math.floor((w-bw)/2),z=Math.floor((d-bd)/2);draftLayout=paintRect(draftLayout,{x,z},{x:x+bw-1,z:z+bd-1},'B')}}draftLayout.originX=edit.x-edit.w/2;draftLayout.originZ=edit.z-edit.d/2;draftFloors=edit.growth758?.goal||edit.floors||defaultFloors[t]||1;draftZone=edit.zone||defs[t][7]||1}
- else{draftLayout={...currentLayout};draftFloors=currentFloors;draftZone=currentZone||defs[t][7]||1}
+ else{draftLayout={...currentLayout,...(parkingTemplate760?{autoPlace760:true}:{})};draftFloors=currentFloors;draftZone=currentZone||defs[t][7]||1}
  openingLayout757={...draftLayout};draftExterior757=edit?exterior757(edit):currentExterior757;updateExteriorControl757(t);
  $('#planAutoGrowRow').hidden=!canGrow(t);$('#planAutoGrow').checked=edit?!!edit.growth758:currentAuto758;$('#planAutoGrow').disabled=!edit&&housingType(t);
  $('#apartmentRooms759').hidden=!unitBasedApartment(t);syncApartmentRoomInput759();
@@ -6524,7 +6529,7 @@ function commitPlanner(){
  currentAuto758=auto;currentExterior757=draftExterior757;currentLayout={...draftLayout};
  parkingTemplate760=draftLayout.autoPlace760?{...draftLayout}:null;
  parkingPosition760='';parkingPlacementNotice760='';lotW=currentLayout.w;lotD=currentLayout.d;currentFloors=draftFloors;currentZone=draftZone;zoneSize=currentZone;
- planner.hidden=true;initialPlan=false;draftLayout=null;gridPointers.clear();gridDrag=null;updatePreviewTexture();if(!hovered){configurePlacementCamera();setPlacementAnchor(target.x,target.z)}else setPlacementAnchor(hover.x,hover.z);showCatalog();updatePlacementUI();
+ planner.hidden=true;initialPlan=false;draftLayout=null;gridPointers.clear();gridDrag=null;updatePreviewTexture();if(!hovered){configurePlacementCamera();setPlacementAnchor(target.x,target.z)}else setPlacementAnchor(hover.x,hover.z);queueParkingFit760();showCatalog();updatePlacementUI();
 }
 function updatePlacementUI(){
  let active=placingLot();$('#game').classList.toggle('placing',active);if(!active){planOverlay.visible=false;planOutline.visible=false;placementGrid.visible=false;return}
@@ -6626,23 +6631,41 @@ $('#planUndo').onclick=()=>{if(planHistory.length){baySelected750=null;bayNotice
 $('#rooms759').onchange=rebuildApartmentRooms759;$('#width').onchange=$('#depth').onchange=resizeDraft;for(const id of ['floors','zonesize'])$('#'+id).onchange=()=>{const [min,max]=planDimLimits(id);$('#'+id).value=clamp(Math.round(+$('#'+id).value||min),min,max);drawPlan()};
 let parkingTemplate760=null,parkingPosition760='',parkingPlacementNotice760='',parkingFitTimer760=0,parkingFitBusy760=false;
 const parkingFitMessage760=result=>result.count?'進入できる枠 '+result.count+'台 ・ 車路 '+result.laneArea+'m²確保':
- result.reason==='noRoad'?'舗装の端を車道に接続（入口幅3m）してください':
+ result.reason==='noRoad'?'幅3mの入口が取れる、道路沿いの場所を選んでください':
+ result.reason==='noPavement'?'先に「舗装」か「駐車枠」で使う範囲を指定してください':
  result.reason==='tooLarge'?'広い敷地のため自動計算の範囲外です。手動で枠を置けます':
  '出入りできる枠がありません。舗装と車の転回スペースを広げてください';
-function parkingSite760(p,x,z){
- const roads=roadRects760().filter(r=>Math.abs(r.x-x)<(p.w+r.w)/2+2&&Math.abs(r.z-z)<(p.d+r.d)/2+2);
- return {x,z,roads};
+function nearParking767(o,x,z,w,d,padding){
+ return Math.abs(o.x-x)<(w+o.w)/2+padding&&Math.abs(o.z-z)<(d+o.d)/2+padding;
+}
+function parkingBlockers767(p,x,z,ignore=null){
+ return [...state.lots.filter(o=>o!==ignore&&nearParking767(o,x,z,p.w,p.d,2.2)),
+  ...[...walkMap759.values()].map(walkBounds).filter(o=>nearParking767(o,x,z,p.w,p.d,2.2))]
+  .map(({x,z,w,d})=>({x,z,w,d}));
+}
+function parkingFaces767(r){
+ return roadFootprints762(r).map(({x,z,w,d})=>({x,z,w,d}));
+}
+function parkingSite760(p,x,z,ignore=null){
+ const frontage=[];
+ for(const r of roads.values()){
+  if(Math.abs(r.x-x)>p.w/2+45||Math.abs(r.z-z)>p.d/2+45)continue;
+  const faces=parkingFaces767(r).filter(o=>nearParking767(o,x,z,p.w,p.d,2.2));
+  if(faces.length)frontage.push({x:r.x,z:r.z,parkingFaces767:faces});
+ }
+ return {x,z,roads:frontage,blockers:parkingBlockers767(p,x,z,ignore)};
 }
 function solveParking760(p,site){
  if(p.cells.length<3000||typeof Worker==='undefined')return Promise.resolve().then(()=>fitParkingLayout(p,site));
  return new Promise(resolve=>{
-  let worker=null;
-  const useLocal=()=>{worker?.terminate();resolve(fitParkingLayout(p,site));};
+  let worker=null,settled=false,timer=null;
+  const finish=data=>{if(settled)return;settled=true;clearTimeout(timer);worker?.terminate();resolve(data);};
+  const useLocal=()=>{if(!settled)finish(fitParkingLayout(p,site));};
   try{
-   worker=new Worker(new URL('./parking-fit-worker.js?v=761',import.meta.url),{type:'module'});
-   worker.onmessage=e=>{worker.terminate();resolve(e.data);};
-   worker.onerror=useLocal;
-   worker.postMessage({layout:p,site});
+   worker=new Worker(new URL('./parking-fit-worker.js?v=767',import.meta.url),{type:'module'});
+   worker.onmessage=e=>finish(e.data);
+   worker.onerror=useLocal;worker.onmessageerror=useLocal;
+   timer=setTimeout(useLocal,9000);worker.postMessage({layout:p,site});
   }catch{useLocal();}
  });
 }
@@ -6662,7 +6685,8 @@ function queueParkingFit760(){
 }
 $('#planParkFit').onclick=async()=>{
  if(!draftLayout||parkingFitBusy760)return;
- const original=draftLayout,o=editingLot,t=o?.type||selected;
+ const original=draftLayout,o=editingLot;
+ if(!/[PS]/.test(original.cells)){$('#planMessage').textContent=parkingFitMessage760({reason:'noPavement'});return;}
  const pos=o?{x:original.originX+original.w/2,z:original.originZ+original.d/2}:hovered?{x:hover.x,z:hover.z}:null;
  baySelected750=null;
  if(!pos){
@@ -6672,7 +6696,7 @@ $('#planParkFit').onclick=async()=>{
  parkingFitBusy760=true;$('#planParkFit').disabled=true;$('#planMessage').textContent='車路と駐車枠を計算中…';
  try{
   await new Promise(ok=>setTimeout(ok,24));
-  const result=await solveParking760(original,parkingSite760(original,pos.x,pos.z));
+  const result=await solveParking760(original,parkingSite760(original,pos.x,pos.z,o));
   if(draftLayout!==original||planner.hidden)return;
   const msg=parkingFitMessage760(result);
   if(result.count){bayNotice750=msg;setDraft(o?result.layout:{...result.layout,autoPlace760:true});}
@@ -7309,14 +7333,14 @@ canvas.addEventListener('pointerdown',e=>{
    gesture={kind:'lot',dx:grabbed?hover.x-v.x:0,dz:grabbed?hover.z-v.z:0,grabbed};
   }
   else if(placingVehicleRoad766()&&!moveMode&&e.button!==2){
-   if(!roadStart)gesture={kind:'roadPick766',down:v};
+   if(!roadStart)gesture={kind:'roadPick766',down:v,oldPick:roadPick766};
    else if(v&&Math.hypot(v.x-roadStart.x,v.z-roadStart.z)<=Math.max(4,roadWidth(roadSettings)/2+.8)){
     gesture={kind:'roadDraw766',down:v,oldEnd:roadEnd766,oldReady:roadEndReady766,axis:null};
    }else gesture={kind:'roadMiss766'};
   }
   else if(selected&&defs[selected]?.[6]==='road'&&!moveMode&&e.button!==2){gesture={kind:'road'};if(v){hover.copy(v);hovered=true}}
   else gesture={kind:'camera',panTouch:e.pointerType==='touch'&&touchExplore748()&&!touchMapRotate};
- }else{touchMoved=true;if(gesture?.kind==='roadDraw766'){roadEnd766=gesture.oldEnd;roadEndReady766=gesture.oldReady;roadPreviewKey='';}if(gesture?.kind==='road'&&anchorBefore){hover.set(anchorBefore.x,0,anchorBefore.z);hovered=anchorBefore.visible;if(placingLot())updatePlacementUI()}gesture={kind:'multi'};const a=[...pointers.values()];last={d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};}
+ }else{touchMoved=true;if(gesture?.kind==='roadPick766'){roadPick766=gesture.oldPick;roadPreviewKey='';}if(gesture?.kind==='roadDraw766'){roadEnd766=gesture.oldEnd;roadEndReady766=gesture.oldReady;roadPreviewKey='';}if(gesture?.kind==='road'&&anchorBefore){hover.set(anchorBefore.x,0,anchorBefore.z);hovered=anchorBefore.visible;if(placingLot())updatePlacementUI()}gesture={kind:'multi'};const a=[...pointers.values()];last={d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};}
 });
 canvas.addEventListener('pointermove',e=>{
  let p=pointers.get(e.pointerId);if(!p){if(!placingLot()){const v=mapPoint(e);if(v){hover.copy(v);hovered=true}}return}
@@ -7327,7 +7351,8 @@ canvas.addEventListener('pointermove',e=>{
  if(gesture?.kind==='multi')return;
  if(gesture?.kind==='lot'){if(touchMoved){const v=mapPoint(e);if(v)dragPlacementAnchor755(v.x+gesture.dx,v.z+gesture.dz);}return}
  if(gesture?.kind==='roadDraw766'){if(touchMoved){const v=mapPoint(e);if(v){roadEndReady766=false;dragRoad766(v,gesture);}}return}
- if(gesture?.kind==='roadPick766'||gesture?.kind==='roadMiss766')return;
+ if(gesture?.kind==='roadPick766'){if(touchMoved)pickRoadStart767(mapPoint(e));return}
+ if(gesture?.kind==='roadMiss766')return;
  if(gesture?.kind==='road'){const v=mapPoint(e);if(v){hover.copy(v);hovered=true}return}
  if(touchMoved){if(mode==='street'){heading-=dx*.008;elev=clamp(elev+dy*.006,.25,1.35)}else if(gesture?.panTouch&&!moveMode){dragMap748(e.clientX-dx,e.clientY-dy,e.clientX,e.clientY);}
   else if(moveMode||e.buttons===2){moveCameraGround(e.clientX-dx,e.clientY-dy,e.clientX,e.clientY,dist)}else{az-=dx*.006;elev=TOP_VIEW751;}}
@@ -7358,14 +7383,14 @@ canvas.addEventListener('pointerup',e=>{
    const v=mapPoint(e);
    if(gesture?.kind==='lot'&&v){if(touchMoved)dragPlacementAnchor755(v.x+gesture.dx,v.z+gesture.dz);else if(!gesture.grabbed)setPlacementAnchor(v.x,v.z);}
    else if(gesture?.kind==='roadPick766'){
-    if(!touchMoved&&gesture.down){roadPick766=touchRoadAnchor766(gesture.down);roadPreviewKey='';refreshRoadPreview();}
+    if(!touchMoved)pickRoadStart767(gesture.down);
    }else if(gesture?.kind==='roadDraw766'){
     if(touchMoved&&v){dragRoad766(v,gesture);roadEndReady766=!!gesture.axis;roadPreviewKey='';refreshRoadPreview();}
    }else if(gesture?.kind==='roadMiss766'){if(!touchMoved)toast('黄色の始点からドラッグしてください');}
    else if(!placingLot()&&!touchMoved&&!moveMode&&v&&e.button!==2){hover.copy(v);hovered=true;place(v.x,v.z)}
  }
  pointers.delete(e.pointerId);if(!pointers.size){gesture=null;last=null;anchorBefore=null}
-});for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(pointers.has(e.pointerId)&&gesture?.kind==='roadDraw766'){roadEnd766=gesture.oldEnd;roadEndReady766=gesture.oldReady;roadPreviewKey='';}pointers.delete(e.pointerId);if(!pointers.size){gesture=null;last=null;anchorBefore=null}});
+});for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(pointers.has(e.pointerId)&&gesture?.kind==='roadPick766'){roadPick766=gesture.oldPick;roadPreviewKey='';}if(pointers.has(e.pointerId)&&gesture?.kind==='roadDraw766'){roadEnd766=gesture.oldEnd;roadEndReady766=gesture.oldReady;roadPreviewKey='';}pointers.delete(e.pointerId);if(!pointers.size){gesture=null;last=null;anchorBefore=null}});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('wheel',e=>{e.preventDefault();dist=clamp(dist*Math.exp(e.deltaY*.001),18,22000)},{passive:false});
 addEventListener('keydown',e=>{if(!planner.hidden){if(e.key==='Escape')closePlanner();return}if(['INPUT','TEXTAREA'].includes(document.activeElement.tagName))return;let k={w:'up',a:'left',s:'down',d:'right',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(k){if(placingLot()&&!moveMode&&e.key.startsWith('Arrow')){nudgePlacement(k==='left'?-1:k==='right'?1:0,k==='up'?-1:k==='down'?1:0)}else keys.add(k);e.preventDefault()}if(e.key==='Escape'){if(!planner.hidden)closePlanner();else cancelPlacement()}if(e.key==='Enter'&&planner.hidden){if(placingLot())confirmPlacement();else if(placingVehicleRoad766())roadAction766()}});addEventListener('keyup',e=>{let k={w:'up',a:'left',s:'down',d:'right',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(k)keys.delete(k)});
 const scaleLabel=document.createElement('div');scaleLabel.id='scale';scaleLabel.textContent='20 × 20 km / 400km²';$('#game').append(scaleLabel);
@@ -8209,7 +8234,7 @@ function refreshPrivacyFences759(access){
 
 function refreshTripWorld(){
  tripWorldDirty=false;for(const t of townTrips)removeTrip(t);
- tripRoads=new Map([...roads].map(([k,r])=>{const b=roadBounds(r);return [k,{...r,edge:roadWidth(r),parkingRoadXP760:b.x,parkingRoadZP760:b.z,parkingRoadW:b.w,parkingRoadD:b.d}];}));
+ tripRoads=new Map([...roads].map(([k,r])=>{const b=roadBounds(r);return [k,{...r,edge:roadWidth(r),parkingRoadXP760:b.x,parkingRoadZP760:b.z,parkingRoadW:b.w,parkingRoadD:b.d,parkingFaces767:parkingFaces767(r)}];}));
  for(const [k,t] of walkMap759)tripRoads.set(k,{...t,edge:WALK_STEP,walkOnly:true});
  for(const [k,n] of tripRoads)n.pedJoints759=walkNetwork759.joints.get(k);
  const streets=[...tripRoads.values()];routeDay660=-1;
@@ -8227,7 +8252,7 @@ function refreshTripWorld(){
    const ground=lotAccess(o,garageGroundPlan(o,p),streets,spots);
    return [{o,component,walk:ground.walk,bays:garageParking(o,p,spots,ground,garageFloors(o.floors),GARAGE_FLOOR_H)}];
   }
-  const {walk,bays}=lotAccess(o,p,streets,spots);
+  const {walk,bays}=lotAccess(o,p,streets,spots,p.bayMarks?.some(b=>Number.isInteger(b.entry760))?{blockers:parkingBlockers767(p,o.x,o.z,o)}:{});
   return [{o,component,walk,bays}];
  });
  refreshAccessVisual732(townAccess);

@@ -1,4 +1,4 @@
-import {autoParkingRoutes} from './parking-fit.js?v=761';
+import {autoParkingRoutes} from './parking-fit.js?v=767';
 const DELTAS=[[1,0],[-1,0],[0,1],[0,-1]];
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const point=(x,z,y=.19)=>({x,z,y});
@@ -13,7 +13,7 @@ export function roadPath(start,end,neighbors,allowed=()=>true){
  }
  return null;
 }
-export function lotAccess(lot,layout,roads,spots){
+export function lotAccess(lot,layout,roads,spots,parkingSite={}){
  const {w,d}=layout,ox=lot.x-w/2,oz=lot.z-d/2,{cells}=layout;
  const world=i=>point(ox+i%w+.5,oz+Math.floor(i/w)+.5);
  const around=i=>{const x=i%w,z=Math.floor(i/w);return DELTAS.map(([a,b])=>[x+a,z+b]).filter(([a,b])=>a>=0&&b>=0&&a<w&&b<d).map(([a,b])=>b*w+a);};
@@ -63,7 +63,7 @@ export function lotAccess(lot,layout,roads,spots){
   const {r,curb}=driving.roots.get(i);
   return {road:r,curb,local:driving.pathTo(i)};
  };
- const bays=[],autoRoutes=autoParkingRoutes(layout,{x:lot.x,z:lot.z,roads});
+ const bays=[],autoRoutes=autoParkingRoutes(layout,{x:lot.x,z:lot.z,roads,...parkingSite});
  for(let i=0;i<spots.length;i++){
   const s=spots[i],pos=point(ox+s.x,oz+s.z,.16),xHalf=(s.w??(s.angle?5:2.5))/2,zHalf=(s.d??(s.angle?2.5:5))/2;
   const fitted=Number.isInteger(s.entry760);

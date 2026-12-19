@@ -1,4 +1,4 @@
-const BAY=3,DEPTH=5,AISLE=6,DRIVE=3,GAP=.51;
+const BAY=3,DEPTH=5,AISLE=6,DRIVE=3,GAP=2.01;
 const sides=[[0,-1],[0,1],[-1,0],[1,0]], EPS=.001;
 const rect=(x,z,w,d)=>({x,z,w,d});
 const inside=(r,w,d)=>r.x>=0&&r.z>=0&&r.x+r.w<=w&&r.z+r.d<=d;
@@ -13,18 +13,38 @@ function frontages(w,d,at){
  const ox=known?at.x-w/2:0,oz=known?at.z-d/2:0;
  const edges=sides.map(([dx])=>Array(dx?d:w).fill(null));
  if(!known){edges[0].fill({r:{hypothetical:true},gap:0});return {edges,ox,oz,known};}
+ // Road-node splits can leave two touching half-metre faces. Treat the
+ // actual contiguous frontage as one opening, not as independent tiles.
+ const cover=edges.map(e=>new Array(e.length));
  for(const r of at.roads||[]){
   if(r.walkOnly||!Number.isFinite(r.x)||!Number.isFinite(r.z))continue;
-  const rw=r.parkingRoadW??r.w,rd=r.parkingRoadD??r.d;if(!(rw>0&&rd>0))continue;
-  sides.forEach(([dx,dz],k)=>{
-   const rx=r.parkingRoadXP760??r.x,rz=r.parkingRoadZP760??r.z;
-   const boundary=dx?ox+(dx>0?w:0):oz+(dz>0?d:0),center=dx?rx:rz,sign=dx||dz;
-   const gap=sign*(center-boundary)-(dx?rw:rd)/2;if(gap<-.01||gap>GAP)return;
-   const along=(dx?rz:rx)-(dx?oz:ox),h=(dx?rd:rw)/2;
-   for(let u=Math.max(0,Math.ceil(along-h-EPS));u<Math.min(edges[k].length,Math.floor(along+h+EPS));u++)
-    if(!edges[k][u]||gap<edges[k][u].gap)edges[k][u]={r,gap:Math.max(0,gap)};
-  });
+  const faces=r.parkingFaces767||[{x:r.parkingRoadXP760??r.x,z:r.parkingRoadZP760??r.z,w:r.parkingRoadW??r.w,d:r.parkingRoadD??r.d}];
+  for(const {x:rx,z:rz,w:rw,d:rd} of faces){
+   if(!(rw>0&&rd>0))continue;
+   sides.forEach(([dx,dz],k)=>{
+    const boundary=dx?ox+(dx>0?w:0):oz+(dz>0?d:0),center=dx?rx:rz,sign=dx||dz;
+    const gap=sign*(center-boundary)-(dx?rw:rd)/2;if(gap<-.01||gap>GAP)return;
+    const along=(dx?rz:rx)-(dx?oz:ox),h=(dx?rd:rw)/2,L=along-h,R=along+h;
+    for(let u=Math.max(0,Math.floor(L+EPS));u<Math.min(edges[k].length,Math.ceil(R-EPS));u++){
+     const l=Math.max(u,L),q=Math.min(u+1,R);if(q-l<EPS)continue;
+     if(gap>.012&&(at.blockers||[]).some(o=>{
+      const x=dx?boundary+dx*gap/2:ox+(l+q)/2,z=dz?boundary+dz*gap/2:oz+(l+q)/2;
+      return Math.abs(o.x-x)<(o.w+(dx?gap:q-l))/2-.008&&Math.abs(o.z-z)<(o.d+(dz?gap:q-l))/2-.008;
+     }))continue;
+     (cover[k][u]??=[]).push({r,gap:Math.max(0,gap),l,q});
+    }
+   });
+  }
  }
+ for(let k=0;k<4;k++)for(let u=0;u<cover[k].length;u++){
+  const arr=cover[k][u];if(!arr)continue;
+  arr.sort((a,b)=>a.l-b.l||a.gap-b.gap);let end=u;
+  for(const a of arr){if(a.l>end+EPS)break;end=Math.max(end,a.q);}
+  if(end<u+1-EPS)continue;
+  const mid=u+.5,center=arr.filter(a=>a.l<=mid+EPS&&a.q>=mid-EPS).sort((a,b)=>a.gap-b.gap)[0];
+  if(center)edges[k][u]=center;
+ }
+
  return {edges,ox,oz,known};
 }
 function opening(front,k,at){const e=front.edges[k];return at>=0&&at+DRIVE<=e.length&&e[at]&&e[at+1]&&e[at+2]?e[at+1]:null;}
@@ -45,9 +65,11 @@ function bay(x,z,k,w,d,front){
 }
 function reachable(b,pass,graph,w){return b.direct||pass(b.aisle)&&graph.parent[b.first.z*w+b.first.x]>=-1}
 export function fitParkingLayout(p,at){
- const {w,d}=p,base=p.cells.replaceAll('P','S'),{bayMarks:_,...meta}=p,front=frontages(w,d,at);
+ const {w,d}=p,base=p.cells.replaceAll('P','S'),{bayMarks:_,...meta}=p;
  const empty=reason=>({layout:{...meta,cells:base,bayMarks:[],parkingAuto:false,parkingLaneArea:0},count:0,directCount:0,laneArea:0,reason});
  if(w*d>200000)return empty('tooLarge');
+ if(!base.includes('S'))return empty('noPavement');
+ const front=frontages(w,d,at);
  if(!front.edges.some((e,k)=>e.some((_,i)=>opening(front,k,i))))return empty('noRoad');
  const ground=ints(w,d,i=>base[i]!=='S'),original=flood(w,d,ground,front),bins=[];
  for(let k=0;k<4;k++){

@@ -6602,6 +6602,134 @@ function person(i){
  const p={g,leg1,leg2,arm1,arm2,fallback712,idx:i+32,speed:1.1+i%4*.12};
  visualWalker712(p,i);startTraffic(p,p.idx,true);return p;
 }
+// Daytime farm work is a small visual simulation: it doesn't add harvests or jobs.
+const farmClothes756=[mat(0x447696,.96),mat(0x9c673e,.94),mat(0x526a50,.93)];
+const farmCanvas756=mat(0xd0ad6e,.97),farmBoot756=mat(0x35434a,.94),farmSkin756=mat(0xa97150,.85),farmWood756=mat(0x765433,.9);
+const farmHands756=[],fieldCache756=new WeakMap();
+const farmTime756={draw:0,t:0,lanes:[]};
+const farmUp756=new T.Vector3(0,1,0),farmDelta756=new T.Vector3();
+const farmVector756=()=>new T.Vector3();
+const farmPoint756=()=>({hip:farmVector756(),knee:farmVector756(),foot:farmVector756()});
+function farmLink756(m,a,b){
+ m.position.copy(a).add(b).multiplyScalar(.5);
+ farmDelta756.subVectors(b,a);
+ m.scale.y=farmDelta756.length();m.quaternion.setFromUnitVectors(farmUp756,farmDelta756.normalize());
+}
+function makeFarmhand756(i){
+ const g=new T.Group(),upper=new T.Group();g.add(upper);scene.add(g);g.visible=false;
+ const color=i%3,shirt=farmClothes756[color],limbs=[];
+ const body=mesh(ballGeo,shirt,upper,0,.22,0,.35,.51,.235,false);
+ mesh(ballGeo,farmSkin756,upper,0,.585,.03,.168,.215,.174,false);
+ mesh(cylGeo,farmCanvas756,upper,0,.652,.032,.40,.034,.38,false);
+ mesh(cylGeo,farmCanvas756,upper,0,.697,.022,.225,.093,.214,false);
+ bx(upper,farmWood756,0,.66,.032,.221,.019,.216,false);
+ for(const sign of [-1,1]){
+  const thigh=bx(g,farmBoot756,0,0,0,.115,1,.118,false),shin=bx(g,farmBoot756,0,0,0,.098,1,.104,false);
+  const shoe=bx(g,farmBoot756,0,.05,0,.107,.095,.211,false);
+  const arm=new T.Group();arm.position.set(sign*.178,.38,0);upper.add(arm);
+  bx(arm,shirt,0,-.121,0,.106,.249,.111,false);bx(arm,farmSkin756,0,-.301,.016,.072,.131,.08,false);
+  const hand=mesh(ballGeo,farmSkin756,arm,0,-.377,.027,.078,.095,.078,false);
+  limbs.push({sign,thigh,shin,shoe,arm,p:farmPoint756(),hand});
+ }
+ const hoe=new T.Group();hoe.position.set(.031,-.36,.02);limbs[1].arm.add(hoe);
+ bx(hoe,farmWood756,0,-.09,.39,.035,.039,1.28,false);bx(hoe,frameMat,0,-.14,.991,.22,.061,.109,false);
+ const basket=new T.Group();scene.add(basket);basket.visible=false;
+ bx(basket,farmWood756,0,.11,0,.38,.18,.31,false);
+ for(const z of [-.16,.16])bx(basket,farmCanvas756,0,.205,z,.39,.043,.038,false);
+ for(const x of [-.184,.184])bx(basket,farmCanvas756,x,.2,0,.044,.055,.335,false);
+ for(let k=0;k<4;k++)mesh(ballGeo,fieldMats[0],basket,(k-1.5)*.064,.22,k%2*.085-.042,.094,.10,.088,false);
+ return {g,upper,limbs,hoe,basket,body};
+}
+function farmRectangles756(o){
+ const p=o.layout;
+ if(!validLayout(p,o.w,o.d))return o.type==='field'?[{x:0,z:0,w:o.w,d:o.d}]:[];
+ if(!p.cells.includes('F'))return [];
+ if(!fieldCache756.has(p))fieldCache756.set(p,rectangles(p,'F').filter(r=>r.w>=2&&r.d>=3));
+ return fieldCache756.get(p);
+}
+const farmEase756=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+function farmPose756(w,a,t,dt){
+ const phase=(t+a.phase)%34,walk=phase>=10&&phase<17||phase>=27;
+ const back=phase>=27,part=back?(phase-27)/7:phase>=10?(phase-10)/7:0;
+ const moving=walk?farmEase756(part):0;
+ const z=walk?(back?a.b+(a.a-a.b)*moving:a.a+(a.b-a.a)*moving):phase<10?a.a:a.b;
+ const f=walk?0:(phase<10?phase:phase-17),effort=walk?0:farmEase756(f*2)*farmEase756((10-f)*2);
+ const bend=effort*(a.hoe?.18:.48),wave=Math.sin(t*(a.hoe?3.5:4.2)+a.phase),stride=walk?Math.sin(t*9)*Math.sin(part*Math.PI):0;
+ const direction=walk?(back?Math.PI:0):(phase<10?-Math.PI/2:Math.PI/2);
+ if(w.slot!==a.key)w.g.rotation.y=direction;
+ else w.g.rotation.y+=Math.atan2(Math.sin(direction-w.g.rotation.y),Math.cos(direction-w.g.rotation.y))*Math.min(1,dt*8);
+ w.slot=a.key;w.g.position.set(a.x,.13,z);w.g.visible=true;
+ const hip=.86-bend+.025*Math.abs(stride);
+ w.upper.position.set(0,hip,-bend*.15);w.upper.rotation.x=bend*.86+(a.hoe?.14:.11)*wave*effort;
+ for(const l of w.limbs){
+  const side=l.sign;l.p.hip.set(side*.08,hip,-bend*.18);
+  l.p.knee.set(side*.112,.45-bend*.30+Math.max(0,stride*side)*.05,-stride*side*.15+bend*.62);
+  l.p.foot.set(side*.127,.075+Math.max(0,-stride*side)*.11,-stride*side*.32);
+  farmLink756(l.thigh,l.p.hip,l.p.knee);farmLink756(l.shin,l.p.knee,l.p.foot);
+  l.shoe.position.copy(l.p.foot);l.shoe.position.z+=.047;
+  l.arm.rotation.x=-side*stride*.4-effort*(a.hoe?.39+.40*wave:.68+.22*wave);
+  l.arm.rotation.z=side*(.11+.11*effort);
+ }
+ w.hoe.visible=a.hoe;w.hoe.rotation.x=walk?-.63:-.27+.38*wave*effort;
+ w.basket.visible=!a.hoe;w.basket.position.set(a.x+(phase<17?.38:-.38),.145,phase<17?a.a+.42:a.b-.42);
+}
+function updateFarmhands756(dt){
+ const enabled=firstFrameReady&&state.minute>=390&&state.minute<1080;
+ const focus=mode==='street'?streetPos:target;
+ farmTime756.draw-=dt;
+ if(enabled&&farmTime756.draw<=0){
+  farmTime756.draw=.48;
+  const lanes=[],max=mobileRender?10:16;
+  for(const o of state.lots){
+   if(!trafficVisible660(o.x,o.z,230))continue;
+   const rs=farmRectangles756(o);
+   for(let k=0;k<rs.length;k++){
+    const r=rs[k],area=r.w*r.d,count=Math.min(4,Math.max(1,Math.ceil(area/350))),ox=o.x-o.w/2+r.x,oz=o.z-o.d/2+r.z;
+    for(let j=0;j<count;j++){
+     const salt=(o.id*13+k*11+j*7)%101,half=(j+.5)/count;
+     const x=ox+clamp(Math.round(r.w*half),1,Math.max(1,r.w-1));
+     const a=oz+Math.max(.55,(r.d-3)*(.22+(salt%5)*.12)),b=Math.min(oz+r.d-.55,a+2.4+salt%3*.5);
+     if(b-a<.55)continue;
+     lanes.push({key:o.id+':'+k+':'+j,x,a,b,phase:salt*.74,hoe:(o.id+j+k)%2===0,score:Math.hypot(x-focus.x,(a+b)/2-focus.z)});
+    }
+   }
+  }
+  farmTime756.lanes=lanes.sort((a,b)=>a.score-b.score).slice(0,max);
+ }
+ if(!enabled){farmTime756.draw=0;farmTime756.lanes=[];}
+ farmTime756.t+=dt*state.clockRate;
+ const lanes=farmTime756.lanes;
+ for(let i=0;i<Math.max(lanes.length,farmHands756.length);i++){
+  const a=lanes[i];let w=farmHands756[i];
+  if(!a){w.g.visible=w.basket.visible=false;continue;}
+  if(!w)w=farmHands756[i]=makeFarmhand756(i);
+  farmPose756(w,a,farmTime756.t,dt);
+ }
+}
+
+// The visible-order pool may change when panning; the car's model and paint do not.
+const carCache756=new Map();
+let carTick756=0;
+function residentStyle756(home,bay){
+ let h=home>>>0;
+ for(const ch of bay.id)h=(Math.imul(h,31)+ch.charCodeAt(0))>>>0;
+ return 96+h%42;
+}
+function getResidentCar756(style){
+ const stash=carCache756.get(style),obj=stash?.pop()||car(style);
+ obj.style756=style;return obj;
+}
+function releaseResidentCar756(obj){
+ obj.g.visible=false;
+ if(obj.style756==null)return;
+ let stash=carCache756.get(obj.style756);if(!stash)carCache756.set(obj.style756,stash=[]);
+ obj.used756=++carTick756;stash.push(obj);
+ const parked=[...carCache756.values()].flat();
+ if(parked.length>48){
+  let old=parked[0];for(const a of parked)if(a.used756<old.used756)old=a;
+  const group=carCache756.get(old.style756);group.splice(group.indexOf(old),1);old.g.removeFromParent();
+ }
+}
 const townTrips=[], reservedBays=new Set(), activityTickets=new Map(), residentCars749=[];
 const residentOut749=new Set();
 let parking749={residents:new Map(),byHome:new Map(),unserved:new Map()}, parkingDay749=-1, nextParkingDraw749=0;
@@ -6613,7 +6741,8 @@ function legacyTripLayout(o){
  return paintRect(p,{x,z},{x:x+w-1,z:z+d-1},'B');
 }
 function removeTrip(t){
- t.guy.g.visible=false;t.vehicle.g.visible=false;
+ t.guy.g.visible=false;
+ if(t.vehicle!==t.emptyVehicle756){releaseResidentCar756(t.vehicle);t.vehicle=t.emptyVehicle756;}
  if(t.bay)reservedBays.delete(t.bay.id);
  if(t.origin)residentOut749.delete(t.origin.id);
  t.active=false;t.bay=null;t.origin=null;t.parked=false;
@@ -6762,13 +6891,15 @@ function updateResidentCars749(dt){
  const here=[...parking749.residents.values()].filter(a=>!residentOut749.has(a.bay.id)&&trafficVisible660(a.bay.pos.x,a.bay.pos.z,300));
  here.sort((a,b)=>Math.hypot(a.bay.pos.x-focus.x,a.bay.pos.z-focus.z)-Math.hypot(b.bay.pos.x-focus.x,b.bay.pos.z-focus.z));
  const count=Math.min(mode==='street'?24:28,here.length,residentCars749.length+4);
- for(let i=0;i<Math.max(count,residentCars749.length);i++){
-  if(i>=count){residentCars749[i].g.visible=false;continue;}
-  if(!residentCars749[i])residentCars749[i]=car(96+i);
-  const o=residentCars749[i].g,b=here[i].bay;
-  o.position.set(b.pos.x,b.pos.y,b.pos.z);o.rotation.set(0,b.angle,0,'YXZ');
-  o.visible=true;
+ const keep=new Map(residentCars749.map(c=>[c.key756,c]));
+ const next=[];
+ for(const a of here.slice(0,count)){
+  const b=a.bay,key=a.home+'@'+b.id,style=residentStyle756(a.home,b);
+  const c=keep.get(key)||getResidentCar756(style);keep.delete(key);c.key756=key;next.push(c);
+  const o=c.g;o.position.set(b.pos.x,b.pos.y,b.pos.z);o.rotation.set(0,b.angle,0,'YXZ');o.visible=true;
  }
+ for(const c of keep.values())releaseResidentCar756(c);
+ residentCars749.splice(0,residentCars749.length,...next);
 }
 function refreshTripTickets(){
  if(tripTicketDay===state.date)return;
@@ -6808,7 +6939,7 @@ function launchTrip(t){
   if(!path){if(near(from,dest)>360)continue;path=tripPaths(from.walk,dest.walk,null,tripNeighbors,canDrive);}
   if(!path)continue;
   tickets[purpose]--;
-  if(bay){reservedBays.add(bay.id);residentOut749.add(origin.id);nextParkingDraw749=0;}
+  if(bay){reservedBays.add(bay.id);residentOut749.add(origin.id);nextParkingDraw749=0;t.vehicle=getResidentCar756(residentStyle756(from.o.id,origin));}
   const door={path:path.out,speed:1.8,part:'walk'},inside={wait:purpose==='visit'?22:63,part:'inside',workDay:purpose==='work'?state.date:null};
   t.stages=bay?[{path:path.home,speed:1.8,part:'walk'},{path:path.drive,speed:6,part:'drive'},door,inside,{path:path.back,speed:1.8,part:'walk'},{path:path.driveBack,speed:6,part:'drive'},{path:path.home.slice().reverse(),speed:1.8,part:'walk'}]:[door,{...inside,wait:purpose==='visit'?6:13},{path:path.back,speed:1.8,part:'walk'}];
   Object.assign(t,{active:true,bay,origin,destination:dest.o.id,purpose,stage:0,segment:0,travel:0,parked:false,parkingAngle:bay?.angle||0,x:0,z:0});return true;
@@ -6816,8 +6947,8 @@ function launchTrip(t){
  return false;
 }
 function makeTownTrip(i){
- const guy=person(40+i),vehicle=car(i+40);guy.g.visible=vehicle.g.visible=false;
- return {guy,vehicle,active:false,bay:null};
+ const guy=person(40+i),vehicle={g:new T.Group()};guy.g.visible=vehicle.g.visible=false;
+ return {guy,vehicle,emptyVehicle756:vehicle,active:false,bay:null};
 }
 function advanceTrip(t,dt){
  const step=t.stages[t.stage];if(!step){removeTrip(t);return;}
@@ -6940,6 +7071,7 @@ function updateTrafficShade(){
   for(const c of cars)write(c.g,c.g.userData.fleet690?2.57:2.43,(c.g.userData.carLength692||4.1)*1.18);
   for(const t of townTrips)if(t.active){write(t.guy.g,.84,.80,true);write(t.vehicle.g,2.52,(t.vehicle.g.userData.carLength692||4.1)*1.18);}
   for(const c of residentCars749)write(c.g,2.52,(c.g.userData.carLength692||4.1)*1.18);
+  for(const w of farmHands756)write(w.g,.73,.72,true);
  }
  trafficShade.count=n;if(n)trafficShade.instanceMatrix.needsUpdate=true;
  trafficCast693.count=k;if(k)trafficCast693.instanceMatrix.needsUpdate=true;
@@ -6962,7 +7094,7 @@ function animate(t){requestAnimationFrame(animate);let dt=Math.min(.05,Math.max(
   const budget={...trafficBudget,cars:Math.ceil(trafficBudget.cars*(quiet?.27:busy?1:.68)),interval:trafficBudget.interval*(quiet?3:busy?.77:1)};
   refreshSignals670(liveDt);updateStreetTraffic(liveDt,budget.cars);showTownTrips(liveDt,budget);
  }else if(firstFrameReady){if(tripWorldDirty)refreshTripWorld();syncResidentParking749();updateResidentCars749(dt);}
- updateTrafficShade();if(frame%6===0)updateLamps();for(let a of animals){let u=t*.00025+a.phase;let x=a.x+Math.sin(u)*12,z=a.z+Math.cos(u*.8)*10;a.g.position.set(x,.12,z);a.g.rotation.y=u+Math.PI/2;a.g.visible=dist<900&&Math.hypot(x-target.x,z-target.z)<650}for(let b of birds){let u=t*.0003+b.i*.56;b.g.position.set(Math.cos(u)*100+b.i*9,20+Math.sin(u*1.8)*5+b.i*.5,Math.sin(u)*130);b.g.rotation.y=-u;b.left.rotation.z=Math.sin(t*.014+b.i)*.6;b.right.rotation.z=-b.left.rotation.z;b.g.visible=dist<1200}
+ updateFarmhands756(!document.hidden&&firstFrameReady?dt:0);updateTrafficShade();if(frame%6===0)updateLamps();for(let a of animals){let u=t*.00025+a.phase;let x=a.x+Math.sin(u)*12,z=a.z+Math.cos(u*.8)*10;a.g.position.set(x,.12,z);a.g.rotation.y=u+Math.PI/2;a.g.visible=dist<900&&Math.hypot(x-target.x,z-target.z)<650}for(let b of birds){let u=t*.0003+b.i*.56;b.g.position.set(Math.cos(u)*100+b.i*9,20+Math.sin(u*1.8)*5+b.i*.5,Math.sin(u)*130);b.g.rotation.y=-u;b.left.rotation.z=Math.sin(t*.014+b.i)*.6;b.right.rotation.z=-b.left.rotation.z;b.g.visible=dist<1200}
  refreshRoadPreview();
  rainLines.visible=state.rain;if(state.rain){let p=mode==='street'?streetPos:target;for(let i=0;i<900;i++){let offset=i*6;let x=p.x+Math.sin(i*17.23)*170,z=p.z+Math.cos(i*11.13)*170,y=((i*2.79-t*.045)%115+115)%115;rainArr[offset]=x;rainArr[offset+1]=y;rainArr[offset+2]=z;rainArr[offset+3]=x+.35;rainArr[offset+4]=y-2;rainArr[offset+5]=z+.2}rainG.attributes.position.needsUpdate=true}
  waterTime.value=t*.001;streamMat.normalMap.offset.x=(t*.000007)%1;streamMat.normalMap.offset.y=(t*.000011)%1;

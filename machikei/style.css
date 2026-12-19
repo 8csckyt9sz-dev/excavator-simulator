@@ -246,3 +246,9 @@ footer{padding-left:max(7px,calc(var(--safe-l) + 5px));padding-right:max(7px,cal
 .plan-grow758 small{color:#c9dbd1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #buildProgress758{color:#ffda86}
 @media(max-height:520px){.plan-grow758{min-height:25px}}
+
+.plan-rooms759{display:grid;grid-template-columns:auto minmax(102px,145px) 1fr;align-items:center;gap:8px;padding:3px 7px;min-height:34px;border-radius:7px;background:#21383c;color:#e8f0e8;font-size:12px}
+.plan-rooms759 .dim-stepper{height:30px;min-width:100px}
+.plan-rooms759 input{width:100%;min-width:40px;background:#10272e;color:#eef6ed;border:1px solid #526e72;border-radius:4px;font-size:16px;text-align:center}
+.plan-rooms759 small{font-size:10px;color:#b8d1c5}
+@media(max-width:430px){.plan-rooms759{gap:5px;grid-template-columns:5.6em minmax(100px,1fr) minmax(68px,auto)}.plan-rooms759 small{line-height:1.25}}

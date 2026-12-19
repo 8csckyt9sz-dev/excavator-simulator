@@ -1,6 +1,6 @@
-const seedFloor={apartment:2,mansion:4,office:3};
-export const canGrow=type=>Object.hasOwn(seedFloor,type);
-export const firstFloors=(type,target,auto)=>auto&&canGrow(type)?Math.min(target,seedFloor[type]):target;
+import {housingType,nextHousingStage} from './housing-types.js?v=759';
+export const canGrow=type=>housingType(type)||type==='office';
+export const firstFloors=(type,target,auto)=>housingType(type)?1:auto&&type==='office'?Math.min(target,3):target;
 export function buildingJob(clock,from,to){
  return {start:clock,span:Math.min(80,(from?42:54)+Math.max(0,to-from-2)*3),from,to};
 }
@@ -25,5 +25,5 @@ export function considerGrowth(lot,snapshot,capacity,road,day){
  g.ready=road&&total>0&&n>=Math.ceil(total*.84)?(g.ready||0)+1:0;
  if(g.ready<2)return 0;
  g.ready=0;
- return Math.min(g.goal,lot.floors+(lot.type==='mansion'?2:1));
+ return Math.min(g.goal,lot.floors+(housingType(lot.type)?nextHousingStage(lot.type,lot.floors):1));
 }

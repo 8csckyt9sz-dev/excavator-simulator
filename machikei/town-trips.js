@@ -21,17 +21,18 @@ export function lotAccess(lot,layout,roads,spots){
  .sort((a,b)=>distance(a,lot)-distance(b,lot));
  const choices=(cell,roadList)=>{
   const p=world(cell);
-  return roadList.map(r=>{const dx=p.x-r.x,dz=p.z-r.z,side=Math.abs(dx)>Math.abs(dz)?point(Math.sign(dx),0):point(0,Math.sign(dz)),radius=r.edge/2-.45;
+  return roadList.map(r=>{const dx=p.x-r.x,dz=p.z-r.z,side=Math.abs(dx)>Math.abs(dz)?point(Math.sign(dx),0):point(0,Math.sign(dz)),radius=r.edge/2-.45,run=r.walkOnly?r.edge/2-.22:5.5;
    // Project onto the fronting road's sidewalk, rather than drawing directly from the nearest intersection.
-   const curb=point(r.x+(side.x?side.x*radius:clamp(dx,-5.5,5.5)),r.z+(side.z?side.z*radius:clamp(dz,-5.5,5.5)),.24);
+   const curb=point(r.x+(side.x?side.x*radius:clamp(dx,-run,run)),r.z+(side.z?side.z*radius:clamp(dz,-run,run)),.24);
    const gap=distance(p,curb);
    return {r,curb,gap,score:gap+Math.abs(dx+dz)*.01};
-  }).filter(c=>c.gap<=16).sort((a,b)=>a.score-b.score);
+  }).filter(c=>c.gap<=(c.r.walkOnly?2.15:16)).sort((a,b)=>a.score-b.score);
  };
  const lead=(walk)=>{
   const pass=walk?i=>cells[i]!=='B'&&cells[i]!=='F':i=>cells[i]==='S';
   const from=[],paths=new Map(),roots=new Map();
-  for(const i of edges){if(!pass(i))continue;const c=choices(i,nearby)[0];if(c)from.push({...c,i});}
+  const candidates=walk?nearby:nearby.filter(r=>!r.walkOnly);
+  for(const i of edges){if(!pass(i))continue;const c=choices(i,candidates)[0];if(c)from.push({...c,i});}
   from.sort((a,b)=>a.score-b.score);
   // A connected entry: don't tunnel through buildings or through painted fields.
   if(!from.length)return null;
@@ -84,6 +85,7 @@ export function lotAccess(lot,layout,roads,spots){
     if(Math.abs((dx?gate.x:gate.z)-boundary)>.015)continue;
     let direct=null;
     for(const r of nearby){
+     if(r.walkOnly)continue;
      const span=dx?r.parkingRoadW:r.parkingRoadD,crossSpan=dx?r.parkingRoadD:r.parkingRoadW;
      if(!(span>0&&crossSpan>0))continue;
      if(Math.abs((dx?gate.z-r.z:gate.x-r.x))>crossSpan/2)continue;
@@ -102,9 +104,11 @@ export function lotAccess(lot,layout,roads,spots){
  return {walk,bays,drivewayTo};
 }
 function onRoad(path,walk){
- return path.map((r,i)=>{let a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z;
-  const n=Math.hypot(dx,dz)||1,k=walk?r.edge/2-.48:Math.min(2.2,r.edge/4);
-  return point(r.x+dz/n*k,r.z-dx/n*k,walk?.24:.14);
+ return path.flatMap((r,i)=>{let a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z;
+  const n=Math.hypot(dx,dz)||1,k=walk?(r.walkOnly?0:r.edge/2-.48):Math.min(2.2,r.edge/4);
+  const now=point(r.x+dz/n*k,r.z-dx/n*k,walk?.24:.14),p=path[i-1];
+  const entry=walk&&p?r.pedJoints759?.get(p.x+','+p.z):null;
+  return entry?[...entry,now]:[now];
  });
 }
 const reverse=a=>a.slice().reverse();

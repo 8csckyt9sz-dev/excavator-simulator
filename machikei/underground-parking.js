@@ -9,6 +9,7 @@ export function undergroundGate(o,roads,clear=()=>true){
  const cx=o.x,cz=o.z;
  let best=null;
  for(const [nx,nz,yaw] of [[0,1,0],[1,0,Math.PI/2],[0,-1,Math.PI],[-1,0,-Math.PI/2]]){
+  if(Number.isFinite(o.facing769)&&Math.cos(yaw-o.facing769)<.99)continue;
   const half=nx?o.w/2:o.d/2,edge=nx?cx+nx*half:cz+nz*half;
   const cross=nx?cz:cx;
   for(const r of roads){

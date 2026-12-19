@@ -87,3 +87,67 @@ nav,#catalog{touch-action:pan-x}#modal section{touch-action:pan-y}#game.placing 
 #planMaxFit,#placeMaxFit{color:#ddf09f;font-weight:700}#placeActions{flex-wrap:wrap}#planMaxFit[hidden]{display:none}
 
 #inspect{max-height:calc(100dvh - 255px);overflow:auto;overscroll-behavior:contain}#editlot{margin:0 0 .45rem}
+
+/* Independent HUD lanes prevent a large city balance from covering population. */
+#game{--hud-height:64px}
+#cityHud{
+ display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;
+ align-items:center;column-gap:clamp(12px,2.2vw,34px);height:var(--hud-height);
+ padding:5px 15px;color:#f3f7f2;-webkit-text-size-adjust:100%;
+}
+#cityHud #updateGame{
+ margin:0;padding:3px 5px;min-width:0;min-height:40px;
+ align-items:flex-start;justify-content:center;gap:3px;border-radius:8px;
+}
+#cityHud .brand b{font-size:21px;letter-spacing:.075em;white-space:nowrap}
+#cityHud .brand b span{font-size:13px;color:#c6df98}
+#cityHud .brand small{font-size:10px;letter-spacing:.055em;white-space:nowrap}
+#cityHud .hud-stats{
+ display:flex;justify-content:center;align-items:center;gap:clamp(14px,3vw,48px);
+ min-width:0;
+}
+#cityHud .stat{min-width:0;gap:2px;line-height:1.15}
+#cityHud .stat small{font-size:10px;font-weight:600;color:#b5c8c6}
+#cityHud .stat b{font-size:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#cityHud .level{min-width:0;grid-template-columns:max-content max-content;gap:4px 9px}
+#cityHud .level span{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#cityHud .level small{font-size:10px}
+#cityHud .xp{height:3px;background:#576868}
+#cityHud .hud-actions{display:flex;align-items:center;gap:4px;justify-self:end}
+#cityHud .hud-actions button{
+ margin:0;min-width:40px;min-height:37px;padding:5px 9px;font-size:12px;
+ background:#ffffff0c;border:1px solid #d2e7da23;
+}
+#cityHud .hud-actions button:hover{background:#ffffff22}
+#cityHud #help{font-weight:700;min-width:34px}
+#maplabel,#mission,#right{top:calc(var(--hud-height) + 9px)}
+#inspect{top:calc(var(--hud-height) + 10px)}
+@media(max-width:700px){
+ #cityHud{padding:3px 8px;column-gap:10px}
+ #cityHud .hud-stats{justify-content:center;gap:12px}
+ #cityHud .stat b{font-size:14px}
+ #cityHud .level small{display:none}
+ #cityHud .level{grid-template-columns:minmax(44px,auto)}
+ #cityHud .xp{grid-column:1}
+}
+@media(max-width:510px){
+ #game{--hud-height:78px}
+ #cityHud{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:38px 29px;padding:3px 9px 5px;row-gap:2px}
+ #cityHud #updateGame{min-height:36px;justify-self:start;gap:2px}
+ #cityHud .brand b{font-size:19px}
+ #cityHud .brand small{font-size:8px}
+ #cityHud .hud-stats{
+  grid-column:1/-1;grid-row:2;align-self:stretch;display:grid;
+  grid-template-columns:minmax(118px,1.55fr) minmax(66px,.95fr) minmax(45px,.7fr);
+  gap:0;border-top:1px solid #b7cdc328;padding:4px 1px 0;
+ }
+ #cityHud .hud-stats>.hud-pop,#cityHud .hud-stats>.level{border-left:1px solid #b7cdc32b;padding-left:13px}
+ #cityHud .hud-stats>.hud-money{padding-left:4px}
+ #cityHud .stat small{font-size:9px}
+ #cityHud .stat b{font-size:clamp(11px,3.6vw,14px);letter-spacing:0}
+ #cityHud .level{grid-template-columns:minmax(0,48px);align-self:center;gap:1px}
+ #cityHud .level span{font-size:12px}
+ #cityHud .hud-actions{grid-column:2;grid-row:1}
+ #cityHud .hud-actions button{min-height:34px}
+ #inspect{top:calc(var(--hud-height) + 48px)}
+}

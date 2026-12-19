@@ -56,38 +56,50 @@ export function lotAccess(lot,layout,roads,spots){
   const facade=edges.filter(i=>cells[i]==='B').flatMap(i=>choices(i,nearby).slice(0,1).map(c=>({...c,i}))).sort((a,b)=>a.score-b.score)[0];
   if(facade)walk={road:facade.r,curb:facade.curb,local:[world(facade.i)]};
  }
+ const drivewayTo=i=>{
+  if(!driving?.paths.has(i))return null;
+  const {r,curb}=driving.roots.get(i);
+  return {road:r,curb,local:driving.pathTo(i)};
+ };
  const bays=[];
  for(let i=0;i<spots.length;i++){
-  const s=spots[i],pos=point(ox+s.x,oz+s.z,.16),axis=s.angle?{x:1,z:0}:{x:0,z:1};
-  const ends=[-1,1].flatMap(dir=>{
-   const near={x:s.x+axis.x*dir*3,z:s.z+axis.z*dir*3},x=Math.floor(near.x),z=Math.floor(near.z),n=z*w+x;
-   return x>=0&&z>=0&&x<w&&z<d&&driving?.paths.has(n)?[{n,dir}]:[];
-  });
-  // Direct entry must face the actual road footprint at the short end of the bay.
-  // A road alongside the bay, or across a gap, cannot serve that opening.
-  const half=(axis.x?(s.w??5):(s.d??5))/2;
-  let direct=null;
-  for(const dir of [-1,1]){
-   const gate=point(pos.x+axis.x*dir*half,pos.z+axis.z*dir*half,.17);
-   const boundary=axis.x?ox+(dir>0?w:0):oz+(dir>0?d:0);
-   if(Math.abs((axis.x?gate.x:gate.z)-boundary)>.01)continue;
-   for(const r of nearby){
-    const span=axis.x?r.parkingRoadW:r.parkingRoadD,crossSpan=axis.x?r.parkingRoadD:r.parkingRoadW;
-    if(!(span>0&&crossSpan>0))continue;
-    const cross=axis.x?gate.z:gate.x,crossCenter=axis.x?r.z:r.x;
-    if(Math.abs(cross-crossCenter)>crossSpan/2)continue;
-    const edge=(axis.x?r.x:r.z)-dir*span/2;
-    const gap=dir*(edge-boundary);
-    if(gap<-.01||gap>.51||direct&&gap>=direct.gap)continue;
-    direct={r,gap,curb:point(gate.x+axis.x*dir*(gap+.45),gate.z+axis.z*dir*(gap+.45),.24),local:[gate,pos]};
+  const s=spots[i],pos=point(ox+s.x,oz+s.z,.16),xHalf=(s.w??(s.angle?5:2.5))/2,zHalf=(s.d??(s.angle?2.5:5))/2;
+  let choice=null;
+  // Any side bordering connected pavement or the street is an entrance.
+  // Prefer a short side when there is a choice; no parking stall becomes a driveway.
+  const sides=s.angle?[[1,0],[-1,0],[0,1],[0,-1]]:[[0,1],[0,-1],[1,0],[-1,0]];
+  for(const [dx,dz] of sides){
+   const half=dx?xHalf:zHalf,wide=dx?zHalf:xHalf;
+   for(const offset of [0,...Array.from({length:Math.ceil(wide)},(_,j)=>[j+.5,-j-.5]).flat()]){
+    if(Math.abs(offset)>=wide-.015)continue;
+    const gate=point(pos.x+dx*half+Math.abs(dz)*offset,pos.z+dz*half+Math.abs(dx)*offset,.17);
+    const z=Math.floor(gate.z-oz+dz*.05),x=Math.floor(gate.x-ox+dx*.05);
+    if(x>=0&&x<w&&z>=0&&z<d){
+     const entry=drivewayTo(z*w+x);
+     if(entry&&!choice)choice={...entry,gate};
+     if(entry)break;
+     continue;
+    }
+    const boundary=dx?ox+(dx>0?w:0):oz+(dz>0?d:0);
+    if(Math.abs((dx?gate.x:gate.z)-boundary)>.015)continue;
+    let direct=null;
+    for(const r of nearby){
+     const span=dx?r.parkingRoadW:r.parkingRoadD,crossSpan=dx?r.parkingRoadD:r.parkingRoadW;
+     if(!(span>0&&crossSpan>0))continue;
+     if(Math.abs((dx?gate.z-r.z:gate.x-r.x))>crossSpan/2)continue;
+     const edge=(dx?r.x:r.z)-(dx||dz)*span/2,gap=(dx||dz)*(edge-boundary);
+     if(gap<-.01||gap>.51||direct&&gap>=direct.gap)continue;
+     direct={road:r,gap,curb:point(gate.x+dx*(gap+.45),gate.z+dz*(gap+.45),.24),gate,local:[]};
+    }
+    if(direct){if(!choice)choice=direct;break;}
    }
+   if(choice)break;
   }
-  const chosen=ends[0];if(!direct&&!chosen)continue;
-  const {r,curb}=direct||driving.roots.get(chosen.n),local=direct?.local||compact([...driving.pathTo(chosen.n),point(pos.x+axis.x*chosen.dir*2.5,pos.z+axis.z*chosen.dir*2.5,.17),pos]);
-  const pedestrian=local.slice().reverse().map(p=>({...p,y:.22}));
-  bays.push({id:lot.id+':'+i,road:r,curb,pos,local,pedestrian,angle:s.angle||0});
+  if(!choice)continue;
+  const local=compact([...choice.local,choice.gate,pos]);
+  bays.push({id:lot.id+':'+i,road:choice.road,curb:choice.curb,pos,local,pedestrian:local.slice().reverse().map(p=>({...p,y:.22})),angle:s.angle||0});
  }
- return {walk,bays};
+ return {walk,bays,drivewayTo};
 }
 function onRoad(path,walk){
  return path.map((r,i)=>{let a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z;
@@ -123,7 +135,11 @@ export function walkingRoute(from,to,neighbors){
 export function parkedCommute(from,to,origin,dest,neighbors,allowed,maxWalk){
  if(!origin||!dest||origin.id===dest.id)return null;
  const start=bayGate(origin),finish=bayGate(dest), toCar=walkingRoute(from,start,neighbors),toDoor=walkingRoute(finish,to,neighbors);
- if(routeLength(toDoor)>maxWalk||routeLength(toCar)>maxWalk)return null;
+ // A driver can choose this garage based on the walk outside it. The
+ // internal trip is still walked, but ramps do not disqualify upper decks.
+ const outsideCar=origin.walkGate?walkingRoute(from,origin.walkGate,neighbors):toCar;
+ const outsideDoor=dest.walkGate?walkingRoute(dest.walkGate,to,neighbors):toDoor;
+ if(!toCar||!toDoor||routeLength(outsideDoor)>maxWalk||routeLength(outsideCar)>maxWalk)return null;
  const there=roadPath(origin.road,dest.road,neighbors,allowed),back=roadPath(dest.road,origin.road,neighbors,allowed);
  if(!there||!back)return null;
  return {home:toCar,drive:compact([...reverse(origin.local),origin.curb,...onRoad(there,false),dest.curb,...dest.local]),out:toDoor,

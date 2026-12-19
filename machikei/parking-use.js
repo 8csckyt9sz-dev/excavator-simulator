@@ -34,7 +34,7 @@ export function assignResidentParking(access,occupancy,walkDistance,locked=new M
     const lengths=new Map();
     const near=accessible.map(b=>{
      const anchor=b.road;
-     if(!lengths.has(anchor))lengths.set(anchor,walkDistance(a.walk,{road:b.road,curb:b.curb,local:b.local}));
+     if(!lengths.has(anchor))lengths.set(anchor,walkDistance(a.walk,{road:b.road,curb:b.curb,local:b.walkGate?.local||b.local}));
      return {b,d:lengths.get(anchor)};
     }).filter(q=>q.d<=BAY_MAX_WALK).sort((a,b)=>a.d-b.d);
     if(near.length)choices.push({p,room,near,score:near[0].d});

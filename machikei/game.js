@@ -1148,10 +1148,10 @@ function bendSpec764(arms){
  if(arms.length!==2||!junctionArms762(arms))return null;
  const x=arms.find(a=>a.axis==='x'),z=arms.find(a=>a.axis==='z');
  const h=x.width/2;
- return Math.abs(x.width-z.width)<.01&&x.len>=h-.001&&z.len>=h-.001?{h,x:x.sign,z:z.sign}:null;
+ return Math.abs(x.width-z.width)<.01?{h,x:x.sign,z:z.sign}:null;
 }
-function bendClipArm764(r,a,h){
- const len=Math.max(0,a.len-h),offset=a.sign*(h+len*.5);
+function clipArmSlice768(r,a,lo,hi){
+ const len=Math.max(0,hi-lo),offset=a.sign*(hi+lo)*.5;
  return {...a,len,x:r.x+(a.axis==='x'?offset:0),z:r.z+(a.axis==='z'?offset:0),
   w:a.axis==='x'?len:a.width,d:a.axis==='z'?len:a.width};
 }
@@ -1165,8 +1165,68 @@ function bendBoxes764(r,b){
 }
 const roadArms760=r=>{
  const arms=currentRoadArms(r,roadNeighbours760(r),roadWidth(r));
- return (r.grid762||!r.meter760&&needsGraphArt766(r))&&arms.length===1?[...arms,gridCap762(r,arms[0])]:arms;
+ return (r.grid762||!r.meter760)&&arms.length===1?[...arms,gridCap762(r,arms[0])]:arms;
 };
+let curveSource768=null,curveCache768=null;
+const armId768=(r,axis,sign)=>key(r.x,r.z)+'|'+axis+'|'+sign;
+function streetCurves768(){
+ const graph=roadGraph760();if(curveSource768===graph)return curveCache768;
+ const cuts=new Map(),turns=new Map(),terminal=[],updated=new Set();
+ curveSource768=graph;curveCache768={cuts,turns,terminal,updated};
+ for(const [k,r] of roads){
+  const links=graph.links.get(k)||[];
+  if(links.length===1){
+   const [q,e]=links[0],axis=q.x===r.x?'z':'x',width=e[3]||roadWidth(r);
+   terminal.push({r,axis,sign:Math.sign(r[axis]-q[axis]),width,cap:r.grid762||!r.meter760?MAP_HALF:0});
+  }
+  if(links.length!==2)continue;
+  const a=currentRoadArms(r,links,roadWidth(r)),b=bendSpec764(a);if(!b)continue;
+  const pending=[];
+  const reach=(arm)=>{
+   const {axis,sign}=arm;
+   const other=axis==='x'?'z':'x';
+   let u=r,prev=null,left=b.h;
+   while(left>.001){
+    const next=(graph.links.get(key(u.x,u.z))||[]).find(([q])=>q!==prev&&q[other]===u[other]&&Math.sign(q[axis]-u[axis])===sign);
+    if(!next){
+     const cap=(u.grid762||!u.meter760)&&(graph.links.get(key(u.x,u.z))||[]).length===1?MAP_HALF:0;
+     if(left>cap+.001)return false;
+     pending.push([u,axis,sign,0,left]);return true;
+    }
+    const [q,e]=next;if(Math.abs((e[3]||arm.width)-arm.width)>.01)return false;
+    const L=Math.abs(q[axis]-u[axis]),take=Math.min(left,L);
+    pending.push([u,axis,sign,0,Math.min(take,L/2)]);
+    if(take>L/2)pending.push([q,axis,-sign,L-take,L/2]);
+    left-=take;
+    if(left<=.001)return true;
+    const onward=graph.links.get(key(q.x,q.z))||[];
+    if(onward.length>1&&(onward.length!==2||onward.some(([peer])=>peer[other]!==q[other])))return false;
+    prev=u;u=q;
+   }
+   return true;
+  };
+  if(!a.every(reach))continue;
+  turns.set(k,b);updated.add(k);
+  for(const [o,axis,sign,lo,hi] of pending){
+   const tag=armId768(o,axis,sign);if(!cuts.has(tag))cuts.set(tag,[]);
+   cuts.get(tag).push([lo,hi]);updated.add(key(o.x,o.z));
+  }
+ }
+ return curveCache768;
+}
+function curveArms768(r,a){
+ const curve=streetCurves768();
+ return a.flatMap(s=>{
+  const cut=curve.cuts.get(armId768(r,s.axis,s.sign));if(!cut)return [s];
+  let lo=0;const out=[];
+  for(const [l,h] of cut.slice().sort((m,n)=>m[0]-n[0])){
+   if(l>lo+.001)out.push(clipArmSlice768(r,s,lo,l));
+   lo=Math.max(lo,h);
+  }
+  if(lo<s.len-.001)out.push(clipArmSlice768(r,s,lo,s.len));
+  return out;
+ });
+}
 function pickRoad760(x,z){
  let best=null,dist=Infinity;
  for(const r of roads.values()){
@@ -5467,8 +5527,8 @@ function roadBounds(r,has=(x,z)=>roads.has(key(x,z))){
  const rw=roadWidth(r);return {x:r.x,z:r.z,w:ns?Math.max(rw,ew?STEP:0):STEP,d:ew?Math.max(rw,ns?STEP:0):STEP}
 }
 function roadFootprints762(r){
- const a=roadArms760(r),bend=bendSpec764(a);
- if(bend)return a.map(v=>bendClipArm764(r,v,bend.h)).filter(v=>v.len>.001).concat(bendBoxes764(r,bend));
+ const a=roadArms760(r),curves=streetCurves768(),k=key(r.x,r.z),bend=curves.turns.get(k);
+ if(curves.updated.has(k))return curveArms768(r,a).concat(bend?bendBoxes764(r,bend):[]);
  return a.length&&(needsGraphArt766(r)||junctionArms762(a))?a:[roadBounds(r)];
 }
 function roadSettingsForCell(path,i,settings,reverse=false){
@@ -5859,7 +5919,7 @@ function flushRoadVisual713(limit=2){
 }
 function roadVisual(r){
  registerRoadVisual760(r.x,r.z);dirtyRoadVisual713(r.x,r.z);
- if(needsGraphArt766(r)||junctionArms762(roadArms760(r)))return metricVisual760(r);let k=key(r.x,r.z);let old=roadMeshes.get(k);if(old){roadGroup.remove(old);lamps.delete(old);}junctionSignals670.delete(k);let g=new T.Group();g.position.set(r.x,0,r.z);let n=roads.has(key(r.x,r.z-STEP)),s=roads.has(key(r.x,r.z+STEP)),e=roads.has(key(r.x+STEP,r.z)),w=roads.has(key(r.x-STEP,r.z));if(!n&&!s&&!e&&!w){if(r.outDz)n=s=true;else e=w=true}let ns=n||s,ew=e||w,lanes=laneCount(r),lw=laneWidth(r),rw=roadWidth(r),aw=lanes*lw;let sw=(rw-aw)/2;
+ if(needsGraphArt766(r)||junctionArms762(roadArms760(r))||streetCurves768().updated.has(key(r.x,r.z)))return metricVisual760(r);let k=key(r.x,r.z);let old=roadMeshes.get(k);if(old){roadGroup.remove(old);lamps.delete(old);}junctionSignals670.delete(k);let g=new T.Group();g.position.set(r.x,0,r.z);let n=roads.has(key(r.x,r.z-STEP)),s=roads.has(key(r.x,r.z+STEP)),e=roads.has(key(r.x+STEP,r.z)),w=roads.has(key(r.x-STEP,r.z));if(!n&&!s&&!e&&!w){if(r.outDz)n=s=true;else e=w=true}let ns=n||s,ew=e||w,lanes=laneCount(r),lw=laneWidth(r),rw=roadWidth(r),aw=lanes*lw;let sw=(rw-aw)/2;
 
  const strip=(alongX)=>{
   const span=ns&&ew?Math.max(0,(STEP-aw)/2):STEP;
@@ -5974,7 +6034,7 @@ function metricVisual760(r){
  const k=key(r.x,r.z),old=roadMeshes.get(k);if(old){old.removeFromParent();lamps.delete(old);}
  junctionSignals670.delete(k);
  const g=new T.Group();g.position.set(r.x,0,r.z);
- const all=roadArms760(r),bend=bendSpec764(all),arms=bend?all.map(a=>bendClipArm764(r,a,bend.h)):all;
+ const all=roadArms760(r),bend=streetCurves768().turns.get(k),arms=curveArms768(r,all);
  const junction=junctionArms762(all)&&all.length>=3;
  const reach=axis=>arms.filter(a=>a.axis===axis).reduce((n,a)=>Math.max(n,a.width*.5),0);
  const baseSide=(r.side??ROAD_SIDE),paintAt=(along,at,y,offset,len,wide,material)=>{
@@ -6044,9 +6104,9 @@ let roadSettings={lanes:2,laneW:ROAD_LANE_W,side:ROAD_SIDE,oneWay:false,reverse:
 const roadPreview=new T.Group();roadPreview.visible=false;scene.add(roadPreview);
 const placingRoad=()=>defs[selected]?.[6]==='road'&&mode==='orbit';
 const placingVehicleRoad766=()=>placingRoad()&&selected!=='walkway';
-let roadPick766=null,roadEnd766=null,roadEndReady766=false;
+let roadPick766=null,roadEnd766=null,roadEndReady766=false,roadAlign768=null;
 function resetRoadDraft766(){
- roadPick766=roadStart=roadEnd766=null;roadEndReady766=false;roadPreviewKey='';
+ roadPick766=roadStart=roadEnd766=roadAlign768=null;roadEndReady766=false;roadPreviewKey='';
 }
 function pickRoadStart767(p){
  if(!p||roadStart)return;
@@ -6093,13 +6153,27 @@ function dragRoad766(p,g){
   if(gap>w/2+.30||gap>=best||Math.sign(a[axis]-from)!==Math.sign(raw-from))continue;
   at=a[axis];best=gap;
  }
+ let terminal=null;
+ for(const t of streetCurves768().terminal){
+  if(t.axis!==axis||Math.sign(from-t.r[axis])!==t.sign||Math.abs(p[axis]-t.r[axis])>t.cap+.85)continue;
+  const offset=t.r[across]-roadStart[across],gap=Math.hypot(p[axis]-t.r[axis],offset);
+  if(Math.abs(offset)>t.width/2+.12||Math.abs(p[across]-t.r[across])>t.width/2+.75||gap>=best)continue;
+  terminal=t;best=gap;at=t.r[axis];
+ }
  const q={...roadStart,[axis]:at};
+ const align=terminal&&terminal.r[across]!==roadStart[across]?{axis,from:{...roadStart,[across]:terminal.r[across]},to:{x:terminal.r.x,z:terminal.r.z}}:null;
+ if(JSON.stringify(roadAlign768)!==JSON.stringify(align)){roadAlign768=align;roadPreviewKey='';}
  if(!roadEnd766||roadEnd766.x!==q.x||roadEnd766.z!==q.z){roadEnd766=q;roadPreviewKey='';}
 }
 function roadBack766(){
  if(!placingVehicleRoad766()||!roadStart)return;
- if(roadEnd766){roadEnd766=null;roadEndReady766=false;}
+ if(roadEnd766){roadEnd766=roadAlign768=null;roadEndReady766=false;}
  else {roadPick766=roadStart;roadStart=null;}
+ roadPreviewKey='';refreshRoadPreview();
+}
+function alignRoad768(){
+ if(!placingVehicleRoad766()||moveMode||!roadEndReady766||!roadAlign768)return;
+ roadStart=roadAlign768.from;roadPick766=roadStart;roadEnd766=roadAlign768.to;roadAlign768=null;
  roadPreviewKey='';refreshRoadPreview();
 }
 function roadPrice766(plan){return Math.round(plan.metres/10*defs.road[3]*roadWidth(roadSettings)/10)}
@@ -6110,7 +6184,7 @@ function roadAction766(){
   if(!roadPick766)return;
   roadStart={...roadPick766};roadEnd766=null;roadEndReady766=false;roadPreviewKey='';refreshRoadPreview();return;
  }
- if(!roadEnd766||!roadEndReady766)return;
+ if(!roadEnd766||!roadEndReady766||roadAlign768)return;
  const plan=roadPlan(roadStart,roadEnd766);
  if(!roadOK766(plan)){roadPreviewKey='';refreshRoadPreview();return;}
  connectRoadPlan760(plan);state.money-=roadPrice766(plan);
@@ -6128,12 +6202,13 @@ function syncRoadProgress(plan,footBlocked=false){
   p.textContent=moveMode?'地図移動中':!roadStart?'① 歩道の始点をタップ':!plan?'② 終点をタップ':footBlocked?'最大2列、または他の敷地と重なっています':plan.length?'② 終点をタップで確定 ・ '+plan.length*WALK_STEP+'m':'新しく敷けるマスなし';return;
  }
  const progress=$('#roadGridStatus');if(!progress)return;
- const action=$('#roadCommit766'),back=$('#roadBack766');
+ const action=$('#roadCommit766'),back=$('#roadBack766'),align=$('#roadAlign768');
+ align.hidden=!roadAlign768||!roadEndReady766||moveMode;
  action.textContent=roadStart?'道路を設置':'始点を決定';
- action.disabled=moveMode||(roadStart?!roadEndReady766||!roadOK766(plan):!roadPick766);
+ action.disabled=moveMode||(roadStart?!roadEndReady766||!!roadAlign768||!roadOK766(plan):!roadPick766);
  back.disabled=moveMode||!roadStart;
  const msg=moveMode?'地図移動中':!roadStart?roadPick766?'① 始点を確認して「始点を決定」':'① タップかドラッグで始点を選ぶ':
-  !roadEnd766?'② 黄色の始点から指でまっすぐ伸ばす':!plan?.metres?'新しく敷ける区間がありません':
+  !roadEnd766?'② 黄色の始点から指でまっすぐ伸ばす':roadAlign768?'既設道路の芯とずれています。「芯を合わせる」で補正':!plan?.metres?'新しく敷ける区間がありません':
   !canBuildRoad(plan)?'この区間は道路・歩道・敷地と重なっています':roadPrice766(plan)>state.money?'資金が不足しています':
   (roadEndReady766?'③ 道路を設置 ・ ':'② 指を離すと終点 ・ ')+plan.metres+'m';
  if(progress.textContent!==msg)progress.textContent=msg;
@@ -6157,12 +6232,12 @@ function refreshRoadPreview(){
  const foot=footMode?planWalk(start,end,walkMap759):null;
  if(foot)end=foot.end;
  roadTargetPin.position.set(end.x,.44,end.z);
- const cacheKey=JSON.stringify([selected,!!roadStart,!!roadPick766,roadEndReady766,start,end,roadSettings,roads.size,walkMap759.size,state.lots.length]);
+ const cacheKey=JSON.stringify([selected,!!roadStart,!!roadPick766,roadEndReady766,!!roadAlign768,start,end,roadSettings,roads.size,walkMap759.size,state.lots.length]);
  if(cacheKey===roadPreviewKey)return;roadPreviewKey=cacheKey;for(const old of roadPreview.children)old.dispose?.();roadPreview.clear();
  const plan=foot?foot.additions.map(v=>({v,bounds:walkBounds(v)})):roadPlan(start,end);
  const waiting=!!roadStart&&end.x===start.x&&end.z===start.z;
  const w=footMode?WALK_STEP:roadWidth(roadSettings),goal={...end,w,d:w};
- const valid=foot?canBuildWalk759(foot.additions):plan.metres?roadOK766(plan):free(end.x,end.z,w,w,true);
+ const valid=foot?canBuildWalk759(foot.additions):plan.metres?!roadAlign768&&roadOK766(plan):free(end.x,end.z,w,w,true);
  roadTargetPin.material.color.set(valid?0xc8ef9b:0xff7967);
  if(foot&&waiting)syncRoadProgress();else syncRoadProgress(plan,!!foot&&!valid);
  roadPreviewEdge762.position.set(goal.x,.33,goal.z);roadPreviewEdge762.scale.set(w,1,w);
@@ -6250,11 +6325,11 @@ function showCatalog(){syncMapMode748();let cat=$('#catalog');cat.replaceChildre
  if(placingLot())$('#lotsettings').hidden=false;updatePlacementUI();
 }
 const roadPanel=document.createElement('div');roadPanel.id='roadsettings';roadPanel.hidden=true;
-roadPanel.innerHTML='<div id="roadLaneControl"><button id="laneMinus" aria-label="車線を減らす">−</button><div><strong id="laneCount"></strong><small>車線数（合計）</small></div><button id="lanePlus" aria-label="車線を増やす">＋</button></div><div id="roadDirection" role="group" aria-label="通行方向"><button id="twoWay" aria-pressed="true">対面通行</button><button id="oneWay" aria-pressed="false">一方通行</button></div><button id="roadReverse" hidden aria-label="一方通行の方向反転">始点 → 終点</button><div id="roadMeasure"><b id="roadtotal"></b><small id="roadDetail"></small></div><div id="roadActions766"><button id="roadBack766" type="button">戻る</button><button id="cancelroad" type="button">取消</button><button id="roadCommit766" class="primary" type="button" disabled>始点を決定</button></div><p id="roadGridStatus" aria-live="polite">① タップかドラッグで始点を選ぶ</p>';
+roadPanel.innerHTML='<div id="roadLaneControl"><button id="laneMinus" aria-label="車線を減らす">−</button><div><strong id="laneCount"></strong><small>車線数（合計）</small></div><button id="lanePlus" aria-label="車線を増やす">＋</button></div><div id="roadDirection" role="group" aria-label="通行方向"><button id="twoWay" aria-pressed="true">対面通行</button><button id="oneWay" aria-pressed="false">一方通行</button></div><button id="roadReverse" hidden aria-label="一方通行の方向反転">始点 → 終点</button><div id="roadMeasure"><b id="roadtotal"></b><small id="roadDetail"></small></div><div id="roadActions766"><button id="roadAlign768" type="button" hidden>芯を合わせる</button><button id="roadBack766" type="button">戻る</button><button id="cancelroad" type="button">取消</button><button id="roadCommit766" class="primary" type="button" disabled>始点を決定</button></div><p id="roadGridStatus" aria-live="polite">① タップかドラッグで始点を選ぶ</p>';
 $('#lotsettings').before(roadPanel);
 function updateRoadSettings(){
  const foot=selected==='walkway';$('#roadLaneControl').hidden=$('#roadDirection').hidden=$('#roadBack766').hidden=$('#roadCommit766').hidden=foot;
- if(foot){$('#roadReverse').hidden=true;$('#roadtotal').textContent='幅 '+WALK_STEP+'m';$('#roadDetail').textContent='歩行者専用 ・ 横に最大2列';return;}
+ if(foot){$('#roadReverse').hidden=$('#roadAlign768').hidden=true;$('#roadtotal').textContent='幅 '+WALK_STEP+'m';$('#roadDetail').textContent='歩行者専用 ・ 横に最大2列';return;}
  const one=roadSettings.oneWay;
  roadSettings.lanes=one?clamp(Math.round(roadSettings.lanes),1,8):clamp(Math.round(roadSettings.lanes/2)*2,2,8);
  roadSettings.laneW=ROAD_LANE_W;roadSettings.side=ROAD_SIDE;
@@ -6267,7 +6342,7 @@ function updateRoadSettings(){
 }
 $('#laneMinus').onclick=()=>{roadSettings.lanes-=roadSettings.oneWay?1:2;updateRoadSettings()};$('#lanePlus').onclick=()=>{roadSettings.lanes+=roadSettings.oneWay?1:2;updateRoadSettings()};
 $('#twoWay').onclick=()=>{roadSettings.oneWay=false;roadSettings.reverse=false;updateRoadSettings()};$('#oneWay').onclick=()=>{roadSettings.oneWay=true;updateRoadSettings()};
-$('#roadReverse').onclick=()=>{roadSettings.reverse=!roadSettings.reverse;updateRoadSettings()};$('#cancelroad').onclick=()=>cancelPlacement();$('#roadBack766').onclick=roadBack766;$('#roadCommit766').onclick=roadAction766;
+$('#roadReverse').onclick=()=>{roadSettings.reverse=!roadSettings.reverse;updateRoadSettings()};$('#cancelroad').onclick=()=>cancelPlacement();$('#roadBack766').onclick=roadBack766;$('#roadAlign768').onclick=alignRoad768;$('#roadCommit766').onclick=roadAction766;
 // v5 plot editor: a persistent 1m mask, separate from map camera and from placement confirmation.
 let currentLayout=null,currentFloors=1,currentZone=0,draftLayout=null,draftFloors=1,draftZone=0,editingLot=null,inspectedLot=null,relocatingLot752=null,initialPlan=false;
 let planBrush='B',paintMode='rect',planHistory=[],gridZoom=1,gridDrag=null;
@@ -6753,7 +6828,19 @@ function connectRoadPlan760(plan){
  }
  state.roadEdges760=plan.edges;
  state.counts.road=(state.counts.road||0)+Math.max(1,Math.ceil(plan.metres/10));
- for(const k of plan.changed){const r=old.get(k);if(r)roadVisual(r);}
+ redrawRoadArea768([...plan.changed].map(roadGraphPoint762));
+}
+function redrawRoadArea768(points){
+ const nearby=new Set();
+ for(const {x,z} of points){
+  const u=Math.floor(x/roadBatchSpan713),v=Math.floor(z/roadBatchSpan713);
+  nearby.add(key(x,z));
+  for(let i=u-1;i<=u+1;i++)for(let j=v-1;j<=v+1;j++){
+   for(const [k,[a,b]] of bucketRoadNodes760.get(i+'|'+j)||[])
+    if(Math.abs(a-x)<22&&Math.abs(b-z)<22)nearby.add(k);
+  }
+ }
+ for(const k of nearby){const r=roads.get(k);if(r)roadVisual(r);}
 }
 function removeRoadMetre760(r){
  const k=key(r.x,r.z),neighbors=adjacent(r),edges=roadEdges760();
@@ -6764,8 +6851,8 @@ function removeRoadMetre760(r){
  for(const n of neighbors){
   // A metred cap is no longer part of a street when all its links disappear.
   if(n.meter760&&!adjacent(n).length){const p=key(n.x,n.z),m=roadMeshes.get(p);registerRoadVisual760(n.x,n.z,true);dirtyRoadVisual713(n.x,n.z);m?.removeFromParent();lamps.delete(m);roadMeshes.delete(p);junctionSignals670.delete(p);roads.delete(p);state.roads=state.roads.filter(v=>v!==n);}
-  else roadVisual(n);
  }
+ redrawRoadArea768([r,...neighbors]);
 }
 function canBuildWalk759(tiles){
  return maxTwoLanes(tiles,walkMap759)&&tiles.every(t=>free(t.x,t.z,WALK_STEP,WALK_STEP));
@@ -7335,12 +7422,12 @@ canvas.addEventListener('pointerdown',e=>{
   else if(placingVehicleRoad766()&&!moveMode&&e.button!==2){
    if(!roadStart)gesture={kind:'roadPick766',down:v,oldPick:roadPick766};
    else if(v&&Math.hypot(v.x-roadStart.x,v.z-roadStart.z)<=Math.max(4,roadWidth(roadSettings)/2+.8)){
-    gesture={kind:'roadDraw766',down:v,oldEnd:roadEnd766,oldReady:roadEndReady766,axis:null};
+    gesture={kind:'roadDraw766',down:v,oldEnd:roadEnd766,oldReady:roadEndReady766,oldAlign:roadAlign768,axis:null};
    }else gesture={kind:'roadMiss766'};
   }
   else if(selected&&defs[selected]?.[6]==='road'&&!moveMode&&e.button!==2){gesture={kind:'road'};if(v){hover.copy(v);hovered=true}}
   else gesture={kind:'camera',panTouch:e.pointerType==='touch'&&touchExplore748()&&!touchMapRotate};
- }else{touchMoved=true;if(gesture?.kind==='roadPick766'){roadPick766=gesture.oldPick;roadPreviewKey='';}if(gesture?.kind==='roadDraw766'){roadEnd766=gesture.oldEnd;roadEndReady766=gesture.oldReady;roadPreviewKey='';}if(gesture?.kind==='road'&&anchorBefore){hover.set(anchorBefore.x,0,anchorBefore.z);hovered=anchorBefore.visible;if(placingLot())updatePlacementUI()}gesture={kind:'multi'};const a=[...pointers.values()];last={d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};}
+ }else{touchMoved=true;if(gesture?.kind==='roadPick766'){roadPick766=gesture.oldPick;roadPreviewKey='';}if(gesture?.kind==='roadDraw766'){roadEnd766=gesture.oldEnd;roadEndReady766=gesture.oldReady;roadAlign768=gesture.oldAlign;roadPreviewKey='';}if(gesture?.kind==='road'&&anchorBefore){hover.set(anchorBefore.x,0,anchorBefore.z);hovered=anchorBefore.visible;if(placingLot())updatePlacementUI()}gesture={kind:'multi'};const a=[...pointers.values()];last={d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};}
 });
 canvas.addEventListener('pointermove',e=>{
  let p=pointers.get(e.pointerId);if(!p){if(!placingLot()){const v=mapPoint(e);if(v){hover.copy(v);hovered=true}}return}
@@ -7390,7 +7477,7 @@ canvas.addEventListener('pointerup',e=>{
    else if(!placingLot()&&!touchMoved&&!moveMode&&v&&e.button!==2){hover.copy(v);hovered=true;place(v.x,v.z)}
  }
  pointers.delete(e.pointerId);if(!pointers.size){gesture=null;last=null;anchorBefore=null}
-});for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(pointers.has(e.pointerId)&&gesture?.kind==='roadPick766'){roadPick766=gesture.oldPick;roadPreviewKey='';}if(pointers.has(e.pointerId)&&gesture?.kind==='roadDraw766'){roadEnd766=gesture.oldEnd;roadEndReady766=gesture.oldReady;roadPreviewKey='';}pointers.delete(e.pointerId);if(!pointers.size){gesture=null;last=null;anchorBefore=null}});
+});for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(pointers.has(e.pointerId)&&gesture?.kind==='roadPick766'){roadPick766=gesture.oldPick;roadPreviewKey='';}if(pointers.has(e.pointerId)&&gesture?.kind==='roadDraw766'){roadEnd766=gesture.oldEnd;roadEndReady766=gesture.oldReady;roadAlign768=gesture.oldAlign;roadPreviewKey='';}pointers.delete(e.pointerId);if(!pointers.size){gesture=null;last=null;anchorBefore=null}});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('wheel',e=>{e.preventDefault();dist=clamp(dist*Math.exp(e.deltaY*.001),18,22000)},{passive:false});
 addEventListener('keydown',e=>{if(!planner.hidden){if(e.key==='Escape')closePlanner();return}if(['INPUT','TEXTAREA'].includes(document.activeElement.tagName))return;let k={w:'up',a:'left',s:'down',d:'right',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(k){if(placingLot()&&!moveMode&&e.key.startsWith('Arrow')){nudgePlacement(k==='left'?-1:k==='right'?1:0,k==='up'?-1:k==='down'?1:0)}else keys.add(k);e.preventDefault()}if(e.key==='Escape'){if(!planner.hidden)closePlanner();else cancelPlacement()}if(e.key==='Enter'&&planner.hidden){if(placingLot())confirmPlacement();else if(placingVehicleRoad766())roadAction766()}});addEventListener('keyup',e=>{let k={w:'up',a:'left',s:'down',d:'right',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(k)keys.delete(k)});
 const scaleLabel=document.createElement('div');scaleLabel.id='scale';scaleLabel.textContent='20 × 20 km / 400km²';$('#game').append(scaleLabel);

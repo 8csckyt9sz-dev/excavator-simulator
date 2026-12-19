@@ -3,7 +3,7 @@ import {fitParkingLayout} from './parking-fit.js?v=767';
 import {WALK_STEP,walkSnap,walkBounds,walkGraph,planWalk,maxTwoLanes,arcadeBays} from './walkways.js?v=761';
 import {advanceClock,atNight,clockLabel,cityPhase,workCanDepart,workCanLeave,normalizeMinute,CLOCK_SPEEDS} from './city-time.js?v=751';
 import {assessNeeds,schoolPlaces759,education759,MAX_SCHOOL_WALK} from './resident-needs.js?v=770';
-import {profiles770,travel770,coverageGraph770} from './public-coverage.js?v=770';
+import {profiles770,travel770,coverageGraph770} from './public-coverage.js?v=771';
 import * as T from './vendor/three.module.js';
 import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,bayAtCell,selectBay,addParkingBay,removeParkingBay} from './layout.js?v=760';
 import {parkingLayout,fitSurfaceParking,rotateSurfaceParking,parkingAreaBreakdown,streetBudget,lotPeople,readActivity,migrateActivity,nextActivity,saveActivity,visitsForDay, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageLayout, rotateGarage, garageRampCell, garageCapacity} from './lot-activity.js?v=763';
@@ -1227,6 +1227,86 @@ function curveArms768(r,a){
   if(lo<s.len-.001)out.push(clipArmSlice768(r,s,lo,s.len));
   return out;
  });
+}
+// Crosswalks and kerbs belong to the physical approach, not to a single short road node.
+let junctionSource771=null,junctionCache771=null;
+const decorateKey771=(r,axis,sign,band)=>armId768(r,axis,sign)+'|'+band;
+function junctionDecor771(){
+ const graph=roadGraph760();
+ if(graph===junctionSource771)return junctionCache771;
+ junctionSource771=graph;
+ const inset=new Map(),zebras=new Map(),changed=new Set();
+ junctionCache771={inset,zebras,changed};
+ function trim(r,axis,sign,band,lo,hi){
+  if(hi-lo<.008)return;
+  const k=decorateKey771(r,axis,sign,band),line=inset.get(k)||[];
+  line.push([lo,hi]);inset.set(k,line);changed.add(key(r.x,r.z));
+ }
+ function route(r,arm,limit){
+  const axis=arm.axis,dir=arm.sign,side=axis==='x'?'z':'x',parts=[];
+  let from=r,last=null,reach=0;
+  while(reach<limit){
+   const options=graph.links.get(key(from.x,from.z))||[];
+   if(last&&(options.length!==2||options.some(([q])=>q[side]!==from[side])))break;
+   const next=options.find(([q])=>q!==last&&q[side]===from[side]&&Math.sign(q[axis]-from[axis])===dir);
+   if(!next)break;
+   const [to,e]=next;
+   // A widened/narrowed approach gets no stripe across the transition.
+   if(Math.abs((e[3]||arm.width)-arm.width)>.03)break;
+   const length=Math.abs(to[axis]-from[axis]);
+   parts.push({from,to,length});reach+=length;last=from;from=to;
+  }
+  return {parts,reach,end:from};
+ }
+ function mark(r,arm,run,distance,band){
+  const {axis,sign}=arm;
+  let left=distance;
+  for(const {from,to,length:L} of run.parts){
+   if(left<=.008)break;
+   const take=Math.min(left,L);
+   trim(from,axis,sign,band,0,Math.min(take,L/2));
+   if(take>L/2)trim(to,axis,-sign,band,L-take,L/2);
+   left-=take;
+  }
+  // Even a short dead end has a drawn terminal cap; trim its markings if the mouth reaches it.
+  if(left>.008&&(graph.links.get(key(run.end.x,run.end.z))||[]).length===1&&run.end!==r&&
+    (run.end.grid762||!run.end.meter760))trim(run.end,axis,sign,band,0,Math.min(MAP_HALF,left));
+ }
+ for(const [k,r] of roads){
+  const links=graph.links.get(k)||[];
+  if(links.length<3)continue;
+  const a=currentRoadArms(r,links,roadWidth(r));if(!junctionArms762(a))continue;
+  changed.add(k);
+  const crossings=[];
+  for(const arm of a){
+   const cross=a.filter(u=>u.axis!==arm.axis);
+   const edge=cross.reduce((n,u)=>Math.max(n,u.width/2),0);
+   const width=arm.width,side=Math.min(width*.21,r.side??ROAD_SIDE),asph=width-2*side;
+   const stripe=1.32,at=edge+.72+stripe*.5,far=at+stripe*.5+.34;
+   const run=route(r,arm,far+.40);
+   for(const direction of [-1,1]){
+    const mouth=cross.filter(u=>u.sign===direction).reduce((n,u)=>Math.max(n,u.width/2),0);
+    if(mouth)mark(r,arm,run,mouth+.12,direction);
+   }
+   const paint=run.reach>=far+.28&&asph>=2.4;
+   mark(r,arm,run,paint?far:edge+.23,0);
+   if(paint)crossings.push({along:arm.axis==='x',at:arm.sign*at,stripe,asph});
+  }
+  if(crossings.length)zebras.set(k,crossings);
+ }
+ return junctionCache771;
+}
+function decorateSlices771(r,a,cuts){
+ if(!cuts?.length)return [a];
+ const c=a.axis==='x'?a.x-r.x:a.z-r.z;
+ let lo=a.sign*c-a.len/2;const hi=lo+a.len,out=[];
+ for(const [l,h] of cuts.slice().sort((m,n)=>m[0]-n[0])){
+  if(h<=lo||l>=hi)continue;
+  if(l>lo+.012)out.push(clipArmSlice768(r,a,lo,l));
+  lo=Math.max(lo,h);
+ }
+ if(hi-lo>.012)out.push(clipArmSlice768(r,a,lo,hi));
+ return out;
 }
 function pickRoad760(x,z){
  let best=null,dist=Infinity;
@@ -5921,7 +6001,7 @@ function flushRoadVisual713(limit=2){
 }
 function roadVisual(r){
  registerRoadVisual760(r.x,r.z);dirtyRoadVisual713(r.x,r.z);
- if(needsGraphArt766(r)||junctionArms762(roadArms760(r))||streetCurves768().updated.has(key(r.x,r.z)))return metricVisual760(r);let k=key(r.x,r.z);let old=roadMeshes.get(k);if(old){roadGroup.remove(old);lamps.delete(old);}junctionSignals670.delete(k);let g=new T.Group();g.position.set(r.x,0,r.z);let n=roads.has(key(r.x,r.z-STEP)),s=roads.has(key(r.x,r.z+STEP)),e=roads.has(key(r.x+STEP,r.z)),w=roads.has(key(r.x-STEP,r.z));if(!n&&!s&&!e&&!w){if(r.outDz)n=s=true;else e=w=true}let ns=n||s,ew=e||w,lanes=laneCount(r),lw=laneWidth(r),rw=roadWidth(r),aw=lanes*lw;let sw=(rw-aw)/2;
+ if(needsGraphArt766(r)||junctionArms762(roadArms760(r))||streetCurves768().updated.has(key(r.x,r.z))||junctionDecor771().changed.has(key(r.x,r.z)))return metricVisual760(r);let k=key(r.x,r.z);let old=roadMeshes.get(k);if(old){roadGroup.remove(old);lamps.delete(old);}junctionSignals670.delete(k);let g=new T.Group();g.position.set(r.x,0,r.z);let n=roads.has(key(r.x,r.z-STEP)),s=roads.has(key(r.x,r.z+STEP)),e=roads.has(key(r.x+STEP,r.z)),w=roads.has(key(r.x-STEP,r.z));if(!n&&!s&&!e&&!w){if(r.outDz)n=s=true;else e=w=true}let ns=n||s,ew=e||w,lanes=laneCount(r),lw=laneWidth(r),rw=roadWidth(r),aw=lanes*lw;let sw=(rw-aw)/2;
 
  const strip=(alongX)=>{
   const span=ns&&ew?Math.max(0,(STEP-aw)/2):STEP;
@@ -6037,44 +6117,37 @@ function metricVisual760(r){
  junctionSignals670.delete(k);
  const g=new T.Group();g.position.set(r.x,0,r.z);
  const all=roadArms760(r),bend=streetCurves768().turns.get(k),arms=curveArms768(r,all);
- const junction=junctionArms762(all)&&all.length>=3;
- const reach=axis=>arms.filter(a=>a.axis===axis).reduce((n,a)=>Math.max(n,a.width*.5),0);
+ const decor=junctionDecor771(),nearJunction=decor.changed.has(k);
  const baseSide=(r.side??ROAD_SIDE),paintAt=(along,at,y,offset,len,wide,material)=>{
   if(len<=.03)return;
   return bx(g,material,along?at:offset,y,along?offset:at,along?len:wide,.021,along?wide:len,false);
  };
  for(const a of arms){
   if(a.len<.009)continue;
-  const along=a.axis==='x',len=a.len,mid=(a.axis==='x'?a.x-r.x:a.z-r.z),w=a.width;
+  const along=a.axis==='x',w=a.width;
   const side=Math.min(w*.21,baseSide),asph=w-2*side,lw=laneWidth(r),lanes=Math.max(1,Math.round(asph/lw));
   bx(g,asphalt,a.x-r.x,.075,a.z-r.z,a.w,.119,a.d,false);
-  const keep=Math.min(len,reach(along?'z':'x'));
-  const outLength=len-keep,outMid=mid+a.sign*keep*.5;
-  for(const sign of [-1,1]){
-   // A T's closed side keeps a continuous sidewalk; only actual mouths interrupt it.
-   const opens=junction&&all.some(q=>q.axis!==a.axis&&q.sign===sign);
-   const trim=opens?keep:0,span=len-trim,at=mid+a.sign*trim*.5;
-   if(span<=.035)continue;
-   if(side>=.44)streetShoulder(g,along,at,span,sign,asph,side,junction);
-   else paintAt(along,at,.16,sign*(asph/2+side/2),span,side,concrete);
+  for(const sign of [-1,1])for(const s of decorateSlices771(r,a,decor.inset.get(decorateKey771(r,a.axis,a.sign,sign)))){
+   const at=along?s.x-r.x:s.z-r.z;
+   if(side>=.44)streetShoulder(g,along,at,s.len,sign,asph,side,nearJunction);
+   else paintAt(along,at,.16,sign*(asph/2+side/2),s.len,side,concrete);
   }
-  if(outLength>.035){
+  for(const s of decorateSlices771(r,a,decor.inset.get(decorateKey771(r,a.axis,a.sign,0)))){
+   const at=along?s.x-r.x:s.z-r.z;
    for(let i=0;i<=lanes;i++){
     const edge=i===0||i===lanes,center=lanes%2===0&&i===lanes/2&&!r.oneWay,p=-asph/2+i*asph/lanes;
-    const mark=edge||center?outLength:Math.min(3.4,outLength*.73);
-    paintAt(along,outMid,.15,p,mark,.105,center?roadYellow:roadPaint);
+    const mark=edge||center?s.len:Math.min(3.4,s.len*.73);
+    paintAt(along,at,.15,p,mark,.105,center?roadYellow:roadPaint);
    }
   }
-  if(junction&&len>=2.6){
-   const stripe=Math.min(1.3,len*.27),at=a.sign*Math.min(len-stripe/2-.08,reach(along?'z':'x')+.76);
-   const clear=all.filter(q=>q.axis!==a.axis).reduce((v,q)=>Math.max(v,q.width*.5-Math.min(q.width*.21,baseSide)),0);
-   if(Math.abs(at)-stripe/2>clear+.13)
-    for(let z=-asph/2+.45;z<asph/2;z+=1.05)paintAt(along,at,.176,z,stripe,.44,roadPaint);
-  }
+ }
+ for(const {along,at,stripe,asph} of decor.zebras.get(k)||[]){
+  const n=Math.max(2,Math.round((asph-.65)/1.05));
+  for(let i=0;i<n;i++)paintAt(along,at,.175,(i-(n-1)/2)*1.05,stripe,.43,roadPaint);
  }
  // A two-arm corner is a curve, not an intersection and needs no crosswalk.
  if(bend)renderBend764(g,r,bend,baseSide);
- if(!junction&&arms.some(a=>a.len>=4)&&((Math.abs(r.x*13+r.z*17)%37)<6)){
+ if(!nearJunction&&arms.some(a=>a.len>=4)&&((Math.abs(r.x*13+r.z*17)%37)<6)){
   const along=arms[0].axis==='x',w=roadWidth(r);
   pole(g,along?0:w/2-.38,along?w/2-.38:0,!along);
  }
@@ -6382,26 +6455,27 @@ function paintCoverage770(){
    if(!reach.has(e.key)||Math.min(at.cost,reach.get(e.key).cost)+e.cost>profile.limit+.001)continue;
    const ek=k<e.key?k+'|'+e.key:e.key+'|'+k;if(seen.has(ek))continue;seen.add(ek);
    const b=coverageNodes770.get(e.key)?.node,len=Math.hypot(a.x-b.x,a.z-b.z);
-   if(len>.025)rects.push({x:(a.x+b.x)/2,z:(a.z+b.z)/2,w:Math.max(4,(a.axis?WALK_STEP:roadWidth(a))*.48),d:len,angle:Math.atan2(b.x-a.x,b.z-a.z)});
+   if(len>.025)rects.push({x:(a.x+b.x)/2,z:(a.z+b.z)/2,w:Math.max(4,(a.axis?WALK_STEP:roadWidth(a))*.48),d:len,angle:Math.atan2(b.x-a.x,b.z-a.z),slow:!!profile.fast&&Math.min(at.cost,reach.get(e.key).cost)+e.cost>profile.fast});
   }
  }
  const occupied=state.lots.filter(o=>coverageState770(o)&&['home','business','service'].includes(defs[o.type][6]));
- let covered=0,residents=0;
+ let covered=0,residents=0,rapid=0;
  for(const o of occupied){
-  if(!lotReach770(o,svc,reach))continue;
-  covered++;residents+=lotActivity.get(o.id)?.residents||0;
-  rects.push({x:o.x,z:o.z,w:o.w,d:o.d,angle:0,plot:true});
+  const row=lotReach770(o,svc,reach);if(!row)continue;
+  const slow=!!profile.fast&&row.cost>profile.fast;
+  covered++;if(!slow)rapid++;residents+=lotActivity.get(o.id)?.residents||0;
+  rects.push({x:o.x,z:o.z,w:o.w,d:o.d,angle:0,plot:true,slow});
  }
  if(origin)rects.push({x:origin.x,z:origin.z,w:origin.w+4,d:origin.d+4,angle:0,plot:true});
- for(const plot of [false,true]){
-  const cases=rects.filter(r=>!!r.plot===plot);if(!cases.length)continue;
-  const f=new T.InstancedMesh(roadPreviewPlane762,new T.MeshBasicMaterial({color:profile.color,transparent:true,opacity:plot?.23:.79,depthTest:false,depthWrite:false,toneMapped:false}),cases.length);
-  const dummy=new T.Object3D();f.renderOrder=982;
+ for(const plot of [false,true])for(const slow of [true,false]){
+  const cases=rects.filter(r=>!!r.plot===plot&&!!r.slow===slow);if(!cases.length)continue;
+  const f=new T.InstancedMesh(roadPreviewPlane762,new T.MeshBasicMaterial({color:profile.color,transparent:true,opacity:slow?(plot?.16:.40):(plot?.27:.81),depthTest:false,depthWrite:false,toneMapped:false}),cases.length);
+  const dummy=new T.Object3D();f.renderOrder=slow?981:982;
   cases.forEach((r,i)=>{dummy.position.set(r.x,.32,r.z);dummy.rotation.y=r.angle;dummy.scale.set(r.w,1,r.d);dummy.updateMatrix();f.setMatrixAt(i,dummy.matrix);});
   f.computeBoundingSphere();zoneGroup.add(f);
  }
- $('#coverageName770').textContent=(origin?defs[origin.type][0]:profile.label)+'の有効範囲';
- $('#coverageStat770').textContent=fmt(covered)+'敷地・住民 '+fmt(residents)+'人';
+ $('#coverageName770').textContent=(origin?defs[origin.type][0]:profile.label)+(profile.fast?'の管轄と到着目安':'の有効範囲');
+ $('#coverageStat770').textContent=profile.fast?'対応できる敷地 '+fmt(covered)+'件（うち早く着ける '+fmt(rapid)+'件）':fmt(covered)+'敷地・住民 '+fmt(residents)+'人';
  $('#coverageNote770').textContent=reach.size?profile.note:'稼働・接続した施設がなく、表示できる範囲がまだありません。 '+profile.note;
 }
 function openCoverage770(svc,lot=null){
@@ -7043,7 +7117,7 @@ function inspect(o){inspectedLot=o;const covKey=coverageKey770(o);$('#coverageLo
  const info=parkingAreaBreakdown(p,levels,garage?GARAGE_RAMP_W*(p.garageTurn%2===1?p.w:p.d):0);
  txt+='<br>駐車枠 '+fmt(info.bayArea)+'m²'+(garage?'<br>スロープ '+fmt(info.rampArea)+'m²・通路ほか '+fmt(info.extraArea)+'m²':info.laneArea!=null?'<br>車路 '+fmt(info.laneArea)+'m²・余り '+fmt(info.extraArea)+'m²':'<br>枠以外 '+fmt(info.extraArea)+'m²');
  }if(covKey)txt+='<br>範囲の判定：'+profiles770[covKey].note;else if(defs[o.type][6]==='home'||defs[o.type][6]==='business'){for(let [k,[v]] of Object.entries(services)){
-  const row=lotReach770(o,k),rule=profiles770[k];txt+='<br>'+v+'：'+(row?rule.mode==='drive'?'範囲内（約'+Math.max(1,Math.ceil(row.cost/60))+'分）':'供給網に接続':'範囲外');
+  const row=lotReach770(o,k),rule=profiles770[k];txt+='<br>'+v+'：'+(row?rule.mode==='drive'?(rule.fast&&row.cost>rule.fast?'管轄内・到着に時間（約':'管轄内（約')+Math.max(1,Math.ceil(row.cost/60))+'分）':'供給網に接続':'範囲外');
  }}const parkingNow=parkedCount749(o.id);if(c?.P||o.type==='parkingGarage'||o.type==='parkingLot'){const usable=townAccess.find(a=>a.o===o)?.bays.length||0;txt+='<br>駐車中 <span id="parkedNow">'+parkingNow+'</span> / 進入できる枠 '+fmt(usable)+'台';if(!usable)txt+='<br>駐車枠を道路か、道路につながる舗装に接してください';if(o.type==='parkingGarage'&&usable)txt+='<br><span id=garageUsage>'+garageFloorUsage754(o.id)+'</span>';}if(defs[o.type][6]==='home'&&parking749.unserved.has(o.id))txt+='<br>近隣で未確保の駐車枠 '+fmt(parking749.unserved.get(o.id))+'台';const flow=lotActivity.get(o.id)||describeLot(o);const prior=state.visitorDay==null?null:(state.lotVisitors?.[o.id]||0);if(education759[o.type]&&!unfinished758(o)){const school=citizenReport747().bySchool[o.id];if(school)txt+='<br>通学 '+fmt(school.enrolled)+' / 定員 '+fmt(school.seats)+'人'+(school.linked?'':'（道路未接続）');}if(facilityNotes759[o.type])txt+='<br>'+facilityNotes759[o.type];if(flow.floorArea)txt+='<br>延べ床面積 '+fmt(flow.floorArea)+'m²';txt+='<dl class="lot-activity"><div><dt>住んでいる人 / 定員</dt><dd>'+fmt(flow.residents||0)+' / '+fmt(flow.residentCapacity)+'人</dd></div><div><dt>働いている人 / 定員</dt><dd>'+fmt(flow.workers||0)+' / '+fmt(flow.jobs)+'人</dd></div><div><dt>来客（'+(prior==null?'集計前':'第'+fmt(state.visitorDay)+'日')+'）</dt><dd>'+(prior==null?'未集計':fmt(prior)+'人')+'</dd></div>'+(flow.visitCapacity?'<div><dt>来客受入目安 / 日</dt><dd>'+fmt(flow.visitCapacity)+'人</dd></div>':'')+'</dl>';$('#inspectdata').innerHTML=txt}
 const modal=$('#modal'),modalSec=modal.querySelector('section'),helpMarkup=modalSec.innerHTML;function bindModal(){if(window.machiInstall&&$('#installapp'))$('#installapp').hidden=false;modalSec.querySelector('.close').onclick=()=>modal.hidden=true;let start=$('#start');if(start)start.onclick=()=>modal.hidden=true;let reset=$('#reset');if(reset)reset.onclick=()=>{if(confirm('今の街を消して、最初から始めますか？')){localStorage.removeItem(SAVE);location.reload()}}}
 function citizenReport747(){

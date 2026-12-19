@@ -1,8 +1,8 @@
 // Public-service access is computed on the city's actual network.
 // Distances are in metres; estimated driving times are in seconds.
 export const profiles770={
- police:{label:'警察',color:0x3d9edc,mode:'drive',limit:480,note:'出動の走行8分はゲーム内の目安。実際の管轄は行政区画や人口などで決まります。'},
- fire:{label:'消防',color:0xf57858,mode:'drive',limit:270,note:'消防庁資料の走行4分30秒を目安に、道路をたどって判定。出動準備や渋滞は含みません。'},
+ police:{label:'警察',color:0x3d9edc,mode:'drive',limit:Infinity,fast:480,note:'道路で出動できる先が管轄。濃い色は走行8分以内（ゲーム内の目安）、薄い色も出動できます。'},
+ fire:{label:'消防',color:0xf57858,mode:'drive',limit:Infinity,fast:270,note:'道路で出動できる先が管轄。濃い色は消防庁資料の走行4分30秒以内。薄い色も出動できます。'},
  water:{label:'上水道',color:0x4de1df,mode:'network',limit:Infinity,note:'接続した供給網が対象。ゲームでは道路沿いに管があると仮定し、水圧・流量は未計算です。'},
  sewage:{label:'下水道',color:0xb995f2,mode:'network',limit:Infinity,note:'接続した処理網が対象。ゲームでは道路沿いに管があると仮定し、勾配・処理量は未計算です。'},
  power:{label:'電力',color:0xf5d46e,mode:'network',limit:Infinity,note:'接続した配電網が対象。ゲームでは道路沿いに配電線があると仮定し、電圧・容量は未計算です。'},

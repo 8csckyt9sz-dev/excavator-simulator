@@ -265,3 +265,11 @@ footer{padding-left:max(7px,calc(var(--safe-l) + 5px));padding-right:max(7px,cal
 #coverageLegend770 small{color:#bdd3d2;font-size:11px}
 #coverageLegend770 button{position:absolute;right:3px;top:3px;min-width:29px;min-height:30px}
 #coverageLot770{background:#355953;color:#e4f4b6;min-height:36px}
+
+#legacyPanel773{display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding:6px 0 1px}
+#legacyPanel773>div{flex:1 1 140px;min-width:0}
+#legacyPanel773 small,#legacyCount773{display:block;font-size:11px;line-height:1.4}
+#legacyPanel773 small{color:#d3dbdf}
+#legacyPanel773 button{min-height:37px;padding:4px 8px}
+#legacyConfirm773{background:#8b413d;color:#fff4ed}
+#legacyOpen773{white-space:nowrap}

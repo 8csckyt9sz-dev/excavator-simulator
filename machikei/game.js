@@ -1,6 +1,7 @@
+import {assessNeeds,schoolSeats,MAX_SCHOOL_WALK} from './resident-needs.js?v=747';
 import * as T from './vendor/three.module.js';
 import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,snapCenter} from './layout.js?v=51';
-import {parkingLayout,fitSurfaceParking,rotateSurfaceParking,parkingAreaBreakdown,streetBudget,lotPeople,readActivity,migrateActivity,nextActivity,saveActivity,visitsForDay, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_MAX_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageLayout, rotateGarage, garageRampCell, garageCapacity} from './lot-activity.js?v=59';
+import {parkingLayout,fitSurfaceParking,rotateSurfaceParking,parkingAreaBreakdown,streetBudget,lotPeople,readActivity,migrateActivity,nextActivity,saveActivity,visitsForDay, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_MAX_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageLayout, rotateGarage, garageRampCell, garageCapacity} from './lot-activity.js?v=747';
 import {lotAccess,tripPaths} from './town-trips.js?v=58';
 import {lotBounds,maxFreeLot,reframeLot} from './lot-fit.js?v=57';
 // Reflector classes are written only inside the linear offscreen scene pass.
@@ -188,6 +189,7 @@ function drawFacade610(t){
 
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)], fmt=n=>Math.round(n).toLocaleString('ja-JP'), clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const defs={
+ school:['小学校','学',1,5800000,36,32,'service'], warehouse:['物流センター','倉',2,4600000,32,28,'business'],
  road:['道路','╋',0,180000,12,12,'road'], avenue:['幹線道路','━',3,380000,12,12,'road'],
  house:['戸建住宅','🏠',1,1400000,12,16,'home'], apartment:['集合住宅','▦',2,4000000,24,28,'home'], mansion:['大型マンション','▤',4,12000000,34,38,'home'],
  shop:['コンビニ','🏪',2,2200000,20,24,'business'], petshop:['ペットショップ','🐾',2,2500000,22,24,'business'], restaurant:['飲食店','🍽',2,1800000,16,20,'business'], contractor:['建設会社','🏗',2,3500000,30,36,'business'], factory:['工場','🏭',3,7000000,40,45,'business'], office:['オフィス','▥',3,7000000,25,30,'business'], tower:['超高層ビル','▥',4,16000000,36,42,'business'],
@@ -598,7 +600,7 @@ surfaceDetail(asphalt,'asphalt');surfaceDetail(concrete,'sidewalk');surfaceDetai
 const curbmat=scanned('concrete_wall_008',2,0xd1cdc0,.78,.45),gravelmat=customMat('garden-gravel',4,0xe2dfd4,.9,.45),riceMat=customMat('rice-paddy',8,0xa8bc9a,.97,.32),soilMat=scanned('farm_soil',3,0xc5b596,.99,.45),metalSiding=scanned('box_profile_metal_sheet',3,0xc6cbd0,.64,.4);
 const frameMat=mat(0x41494b,.38,.35),silver=mat(0xaeb8b5,.38,.45),offWhite=mat(0xd8dbd2,.85),brickmat=customMat('japanese-brick',3,0xc7c8c4,.92,.44),foundation=scanned('concrete_wall_008',2,0xd5d4cd,.92,.38),timber=customMat('dark-timber',3,0xafa398,.85,.45);
 const windowVariants=[0x344b5c,0x8c9e9e,0x566873,0x47616e,0xb9c6bd].map(c=>new T.MeshPhysicalMaterial({color:c,roughness:.23,metalness:.25,clearcoat:1,envMapIntensity:1.4}));
-const defaultFloors={parkingGarage:3,house:2,apartment:4,mansion:10,office:7,tower:26,shop:1,petshop:1,restaurant:1,contractor:1,factory:1,koban:1,police:3,fire:1,water:1,sewage:1,power:1};
+const defaultFloors={school:2,warehouse:1,parkingGarage:3,house:2,apartment:4,mansion:10,office:7,tower:26,shop:1,petshop:1,restaurant:1,contractor:1,factory:1,koban:1,police:3,fire:1,water:1,sewage:1,power:1};
 const boxGeo=new T.BoxGeometry(1,1,1),ballGeo=new T.IcosahedronGeometry(1,2),cylGeo=new T.CylinderGeometry(.5,.5,1,14),roofMat=new Map();
 const wallMats=[customMat('japanese-siding',2,0xe9e3d5,.85,.48),customMat('beige-stucco',3,0xf1e4d5,.92,.35),scanned('white_plaster_rough_01',3,0xdbddcf,.89,.42),customMat('japanese-siding',2,0xc2ccce,.87,.48),customMat('japanese-brick',2,0xe5dfd5,.82,.42),scanned('concrete_tile_facade',2,0xcbd1cf,.85,.32)];
 function mesh(g,m,p,x,y,z,sx,sy,sz,shadow=true){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=shadow;o.receiveShadow=true;p.add(o);return o}
@@ -2565,7 +2567,10 @@ function industrialShell(g,o,w,d,h,cx,cz,angle){
    const mark=new T.Mesh(new T.PlaneGeometry(.34,.20),text);mark.position.set(x+width*.39,doorH+.60,z+.029);s.add(mark);
   }
  }
- if(w>5.9)plantSign(s,o.type,-w*.09,H-.53,fz+.028,Math.min(8.1,w*.61),o.id);
+ if(w>5.9&&o.type==='warehouse'){
+  const b=new T.Mesh(new T.PlaneGeometry(Math.min(4.8,w*.55),.53),warehouseSign747);
+  b.position.set(0,H-.55,fz+.033);s.add(b);
+ }else if(w>5.9)plantSign(s,o.type,-w*.09,H-.53,fz+.028,Math.min(8.1,w*.61),o.id);
  serviceElevation690(s,o,w,d,H);
  for(let x=-w/2+1.20;x<w/2-.66;x+=3.08)win(s,x,H*.61,-d/2-.051,Math.min(1.45,w*.20),.85,Math.PI,o.id%5);
  const clerestory=isFactory&&style===1&&w>=11.8&&d>=11.7;
@@ -2845,7 +2850,7 @@ function plantSideTanks(g,o,w,d,W,D){
 }
 function gridIndustry(g,o,p,b,edges,rects,h,angle){
  const rotated=Math.abs(Math.sin(angle))>.5,w=rotated?b.d:b.w,d=rotated?b.w:b.d,
-       x=b.x+b.w/2-p.w/2,z=b.z+b.d/2-p.d/2,make=o.type==='factory'||o.type==='contractor';
+       x=b.x+b.w/2-p.w/2,z=b.z+b.d/2-p.d/2,make=['factory','contractor','warehouse'].includes(o.type);
  if(b.rectangular&&w>=6&&d>=5){
   if(make)industrialShell(g,o,w-.38,d-.38,h,x,z,angle);else utilityCompound(g,o,w-.42,d-.42,x,z,angle);
  }else if(make){
@@ -3003,6 +3008,45 @@ function civicStation(g,o,w,d,H,cx,cz,angle){
  batch(root);
 
  return root;
+}
+// Compact Japanese school wing. The school and its rooms follow the user's
+// painted lot, without adding a field, path, or land outside that footprint.
+const schoolWall747=mat(0xd9cbb1,.88),schoolEdge747=mat(0x5e796d,.8),
+ schoolSign747=makeLabel('小 学 校','#4c6864','#ffffff',256), warehouseSign747=makeLabel('物流センター','#37515e','#fff',256);
+function schoolHouse747(root,o,w,d,x,z,yaw,floors){
+ const g=localBoxGroup(root,x,z,yaw),step=3.5,h=floors*step;
+ bx(g,ashlar630,0,.21,0,w,.30,d);
+ bx(g,schoolWall747,0,h*.50+.18,0,w-.08,h,d-.08);
+ for(const [a,u,v,len,front] of [[0,0,d/2,w,true],[Math.PI,0,-d/2,w,false],[Math.PI/2,w/2,0,d,false],[-Math.PI/2,-w/2,0,d,false]]){
+  const face=localBoxGroup(g,u,v,a),bays=Math.max(1,Math.floor(len/3.3)),span=len/bays;
+  for(let f=0;f<floors;f++){
+   const y=f*step;
+   bx(face,schoolEdge747,0,y+.45,-.033,len-.09,.238,.093,false);
+   for(let i=0;i<bays;i++){
+    const sx=(i+.5-bays/2)*span,door=front&&f===0&&i===Math.floor(bays/2);
+    const ww=Math.min(span*.78,2.72),wh=door?2.18:front||a===Math.PI?1.39:1.07;
+    const cy=y+(door?1.32:1.99);
+    bx(face,schoolEdge747,sx,cy,.018,ww+.093,wh+.12,.083,false);
+    for(let j=-1;j<=1;j++)bx(face,blockPane[(o.id+f+i)%4],sx+j*ww/3,cy,.068,ww*.30,wh,.028,false);
+    const lip=door?.17:.106;
+    bx(face,schoolWall747,sx,cy+wh/2+.08,.037,ww+.16,.066,lip,false);
+    if(door&&span>=2.2)bx(face,schoolEdge747,sx,2.64,.055,ww+.12,.13,.21,false);
+   }
+  }
+  if(front&&len>=5){
+   const b=new T.Mesh(new T.PlaneGeometry(Math.min(len*.43,3.25),.51),schoolSign747);
+   b.position.set(0,h-.39,.039);face.add(b);
+  }
+  for(const side of [-1,1])bx(face,schoolEdge747,side*(len/2-.105),h*.52,.026,.103,h,.095,false);
+  batch(face);
+ }
+ bx(g,roofMembrane,0,h+.226,0,w+.06,.12,d+.06);
+ for(const k of [-1,1]){
+  bx(g,schoolWall747,k*(w/2-.071),h+.38,0,.14,.31,d);
+  bx(g,schoolWall747,0,h+.38,k*(d/2-.071),w,.31,.14);
+ }
+ if(w>=12&&d>=8)rooftopHardware(g,o,w*.83,d*.78,h+.285,'civic');
+ batch(g);
 }
 const civicBuilding=t=>t==='fire'||t==='police'||t==='koban';
 
@@ -4373,7 +4417,8 @@ function buildGridLot(o){
   if(b.rectangular&&width>=9&&depth>=8&&o.type==='police'&&floors>=2)masterBlock(g,o,width,depth,floors,frontX,frontZ,angle,'brick');
   else if(b.rectangular&&width>=13&&depth>=8&&o.type==='mansion'&&floors<=18)masterBlock(g,o,width,depth,floors,frontX,frontZ,angle,n%3===0?'gray':'brick');
   else if(b.rectangular&&width>=11&&depth>=8&&o.type==='restaurant'&&floors>=2)masterBlock(g,o,width,depth,floors,frontX,frontZ,angle,'commercial');
-  else if(['factory','contractor','water','sewage','power'].includes(o.type))gridIndustry(g,o,p,b,edges,rects,h,angle);
+  else if(o.type==='school'&&b.rectangular&&width>=6&&depth>=4)schoolHouse747(g,o,width-.24,depth-.24,frontX,frontZ,angle,floors);
+  else if(['factory','contractor','warehouse','water','sewage','power'].includes(o.type))gridIndustry(g,o,p,b,edges,rects,h,angle);
   else if(b.rectangular&&width>=4.6&&depth>=4.15&&civicBuilding(o.type))civicStation(g,o,width-.33,depth-.34,h,frontX,frontZ,angle);
   else if(b.rectangular&&width>=5.5&&depth>=5.0&&home)architecturalHouse(g,o,width,depth,floors,frontX,frontZ,angle);
   else if(b.rectangular&&width>=5&&depth>=4&&retailType(o.type))shopBuilding(g,o,width-.13,depth-.065,h,frontX,frontZ,angle);
@@ -4483,7 +4528,8 @@ function buildLot(o){if(validLayout(o.layout,o.w,o.d))return buildGridLot(o);let
   }
   batch(court);
  }
- else if(type==='factory'||type==='contractor'){
+ else if(type==='school'){const a=streetFacing(o),turn=Math.abs(Math.sin(a))>.5;schoolHouse747(g,o,turn?D:W,turn?W:D,0,0,a,o.floors||2);}
+ else if(['factory','contractor','warehouse'].includes(type)){
   const angle=streetFacing(o),turned=Math.abs(Math.sin(angle))>.5,floors=o.floors||1;
   industrialShell(g,o,turned?D:W,turned?W:D,Math.max(type==='factory'?6.5:4.2,floors*4.2),0,0,angle);
   stagingApron(g,o,w,d,W,D);if(type==='factory')plantSideTanks(g,o,w,d,W,D);
@@ -5071,7 +5117,7 @@ function refreshRoadPreview(){
  const previews=new T.InstancedMesh(boxGeo,valid?previewRoadMat:previewRoadBad,plan.length),o=new T.Object3D();
  for(let i=0;i<plan.length;i++){const b=plan[i].bounds;o.position.set(b.x,.27,b.z);o.scale.set(b.w,.14,b.d);o.updateMatrix();previews.setMatrixAt(i,o.matrix)}previews.computeBoundingSphere();roadPreview.add(previews);
 }
-const taxControl=document.createElement('button');taxControl.textContent='財政';taxControl.className='topbtn';$('#save').before(taxControl);taxControl.onclick=()=>{renderFinance()};
+const taxControl=document.createElement('button');taxControl.textContent='市政';taxControl.setAttribute('aria-label','市政：住民の声と財政');taxControl.className='topbtn';$('#save').before(taxControl);taxControl.onclick=()=>{renderResidents747()};
 let assignments=new Map();function cellKey(x,z){return key(Math.floor((x+B)/1000),Math.floor((z+B)/1000))}
 let roadComponents=new Map();
 function computeNetwork(){roadComponents.clear();let comp=0;for(let [k,r] of roads){if(roadComponents.has(k))continue;comp++;let list=[r];roadComponents.set(k,comp);for(let i=0;i<list.length;i++){let v=list[i];for(let [a,b] of [[STEP,0],[-STEP,0],[0,STEP],[0,-STEP]]){let nk=key(v.x+a,v.z+b);if(roads.has(nk)&&!roadComponents.has(nk)){roadComponents.set(nk,comp);list.push(roads.get(nk))}}}}}
@@ -5285,7 +5331,7 @@ function nudgePlacement(dx,dz){if(!placingLot()||!hovered)return;setPlacementAnc
 function beginConstruction(id){
  selected=id;roadStart=null;zoneMode=null;refreshZones();const def=defs[id];moveMode=false;$('#pan').classList.remove('active');hovered=false;
  if(def[6]==='road'){currentLayout=null;if(!placementView)placementView={az,elev};setMode('orbit');az=0;elev=1.535;dist=Math.min(dist,260);showCatalog();updateWorldGrid();return}
- currentLayout=id==='parkingGarage'?garageLayout(def[4],def[5]):id==='parkingLot'?parkingLayout(def[4],def[5]):createLayout(def[4],def[5],defaultUse(id));currentFloors=defaultFloors[id]||1;currentZone=def[7]||0;lotW=currentLayout.w;lotD=currentLayout.d;zoneSize=currentZone;configurePlacementCamera();updatePreviewTexture();showCatalog();openPlanner(null,true);
+ currentLayout=id==='parkingGarage'?garageLayout(def[4],def[5]):id==='parkingLot'?parkingLayout(def[4],def[5]):createLayout(def[4],def[5],defaultUse(id));if(id==='school')currentLayout=paintRect(paintRect(createLayout(def[4],def[5],'G'),{x:3,z:3},{x:def[4]-4,z:def[5]-4},'S'),{x:6,z:6},{x:def[4]-7,z:17},'B');currentFloors=defaultFloors[id]||1;currentZone=def[7]||0;lotW=currentLayout.w;lotD=currentLayout.d;zoneSize=currentZone;configurePlacementCamera();updatePreviewTexture();showCatalog();openPlanner(null,true);
 }
 function cancelPlacement(){restorePlacementView();roadPreview.visible=roadGrid.visible=roadOriginPin.visible=roadTargetPin.visible=false;selected=null;currentLayout=null;hovered=false;roadStart=null;ghost.visible=false;planOverlay.visible=planOutline.visible=false;moveMode=false;$('#pan').classList.remove('active');showCatalog()}
 function gridCell(e){const r=planCanvas.getBoundingClientRect();return {x:clamp(Math.floor((e.clientX-r.left)/r.width*draftLayout.w),0,draftLayout.w-1),z:clamp(Math.floor((e.clientY-r.top)/r.height*draftLayout.d),0,draftLayout.d-1)}}
@@ -5352,9 +5398,45 @@ function snapshotVisits(){state.lotVisitors={...state.arrivals};state.arrivals={
 function inspect(o){inspectedLot=o;$('#editlot').hidden=false;$('#inspect').hidden=false;$('#inspectname').textContent=defs[o.type][0];let c=validLayout(o.layout,o.w,o.d)?useCounts(o.layout):null;let txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>敷地面積 '+fmt(o.w*o.d)+'m²<br>'+(c?'建築面積 '+fmt(c.B)+'m² / '+(o.floors||defaultFloors[o.type]||1)+'階<br>緑地 '+fmt(c.G)+'m²<br>駐車場 '+fmt(c.P)+'m²（'+parkingSpots(o.layout).length+'台）<br>農地 '+fmt(c.F)+'m²<br>舗装 '+fmt(c.S)+'m²<br>':(defaultFloors[o.type]?'建物 '+(o.bw||Math.round(o.w*.7))+'m × '+(o.bd||Math.round(o.d*.69))+'m / '+(o.floors||defaultFloors[o.type])+'階<br>':''))+'道路接続 '+(closeRoad(o)?'あり':'なし');if(o.type==='parkingGarage'&&c)txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>'+garageFloors(o.floors)+'階 ・ 収容 '+fmt(garageCapacity(o.layout,o.floors))+'台<br>各階 '+parkingSpots(o.layout).length+'台（スロープ除く）<br>道路接続 '+(closeRoad(o)?'あり':'なし');if(c&&(o.type==='parkingGarage'||o.type==='parkingLot')){const garage=o.type==='parkingGarage',p=o.layout,levels=garage?garageFloors(o.floors):1;
  const info=parkingAreaBreakdown(p,levels,garage?GARAGE_RAMP_W*(p.garageTurn%2===1?p.w:p.d):0);
  txt+='<br>駐車枠 '+fmt(info.bayArea)+'m²'+(garage?'<br>スロープ '+fmt(info.rampArea)+'m²・通路ほか '+fmt(info.extraArea)+'m²':info.laneArea!=null?'<br>車路 '+fmt(info.laneArea)+'m²・余り '+fmt(info.extraArea)+'m²':'<br>枠以外 '+fmt(info.extraArea)+'m²');
- }if(defs[o.type][7])txt+='<br>指定区域 '+o.zone+'km²<br>実際の割当 '+(assignments.get(defs[o.type][8])?.counts[o.id]||0)+'km²';else if(defs[o.type][6]==='home'||defs[o.type][6]==='business'){for(let [k,[v]] of Object.entries(services))txt+='<br>'+v+'：'+(coverageFor(o,k)?'供給・管轄内':'未整備')}const parkingNow=townTrips.filter(t=>t.active&&t.parked&&t.bay?.id.startsWith(o.id+':')).length;if(c?.P||o.type==='parkingGarage')txt+='<br>駐車中 <span id="parkedNow">'+parkingNow+'</span>台';const flow=lotActivity.get(o.id)||describeLot(o);const prior=state.visitorDay==null?null:(state.lotVisitors?.[o.id]||0);if(flow.floorArea)txt+='<br>延べ床面積 '+fmt(flow.floorArea)+'m²';txt+='<dl class="lot-activity"><div><dt>住んでいる人 / 定員</dt><dd>'+fmt(flow.residents||0)+' / '+fmt(flow.residentCapacity)+'人</dd></div><div><dt>働いている人 / 定員</dt><dd>'+fmt(flow.workers||0)+' / '+fmt(flow.jobs)+'人</dd></div><div><dt>来客（'+(prior==null?'集計前':'第'+fmt(state.visitorDay)+'日')+'）</dt><dd>'+(prior==null?'未集計':fmt(prior)+'人')+'</dd></div>'+(flow.visitCapacity?'<div><dt>来客受入目安 / 日</dt><dd>'+fmt(flow.visitCapacity)+'人</dd></div>':'')+'</dl>';$('#inspectdata').innerHTML=txt}
+ }if(defs[o.type][7])txt+='<br>指定区域 '+o.zone+'km²<br>実際の割当 '+(assignments.get(defs[o.type][8])?.counts[o.id]||0)+'km²';else if(defs[o.type][6]==='home'||defs[o.type][6]==='business'){for(let [k,[v]] of Object.entries(services))txt+='<br>'+v+'：'+(coverageFor(o,k)?'供給・管轄内':'未整備')}const parkingNow=townTrips.filter(t=>t.active&&t.parked&&t.bay?.id.startsWith(o.id+':')).length;if(c?.P||o.type==='parkingGarage')txt+='<br>駐車中 <span id="parkedNow">'+parkingNow+'</span>台';const flow=lotActivity.get(o.id)||describeLot(o);const prior=state.visitorDay==null?null:(state.lotVisitors?.[o.id]||0);if(o.type==='school'){const school=citizenReport747().bySchool[o.id];if(school)txt+='<br>通学 '+fmt(school.enrolled)+' / 定員 '+fmt(school.seats)+'人'+(school.linked?'':'（道路未接続）');}if(flow.floorArea)txt+='<br>延べ床面積 '+fmt(flow.floorArea)+'m²';txt+='<dl class="lot-activity"><div><dt>住んでいる人 / 定員</dt><dd>'+fmt(flow.residents||0)+' / '+fmt(flow.residentCapacity)+'人</dd></div><div><dt>働いている人 / 定員</dt><dd>'+fmt(flow.workers||0)+' / '+fmt(flow.jobs)+'人</dd></div><div><dt>来客（'+(prior==null?'集計前':'第'+fmt(state.visitorDay)+'日')+'）</dt><dd>'+(prior==null?'未集計':fmt(prior)+'人')+'</dd></div>'+(flow.visitCapacity?'<div><dt>来客受入目安 / 日</dt><dd>'+fmt(flow.visitCapacity)+'人</dd></div>':'')+'</dl>';$('#inspectdata').innerHTML=txt}
 const modal=$('#modal'),modalSec=modal.querySelector('section'),helpMarkup=modalSec.innerHTML;function bindModal(){if(window.machiInstall&&$('#installapp'))$('#installapp').hidden=false;modalSec.querySelector('.close').onclick=()=>modal.hidden=true;let start=$('#start');if(start)start.onclick=()=>modal.hidden=true;let reset=$('#reset');if(reset)reset.onclick=()=>{if(confirm('今の街を消して、最初から始めますか？')){localStorage.removeItem(SAVE);location.reload()}}}
-function renderFinance(){let m=metrics();modalSec.innerHTML='<button class="close">×</button><h2>都市財政</h2><p>第 '+state.date+' 日　人口 '+fmt(m.pop)+'人 / 就業 '+fmt(m.jobs)+' / '+fmt(m.jobCapacity)+'人</p><div style="display:grid;grid-template-columns:1fr auto;gap:8px"><span>住民税</span><b>'+moneyFmt(m.resident*state.taxRate)+'</b><span>固定資産税</span><b>'+moneyFmt(m.asset*state.taxRate)+'</b><span>事業所税</span><b>'+moneyFmt(m.business*state.taxRate)+'</b><span>施設・道路維持費</span><b>−'+moneyFmt(m.maintenance)+'</b><span>日次純収支</span><b style="color:#cbefa1">'+moneyFmt(m.net)+'</b></div><p>税率倍率 <input id="tax" type="range" min="0.5" max="1.5" step=".05" value="'+state.taxRate+'"> <b id="taxval">'+Math.round(state.taxRate*100)+'%</b></p><p>ゲーム内の税収は1日ごとに入ります。現実の税制を簡略化した値です。</p><button id="collect">翌日へ進む</button>';bindModal();$('#tax').oninput=e=>{state.taxRate=+e.target.value;$('#taxval').textContent=Math.round(state.taxRate*100)+'%';save()};$('#tax').onchange=renderFinance;$('#collect').onclick=()=>{tickDay();renderFinance()};modal.hidden=false}
+function citizenReport747(){
+ const rs=[...roads.values()].map(r=>({...r,edge:roadWidth(r)}));
+ const card=state.lots.map(o=>{
+  const d=lotActivity.get(o.id)||describeLot(o),component=roadConnection(o);
+  const needsAccess=component!=null&&(d.residents||o.type==='school');
+  const p=needsAccess?(validLayout(o.layout,o.w,o.d)?o.layout:legacyTripLayout(o)):null;
+  const walk=p?lotAccess(o,p,rs,[]).walk:null;
+  const gate=walk?.road;
+  const access=walk?walk.local.reduce((len,v,i)=>{const w=i?walk.local[i-1]:walk.curb;return len+Math.hypot(v.x-w.x,v.z-w.z);},Math.hypot(walk.curb.x-gate.x,walk.curb.z-gate.z)):0;
+  return {id:o.id,x:o.x,z:o.z,kind:o.type,residents:d.residents||0,jobs:d.jobs,workers:d.workers||0,component,
+   jobConnected:component!=null,road:gate?key(gate.x,gate.z):null,access,
+   seats:o.type==='school'?schoolSeats(d.floorArea,1):0};
+ });
+ return assessNeeds({lots:card,roads:rs,step:STEP});
+}
+function renderResidents747(){
+ const r=citizenReport747();
+ const schoolIssue=r.unreachable?'通える小学校がない':r.shortSeats?'小学校の定員が足りない':'通学先は足りています';
+ const schoolDesc=r.unreachable?fmt(r.unreachable)+'人が道路経由で通学範囲に入っていません。'+(r.shortSeats?' さらに定員が'+fmt(r.shortSeats)+'人分不足。':''):
+  r.shortSeats?fmt(r.shortSeats)+'人分の定員が不足。校舎を広げるか、小学校を増やせます。':r.pupils?'学齢の子は近くの小学校に割り当て済みです。':'まだ通学対象の住民がいません。';
+ const workIssue=r.jobGap?'近くで働ける場所がほしい':r.jobSurplus?'事業所に空きがある':'仕事の枠は足りています';
+ const workDesc=r.jobGap?'住宅とつながった道路網で '+fmt(r.jobGap)+' 人分の仕事が不足しています。':r.jobSurplus?'求人枠は '+fmt(r.jobSurplus)+' 人分余っています。職場を増やすより、住宅や道路の接続を確認。':'道路網ごとの就業需要と定員に大きな差はありません。';
+ const focus=what=>what?' <button type="button" data-needs-focus="'+what.id+'">地図で見る</button>':'';
+ modalSec.innerHTML='<button class="close" aria-label="閉じる">×</button><div class="civic-tabs" aria-label="市政"><button type="button" class="active" aria-pressed="true">住民の声</button><button type="button" id="openFinance">財政</button></div><h2>住民の声</h2>'
+  +(r.pop?'<article class="civic-need"><b>'+schoolIssue+'</b><p>'+schoolDesc+'</p><small>通学 '+fmt(r.assigned)+' / '+fmt(r.pupils)+'人｜つながった定員 '+fmt(r.connectedSeats)+'人</small><div>'+(r.unreachable||r.shortSeats?'<button type="button" id="openSchoolPlan">小学校を建てる</button>':'')+focus(r.learningFocus)+'</div></article><article class="civic-need"><b>'+workIssue+'</b><p>'+workDesc+'</p><small>市内で就業 '+fmt(r.filled)+' / 定員 '+fmt(r.totalJobs)+'人</small><div>'+(r.jobGap?'<button type="button" id="openWorkCatalog">職場を選ぶ</button>':'')+focus(r.workFocus)+'</div></article>'
+   +(r.disconnected?'<article class="civic-need"><b>道路につながっていない住宅</b><p>'+fmt(r.disconnected)+'人の住宅に道路の接続が必要です。</p></article>':''):'<p>住宅に入居すると、通学や仕事の要望が出ます。</p>')
+  +'<details class="civic-notes"><summary>要望の計算</summary><p>通学は人口から推計した学齢の子を、道路沿い約'+MAX_SCHOOL_WALK+'m以内の学校へ空き定員の範囲で割り当てます。仕事は道路網ごとの住民と就業枠から比較します。人数はゲーム内の推計です。</p></details>';
+ bindModal();$('#openFinance').onclick=renderFinance;
+ const schoolBtn=$('#openSchoolPlan');if(schoolBtn)schoolBtn.onclick=()=>{modal.hidden=true;category='service';beginConstruction('school');};
+ const jobBtn=$('#openWorkCatalog');if(jobBtn)jobBtn.onclick=()=>{modal.hidden=true;category='business';cancelPlacement();};
+ $$('[data-needs-focus]').forEach(b=>b.onclick=()=>{
+  const wanted=state.lots.find(o=>o.id===Number(b.dataset.needsFocus));if(!wanted)return;
+  modal.hidden=true;cancelPlacement();setMode('orbit');target.set(wanted.x,0,wanted.z);dist=145;elev=.68;inspect(wanted);
+ });
+ modal.hidden=false;
+}
+function renderFinance(){let m=metrics();modalSec.innerHTML='<button class="close">×</button><div class="civic-tabs"><button type="button" id="openResidents">住民の声</button><button type="button" class="active" aria-pressed="true">財政</button></div><h2>都市財政</h2><p>第 '+state.date+' 日　人口 '+fmt(m.pop)+'人 / 就業 '+fmt(m.jobs)+' / '+fmt(m.jobCapacity)+'人</p><div style="display:grid;grid-template-columns:1fr auto;gap:8px"><span>住民税</span><b>'+moneyFmt(m.resident*state.taxRate)+'</b><span>固定資産税</span><b>'+moneyFmt(m.asset*state.taxRate)+'</b><span>事業所税</span><b>'+moneyFmt(m.business*state.taxRate)+'</b><span>施設・道路維持費</span><b>−'+moneyFmt(m.maintenance)+'</b><span>日次純収支</span><b style="color:#cbefa1">'+moneyFmt(m.net)+'</b></div><p>税率倍率 <input id="tax" type="range" min="0.5" max="1.5" step=".05" value="'+state.taxRate+'"> <b id="taxval">'+Math.round(state.taxRate*100)+'%</b></p><p>ゲーム内の税収は1日ごとに入ります。現実の税制を簡略化した値です。</p><button id="collect">翌日へ進む</button>';bindModal();$('#openResidents').onclick=renderResidents747;$('#tax').oninput=e=>{state.taxRate=+e.target.value;$('#taxval').textContent=Math.round(state.taxRate*100)+'%';save()};$('#tax').onchange=renderFinance;$('#collect').onclick=()=>{tickDay();renderFinance()};modal.hidden=false}
 function tickDay(){let m=metrics();state.money+=m.net;snapshotVisits();state.occupancy=nextActivity(state.lots,describeLot,roadConnection,state.occupancy);state.date++;updateUI();if(placingLot())updatePlacementUI();toast('日次収支 '+moneyFmt(m.net))}
 $('#claim').onclick=()=>{if($('#claim').disabled)return;let r=mission()[2];state.money+=r;state.mission++;state.level++;state.xp+=100;state.counts={};toast('レベル '+state.level+' にアップ！ 新しい建設施設を解放');showCatalog();updateUI()};
 $$('#categories button').forEach(b=>b.onclick=()=>{category=b.dataset.cat;cancelPlacement()});

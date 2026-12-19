@@ -151,3 +151,60 @@ nav,#catalog{touch-action:pan-x}#modal section{touch-action:pan-y}#game.placing 
  #cityHud .hud-actions button{min-height:34px}
  #inspect{top:calc(var(--hud-height) + 48px)}
 }
+/* City requests stay inside the city-management panel, not on the map. */
+.civic-tabs{display:flex;gap:5px;padding-right:34px;margin:0 0 10px}
+.civic-tabs button{font-size:13px;padding:7px 12px;min-height:35px}
+.civic-need{padding:11px 13px;margin:8px 0;border:1px solid #93aca955;background:#1b2f34;border-radius:9px}
+.civic-need b{font-size:14px;color:#d6eabd}
+.civic-need p{margin:4px 0;line-height:1.45;font-size:13px}
+.civic-need small,.civic-notes{color:#b9cfca;font-size:11px}
+.civic-need div:empty{display:none}
+.civic-need button{margin:7px 5px 0 0;padding:7px 10px;font-size:12px;min-height:36px}
+.civic-notes{margin-top:10px}
+
+/* Edge-to-edge canvas; only the controls avoid the iPhone safe areas. */
+#game{
+ --safe-l:env(safe-area-inset-left,0px);--safe-r:env(safe-area-inset-right,0px);
+ --safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);
+ --hud-body:64px;--hud-height:calc(var(--hud-body) + var(--safe-t));--hud-footer:116px;
+}
+#cityHud{padding-top:calc(5px + var(--safe-t));padding-left:max(15px,var(--safe-l));padding-right:max(15px,var(--safe-r))}
+#mission{left:max(7px,calc(var(--safe-l) + 7px))}
+#right{right:max(6px,calc(var(--safe-r) + 6px))}
+#scale{left:max(6px,calc(var(--safe-l) + 6px))}
+#inspect{right:calc(55px + var(--safe-r))}
+#streetcontrols{right:calc(56px + var(--safe-r));bottom:calc(var(--hud-footer) + 13px)}
+footer{padding-left:max(7px,calc(var(--safe-l) + 5px));padding-right:max(7px,calc(var(--safe-r) + 5px));padding-bottom:max(7px,var(--safe-b))}
+@media(max-width:510px){
+ #game{--hud-body:78px;--hud-height:calc(var(--hud-body) + var(--safe-t))}
+ #cityHud{padding-top:calc(3px + var(--safe-t));padding-left:max(9px,var(--safe-l));padding-right:max(9px,var(--safe-r))}
+ #maplabel{right:calc(55px + var(--safe-r))}
+}
+@media(orientation:landscape) and (max-height:550px){
+ #game{--hud-body:51px;--hud-height:calc(var(--hud-body) + var(--safe-t));--hud-footer:82px}
+ #cityHud{padding-top:calc(2px + var(--safe-t));padding-bottom:2px}
+ #right{
+  display:grid;grid-template-columns:repeat(2,minmax(0,41px));gap:4px;
+  max-height:max(32px,calc(100% - var(--hud-height) - var(--hud-footer) - 16px));
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:none;
+ }
+ #right button{width:41px;height:30px;min-height:30px;margin:0;font-size:11px}
+ #right button:focus-visible{outline-offset:-3px}
+ #maplabel{left:50%;right:auto;transform:translateX(-50%)}
+ #inspect{right:calc(var(--safe-r) + 99px);max-height:max(60px,calc(100% - var(--hud-height) - var(--hud-footer) - 20px))}
+ #streetcontrols{right:calc(var(--safe-r) + 99px)}
+ #scale{bottom:calc(var(--hud-footer) + 10px)}
+ footer{padding-top:5px;gap:4px;padding-bottom:max(4px,var(--safe-b))}
+ nav button{padding:6px 12px;font-size:12px}
+ #catalog button{min-height:38px;padding:4px 8px;font-size:12px}
+ #catalog .ico{width:26px;height:26px;font-size:17px}
+ #catalog small{font-size:10px}
+}
+/* Information overlays stay above the persistent map scale and controls. */
+#modal{z-index:25}
+#loading{z-index:28}
+@media(orientation:landscape) and (max-height:360px){
+ #right{grid-template-columns:repeat(3,minmax(0,38px))}
+ #right button{width:38px;height:28px;min-height:28px}
+ #inspect,#streetcontrols{right:calc(var(--safe-r) + 129px)}
+}

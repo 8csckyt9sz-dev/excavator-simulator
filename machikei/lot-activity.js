@@ -70,7 +70,7 @@ const serviceJobs={koban:3,police:20,fire:12,water:8,sewage:8,power:5};
 const visitRates={shop:4,petshop:1,restaurant:2,office:.26,tower:.26,koban:.32,police:.3,park:1,parkingLot:1.5,parkingGarage:1.5};
 // Game balancing values in square metres of floor area per resident or job.
 const homeArea={house:42,apartment:53,mansion:32};
-const jobArea={shop:40,petshop:45,restaurant:36,contractor:48,factory:50,office:75,tower:95,koban:48,police:155,fire:75,water:110,sewage:140,power:145};
+const jobArea={school:154,warehouse:62,shop:40,petshop:45,restaurant:36,contractor:48,factory:50,office:75,tower:95,koban:48,police:155,fire:75,water:110,sewage:140,power:145};
 const count=(n)=>Math.max(0,Math.floor(Number(n)||0));
 function withVisits(o,jobs,parkingCapacity){
  const units=['parkingLot','parkingGarage'].includes(o.type)?parkingCapacity:o.type==='park'?Math.max(1,Math.floor(o.w*o.d/20)):jobs;

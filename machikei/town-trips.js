@@ -1,3 +1,4 @@
+import {autoParkingRoutes} from './parking-fit.js?v=760';
 const DELTAS=[[1,0],[-1,0],[0,1],[0,-1]];
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const point=(x,z,y=.19)=>({x,z,y});
@@ -62,14 +63,15 @@ export function lotAccess(lot,layout,roads,spots){
   const {r,curb}=driving.roots.get(i);
   return {road:r,curb,local:driving.pathTo(i)};
  };
- const bays=[];
+ const bays=[],autoRoutes=autoParkingRoutes(layout,{x:lot.x,z:lot.z,roads});
  for(let i=0;i<spots.length;i++){
   const s=spots[i],pos=point(ox+s.x,oz+s.z,.16),xHalf=(s.w??(s.angle?5:2.5))/2,zHalf=(s.d??(s.angle?2.5:5))/2;
-  let choice=null;
+  const fitted=Number.isInteger(s.entry760);
+  let choice=fitted?autoRoutes.get(s.x+','+s.z+','+s.angle):null;
   // Any side bordering connected pavement or the street is an entrance.
   // Prefer a short side when there is a choice; no parking stall becomes a driveway.
   const sides=s.angle?[[1,0],[-1,0],[0,1],[0,-1]]:[[0,1],[0,-1],[1,0],[-1,0]];
-  for(const [dx,dz] of sides){
+  for(const [dx,dz] of fitted?[]:sides){
    const half=dx?xHalf:zHalf,wide=dx?zHalf:xHalf;
    for(const offset of [0,...Array.from({length:Math.ceil(wide)},(_,j)=>[j+.5,-j-.5]).flat()]){
     if(Math.abs(offset)>=wide-.015)continue;

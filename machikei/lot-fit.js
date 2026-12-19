@@ -1,4 +1,4 @@
-import {withBayMarks} from './layout.js?v=751';
+import {withBayMarks} from './layout.js?v=760';
 // Boundaries are parcel edges on a 1 m grid relative to the current footprint.
 export const lotBounds=(x,z,w,d)=>({left:x-w/2,right:x+w/2,top:z-d/2,bottom:z+d/2});
 const EPS=.1, spans=(a,b,c,d)=>a<d-EPS&&b>c+EPS;

@@ -1,7 +1,7 @@
 // Stable vendor files and art are shared by releases. Version changed files in their URLs.
-const SHELL='machikei-github-v7.59', SHARED='machikei-art-v1', LEGACY='machikei-github-v5.22';
+const SHELL='machikei-github-v7.60', SHARED='machikei-art-v1', LEGACY='machikei-github-v5.22';
 const scope=new URL(self.registration.scope),root=new URL('index.html',scope);
-const core=['game.js?v=759','city-time.js?v=751','style.css?v=759','resident-needs.js?v=759','layout.js?v=751','lot-fit.js?v=751','lot-activity.js?v=759','town-trips.js?v=759','walkways.js?v=759','garage-routes.js?v=754','site-growth.js?v=759','housing-types.js?v=759','parking-use.js?v=754','vendor/three.module.js','vendor/three.core.js'];
+const core=['game.js?v=760','city-time.js?v=751','style.css?v=759','resident-needs.js?v=759','layout.js?v=760','lot-fit.js?v=760','lot-activity.js?v=760','town-trips.js?v=760','parking-fit.js?v=760','parking-fit-worker.js?v=760','underground-parking.js?v=760','walkways.js?v=759','garage-routes.js?v=754','site-growth.js?v=759','housing-types.js?v=759','parking-use.js?v=760','vendor/three.module.js','vendor/three.core.js'];
 const url=(p)=>new URL(p,scope).href;
 const shared=(u)=>u.pathname.startsWith(scope.pathname+'assets/')||u.pathname.startsWith(scope.pathname+'vendor/');
 const openShell=()=>caches.open(SHELL),openShared=()=>caches.open(SHARED);

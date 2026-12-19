@@ -3,7 +3,7 @@ const idOrder=(a,b)=>a.o.id-b.o.id;
 export const BAY_MAX_WALK=175;
 
 export function publicParking(a) {
- return a.o.type==='parkingLot'||a.o.type==='parkingGarage';
+ return a.o.type==='parkingLot'||a.o.type==='parkingGarage'||a.o.type==='parkingUnderground';
 }
 
 // All occupants have a real residential address and a legal connected bay.

@@ -5,34 +5,66 @@ export function parkingLayout(w,d){
  return fitSurfaceParking(createLayout(w,d,'S'),0);
 }
 // Lay out two rows facing a six-metre aisle, keeping a side lane open.
-export function fitSurfaceParking(p,turn=p.parkingTurn||0){
- turn=((turn%4)+4)%4;
- let base=p;
- for(let i=0;i<(4-turn)%4;i++)base=rotateLayout(base);
- base={...base,cells:base.cells.replaceAll('P','S')};
- const c=base.cells.split(''), w=base.w,d=base.d;
- for(let aisle=5;aisle+5<d;aisle+=16){
-  // The side access strip and aisle must be connected pavement.
-  const side=Math.max(0,w-5);
-  if(w<7||Array.from({length:6},(_,j)=>c[(aisle+j)*w+side]).some(v=>v!=='S'))continue;
-  for(const z of [aisle-5,aisle+6])if(z+5<=d){
-   let x=0;
-   while(x+3<=side){
-    const left=x;
-    while(x<side&&Array.from({length:5},(_,j)=>c[(z+j)*w+x]).every(v=>v==='S')&&Array.from({length:6},(_,j)=>c[(aisle+j)*w+x]).every(v=>v==='S'))x++;
-    const width=x-left;
-    // Keep the aisle itself clear.
-    if(width>=3)for(let j=0;j<5;j++)for(let k=left;k<x;k++)c[(z+j)*w+k]='P';
-    if(x===left||x<side)x++;
+export function fitSurfaceParking(p,preferTurn=p.parkingTurn||0){
+ const clear={...p,cells:p.cells.replaceAll('P','S')};
+ let winner=null;
+ // Match the actual bay rectangles that the renderer and the simulator use.
+ // Try aisle orientation and phase instead of leaving an entire unusable strip.
+ for(let offset=0;offset<4;offset++){
+  const turn=(preferTurn+offset+4)%4;
+  let b=clear;for(let i=0;i<(4-turn)%4;i++)b=rotateLayout(b);
+  const w=b.w,d=b.d, paved=b.cells;
+  if(w<7||d<11)continue;
+  for(const side of [1,-1]){
+   const x0=side===1?0:4,x1=side===1?w-4:w,access=side===1?w-4:0;
+   // A driveway from the perimeter is required; a strip trapped behind a building does not count.
+   const laneFree=Array.from({length:d},(_,z)=>Array.from({length:4},(_,x)=>paved[z*w+access+x]==='S').every(Boolean));
+   let north=-1,south=d;
+   while(north+1<d&&laneFree[north+1])north++;
+   while(south-1>=0&&laneFree[south-1])south--;
+   for(let phase=0;phase<16;phase++){
+    const c=paved.split(''),used=new Set();
+    const mark=(l,r,t,b)=>{for(let z=t;z<b;z++)for(let x=l;x<r;x++)if(paved[z*w+x]==='S')used.add(z*w+x);};
+    for(let aisle=phase;aisle+6<=d;aisle+=16){
+     const end=aisle+5;
+     if(end>north&&aisle<south)continue;
+     let limit=side===1?x1:x0;
+     const freeColumn=(x)=>{for(let z=aisle;z<=end;z++)if(paved[z*w+x]!=='S')return false;return true;};
+     if(side===1)while(limit>x0&&freeColumn(limit-1))limit--;else while(limit<x1&&freeColumn(limit))limit++;
+     const l=side===1?limit:x0,r=side===1?x1:limit;
+     if(r-l<3)continue;
+     let hasBays=false;
+     for(const z of [aisle-5,aisle+6])if(z>=0&&z+5<=d){
+      const stallColumn=x=>{for(let k=z;k<z+5;k++)if(paved[k*w+x]!=='S')return false;return true;};
+      for(let x=l;x<r;){
+       if(!stallColumn(x)){x++;continue;}
+       const first=x;while(x<r&&stallColumn(x))x++;
+       if(x-first>=3){hasBays=true;for(let j=z;j<z+5;j++)for(let k=first;k<x;k++)c[j*w+k]='P';}
+      }
+     }
+     if(hasBays){mark(l,r,aisle,aisle+6);if(end<=north)mark(access,access+4,0,aisle+6);else mark(access,access+4,aisle,d);}
+    }
+    if(!used.size)continue;
+    const plan={...b,cells:c.join('')}, count=parkingSpots(plan).length;
+    if(!winner||count>winner.count||count===winner.count&&used.size<winner.access){
+     let out=plan;for(let i=0;i<turn;i++)out=rotateLayout(out);
+     winner={count,access:used.size,layout:{...out,parkingTurn:turn,parkingAuto:true,parkingLaneArea:used.size}};
+    }
    }
   }
  }
- base={...base,cells:c.join('')};for(let i=0;i<turn;i++)base=rotateLayout(base);
- return {...base,parkingTurn:turn,parkingAuto:true};
+ return winner?.layout??{...clear,parkingTurn:preferTurn,parkingAuto:true,parkingLaneArea:0};
 }
 export function rotateSurfaceParking(p){
- return {...rotateLayout(p),parkingAuto:p.parkingAuto,parkingTurn:((p.parkingTurn||0)+1)%4};
-
+ return {...rotateLayout(p),parkingAuto:p.parkingAuto,parkingLaneArea:p.parkingLaneArea,parkingTurn:((p.parkingTurn||0)+1)%4};
+}
+export function parkingAreaBreakdown(p,levels=1,ramp=0){
+ const cells={S:0,P:0};for(const c of p.cells)if(c==='S'||c==='P')cells[c]++;
+ const bayArea=parkingSpots(p).length*12.5*levels;
+ const rampArea=ramp*levels;
+ const hasPlan=p.parkingAuto===true&&Number.isFinite(p.parkingLaneArea)&&!ramp;
+ const laneArea=hasPlan?Math.min(cells.S,p.parkingLaneArea)*levels:null;
+ return {bayArea,rampArea,laneArea,extraArea:Math.max(0,(cells.S+cells.P)*levels-bayArea-rampArea-(laneArea||0))};
 }
 const serviceJobs={koban:3,police:20,fire:12,water:8,sewage:8,power:5};
 const visitRates={shop:4,petshop:1,restaurant:2,office:.26,tower:.26,koban:.32,police:.3,park:1,parkingLot:1.5,parkingGarage:1.5};

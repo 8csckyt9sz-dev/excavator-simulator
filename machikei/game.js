@@ -1,14 +1,8 @@
 import * as T from './vendor/three.module.js';
 import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,snapCenter} from './layout.js?v=51';
-import {parkingLayout,fitSurfaceParking,rotateSurfaceParking,streetBudget,lotPeople,readActivity,migrateActivity,nextActivity,saveActivity,visitsForDay, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_MAX_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageLayout, rotateGarage, garageRampCell, garageCapacity} from './lot-activity.js?v=58';
+import {parkingLayout,fitSurfaceParking,rotateSurfaceParking,parkingAreaBreakdown,streetBudget,lotPeople,readActivity,migrateActivity,nextActivity,saveActivity,visitsForDay, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_MAX_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageLayout, rotateGarage, garageRampCell, garageCapacity} from './lot-activity.js?v=59';
 import {lotAccess,tripPaths} from './town-trips.js?v=58';
 import {lotBounds,maxFreeLot,reframeLot} from './lot-fit.js?v=57';
-import {HDRLoader} from './vendor/HDRLoader.js';
-import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {EffectComposer} from './vendor/postprocessing/EffectComposer.js';
-import {RenderPass} from './vendor/postprocessing/RenderPass.js';
-import {GTAOPass} from './vendor/postprocessing/GTAOPass.js';
-import {OutputPass} from './vendor/postprocessing/OutputPass.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)], fmt=n=>Math.round(n).toLocaleString('ja-JP'), clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const defs={
  road:['道路','╋',0,180000,12,12,'road'], avenue:['幹線道路','━',3,380000,12,12,'road'],
@@ -27,23 +21,62 @@ const missionDefs=[
  ['持続可能な開発',[['park',2,'公園を整備'],['sewage',1,'下水処理施設を建設'],['road',12,'道路を延伸']],18000000]
 ];
 const ROAD_LANE_W=3.25,ROAD_SIDE=2.75;
+performance.mark('machi-main');
+const mobileRender=matchMedia('(pointer: coarse)').matches||innerWidth<740;
+let firstFrameReady=false,lastCameraMotion=-Infinity;
+let assetRunning=0;
+const assetQueue=[],assetApply=[];
+function queueAsset(run){assetQueue.push(run);}
+function motionRecent(t=performance.now()){return t-lastCameraMotion<155;}
+function applyAsset(fn){assetApply.push(fn);}
+function pumpAssets(t){
+ if(!firstFrameReady||motionRecent(t))return;
+ for(let i=0;i<2&&assetApply.length;i++)assetApply.shift()();
+ if(assetRunning>=3||!assetQueue.length)return;
+ const run=assetQueue.shift();assetRunning++;
+ let done=false;const release=()=>{if(!done){done=true;assetRunning--;}};
+ try{run(release)}catch(e){release();console.warn('Optional asset failed',e);}
+}
+let gltfPromise;
+function loadModel(path,ready,fail=()=>{}){
+ queueAsset(done=>{(gltfPromise??=import('./vendor/GLTFLoader.js').then(({GLTFLoader})=>new GLTFLoader()))
+  .then(loader=>loader.load(path,model=>{done();applyAsset(()=>ready(model));},undefined,()=>{done();applyAsset(fail);}))
+  .catch(()=>{done();applyAsset(fail);});});
+}
 const B=10000, STEP=12, SAVE='machikei-real-v1';
 let state={money:95000000,level:1,xp:0,mission:0,counts:{},lots:[],roads:[],date:1,night:false,rain:false,taxRate:1,version:1};
 let saved=false;try{const s=JSON.parse(localStorage.getItem(SAVE));if(s&&s.version===1){state=s;saved=true}}catch{}
 const scene=new T.Scene();scene.background=new T.Color(0xb1c9d4);scene.fog=new T.FogExp2(0xc0d3d2,0.00023);
 let renderer;try{renderer=new T.WebGLRenderer({canvas:$('#world'),antialias:true,powerPreference:'high-performance'});}catch{ $('#loading').innerHTML='<h2>3D表示に対応していません</h2><p>Safari・Chromeで開いてください。</p>';throw Error('WebGL unavailable')}
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.87;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
+renderer.setPixelRatio(Math.min(devicePixelRatio,mobileRender?1.2:1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.87;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
 const camera=new T.PerspectiveCamera(47,1,.4,40000), target=new T.Vector3(0,0,0);let az=.78,elev=.75,dist=240,mode='orbit',moveMode=false,streetPos=new T.Vector3(0,1.8,36),heading=Math.PI;
 const hemi=new T.HemisphereLight(0xd5e6f7,0x82887a,.86);scene.add(hemi);
 const sun=new T.DirectionalLight(0xffefdb,2.95);sun.position.set(-260,380,220);sun.castShadow=true;
-sun.shadow.mapSize.set(innerWidth>1000?3072:2048,innerWidth>1000?3072:2048);sun.shadow.camera.left=-180;sun.shadow.camera.right=180;sun.shadow.camera.top=180;sun.shadow.camera.bottom=-180;sun.shadow.camera.far=1100;sun.shadow.bias=-.00008;sun.shadow.normalBias=.055;sun.shadow.radius=2.5;scene.add(sun,sun.target);
+const shadowSize=mobileRender?1024:2048;sun.shadow.mapSize.set(shadowSize,shadowSize);sun.shadow.camera.left=-180;sun.shadow.camera.right=180;sun.shadow.camera.top=180;sun.shadow.camera.bottom=-180;sun.shadow.camera.far=1100;sun.shadow.bias=-.00008;sun.shadow.normalBias=.055;sun.shadow.radius=2.5;scene.add(sun,sun.target);
 const skyUniforms={night:{value:0},rain:{value:0}};
 const sky=new T.Mesh(new T.SphereGeometry(27000,32,18),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:skyUniforms,vertexShader:'varying vec3 vDir; void main(){vDir=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:`varying vec3 vDir;uniform float night;uniform float rain;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}void main(){vec3 d=normalize(vDir);float t=pow(max(d.y,0.),.55);vec3 col=mix(vec3(.74,.82,.85),vec3(.20,.47,.75),t);vec2 p=d.xz/(d.y+.34)*6.;float cloud=n(p)*.5+n(p*2.)*.26+n(p*4.)*.15+n(p*8.)*.09;float c=smoothstep(.52,.73,cloud)*smoothstep(.02,.28,d.y);col=mix(col,vec3(.93,.94,.91),c*.8);col=mix(col,vec3(.48,.55,.60),rain*.83);col=mix(col,mix(vec3(.025,.044,.085),vec3(.07,.10,.17),1.-t),night);gl_FragColor=vec4(col,1.);}`}));
 sky.frustumCulled=false;sky.renderOrder=-1000;scene.add(sky);
-let environmentReady=false;new HDRLoader().load('assets/environment.hdr',map=>{map.mapping=T.EquirectangularReflectionMapping;scene.environment=map;scene.environmentIntensity=state.night?.25:state.rain?.48:.72;environmentReady=true;renderer.shadowMap.needsUpdate=true},undefined,()=>{});
+let environmentReady=false;
+function loadEnvironment(){queueAsset(done=>{import('./vendor/HDRLoader.js').then(({HDRLoader})=>new HDRLoader().load('assets/environment.hdr',map=>{
+ done();applyAsset(()=>{map.mapping=T.EquirectangularReflectionMapping;scene.environment=map;scene.environmentIntensity=state.night?.25:state.rain?.48:.72;environmentReady=true;});
+},undefined,done)).catch(done);});}
 function tex(base,spread,kind){const c=document.createElement('canvas');c.width=c.height=256;const ctx=c.getContext('2d');const img=ctx.createImageData(256,256);let col=new T.Color(base);const rgb=[col.r,col.g,col.b].map(v=>Math.round(255*(v<=.00313?12.92*v:1.055*Math.pow(v,1/2.4)-.055)));for(let y=0;y<256;y++)for(let x=0;x<256;x++){let n=(Math.random()-.5)*spread + Math.sin(x*.09)*Math.cos(y*.1)*spread*.25;let i=(y*256+x)*4;for(let k=0;k<3;k++)img.data[i+k]=clamp(rgb[k]+n,0,255);img.data[i+3]=255}ctx.putImageData(img,0,0);if(kind==='roof'){ctx.strokeStyle='#0004';ctx.lineWidth=1;for(let i=0;i<256;i+=16){ctx.beginPath();ctx.moveTo(0,i);ctx.lineTo(256,i);ctx.stroke();for(let x=(i/16%2)*12;x<256;x+=24){ctx.beginPath();ctx.moveTo(x,i);ctx.lineTo(x,i+16);ctx.stroke()}}}const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t}
-const loader=new T.TextureLoader();const textureCache=new Map();
-function photo(path,repeat=1,normal=false){const key=path+':'+repeat+':'+normal;if(textureCache.has(key))return textureCache.get(key);let t=loader.load('assets/'+path,()=>{renderer.shadowMap.needsUpdate=true},undefined,()=>{});t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(repeat,repeat);t.colorSpace=normal?T.NoColorSpace:T.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());textureCache.set(key,t);return t}
+const imageLoader=new T.ImageLoader(),textureCache=new Map(),imageCache=new Map();
+function placeholder(color){const c=document.createElement('canvas');c.width=c.height=1;const ctx=c.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return c;}
+const flatColor=placeholder('#ffffff'),flatNormal=placeholder('#8080ff');
+function photo(path,repeat=1,normal=false){
+ const key=path+':'+repeat+':'+normal;if(textureCache.has(key))return textureCache.get(key);
+ const tex=new T.CanvasTexture(normal?flatNormal:flatColor);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(repeat,repeat);tex.colorSpace=normal?T.NoColorSpace:T.SRGBColorSpace;
+ tex.anisotropy=Math.min(mobileRender?3:8,renderer.capabilities.getMaxAnisotropy());textureCache.set(key,tex);
+ let entry=imageCache.get(path);if(!entry){
+  entry={image:null,variants:[]};imageCache.set(path,entry);
+  queueAsset(done=>imageLoader.load('assets/'+path,image=>{done();applyAsset(()=>{
+   entry.image=image;for(const v of entry.variants){v.image=image;v.needsUpdate=true;}entry.variants=[];
+  });},undefined,done));
+ }
+ if(entry.image){tex.image=entry.image;tex.needsUpdate=true;}else entry.variants.push(tex);
+ return tex;
+}
 const mat=(color,rough=.85,metal=0,map=null)=>new T.MeshStandardMaterial({color,roughness:rough,metalness:metal,map});
 function scanned(name,repeat=1,color=0xffffff,rough=.85,bump=.55){let m=mat(color,rough,0,photo(name+'-diff.jpg',repeat));m.normalMap=photo(name+'-nor_gl.jpg',repeat,true);m.normalScale.set(bump,bump);return m}
 function customMat(name,rep=1,color=0xffffff,rough=.85,bump=.4){let m=mat(color,rough,0,photo(name+'.jpg',rep));m.normalMap=photo(name+'-normal.jpg',rep,true);m.normalScale.set(bump,bump);return m}
@@ -65,7 +98,7 @@ function cheapTree(s=1){let g=new T.Group();mesh(cylGeo,trunk,g,0,1.5*s,0,.34*s,
  for(let i=0;i<9;i++){const a=i*2.399;let r=i<5?.8:1.1;mesh(ballGeo,leafMats[i%5],g,Math.cos(a)*r*s,(2.4+(i%4)*.55)*s,Math.sin(a)*r*s,1.1*s,1.35*s,1.04*s)}batch(g);return g}
 function useTreeModel(place){if(!treeModel)return;const actual=treeModel.clone(true);actual.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});const lod=new T.LOD();lod.addLevel(actual,0);lod.addLevel(cheapTree(1),480);place.root.clear();place.root.add(lod)}
 function tree(p,x,z,s=1){let root=new T.Group();root.position.set(x,.10,z);root.scale.setScalar(s);root.rotation.y=(Math.sin(x*41+z*63)*Math.PI);root.add(cheapTree(1));p.add(root);let place={root};if(treeModel)useTreeModel(place);else treePlacements.push(place);return root}
-new GLTFLoader().load('assets/tree/tree.gltf',gltf=>{treeModel=gltf.scene;const b=new T.Box3().setFromObject(treeModel);const center=b.getCenter(new T.Vector3());treeModel.position.set(-center.x,-b.min.y,-center.z);for(let p of treePlacements){let ancestor=p.root;while(ancestor.parent)ancestor=ancestor.parent;if(ancestor===scene)useTreeModel(p)}treePlacements.length=0;renderer.shadowMap.needsUpdate=true},undefined,()=>{});
+loadModel('assets/tree/tree.gltf',gltf=>{treeModel=gltf.scene;const b=new T.Box3().setFromObject(treeModel);const center=b.getCenter(new T.Vector3());treeModel.position.set(-center.x,-b.min.y,-center.z);for(let p of treePlacements){let ancestor=p.root;while(ancestor.parent)ancestor=ancestor.parent;if(ancestor===scene)useTreeModel(p)}treePlacements.length=0;renderer.shadowMap.needsUpdate=true},()=>{});
 function softDecal(){let cv=document.createElement('canvas');cv.width=cv.height=64;let cx=cv.getContext('2d');let grad=cx.createRadialGradient(32,32,5,32,32,32);grad.addColorStop(0,'rgba(32,40,35,.46)');grad.addColorStop(.62,'rgba(32,40,35,.28)');grad.addColorStop(1,'rgba(32,40,35,0)');cx.fillStyle=grad;cx.fillRect(0,0,64,64);return new T.CanvasTexture(cv)}
 const shadowDecal=new T.MeshBasicMaterial({map:softDecal(),transparent:true,depthWrite:false,color:0x202823,opacity:.7});
 function contact(g,x,z,w,d,y=.13){let p=new T.Mesh(new T.PlaneGeometry(1,1),shadowDecal);p.position.set(x,y,z);p.rotation.x=-Math.PI/2;p.scale.set(w,d,1);g.add(p)}
@@ -117,7 +150,7 @@ const labelMats={shop:makeLabel('さくらマート','#2a7180'),petshop:makeLabe
 function sign(g,type,w,y,z){let m=labelMats[type];if(!m)return;let o=new T.Mesh(new T.PlaneGeometry(Math.min(w*.84,12),1.6),m);o.position.set(0,y,z+.02);g.add(o)}
 
 const facadeMats=new Map(),houseModels=new Map(),newArchitecture=new Set();
-const glbLoader=new GLTFLoader();
+
 function photoFacade(name,glazed=false){
  let key=name+glazed;if(facadeMats.has(key))return facadeMats.get(key);
  const tx=photo('models/facade-'+name+'.jpg',1);const m=new T.MeshStandardMaterial({map:tx,color:0xffffff,roughness:glazed?.34:.82,metalness:glazed?.30:.025,envMapIntensity:glazed?.83:.48});facadeMats.set(key,m);newArchitecture.add(m);return m;
@@ -139,10 +172,10 @@ function houseAsset(g,o,W,D,floors,style,startIndex){
  const fallback=new T.Group();let old=g.children.slice(startIndex);for(const ch of old){g.remove(ch);fallback.add(ch)}g.add(fallback);
  const name='house-'+style+'-'+floors;let a=houseModels.get(name);
  function install(model){if(!g.parent)return;const root=model.clone(true),angle=streetFacing(o);root.rotation.y=angle;const side=Math.abs(Math.sin(angle))>.5;root.scale.set((side?D:W)/8.4,1,(side?W:D)/10.8);g.remove(fallback);g.add(root);renderer.shadowMap.needsUpdate=true;}
- if(!a){a={model:null,callbacks:[]};houseModels.set(name,a);glbLoader.load('assets/models/'+name+'.glb',gltf=>{
+ if(!a){a={model:null,callbacks:[]};houseModels.set(name,a);loadModel('assets/models/'+name+'.glb',gltf=>{
    const model=gltf.scene;model.traverse(obj=>{if(!obj.isMesh)return;obj.castShadow=true;obj.receiveShadow=true;const mats=Array.isArray(obj.material)?obj.material:[obj.material];for(let m of mats){if(m.name==='Curtain'||m.name==='Window glass'||m.name==='Recessed glass'){m.map=photo('models/'+(m.name==='Curtain'?'curtain':m.name==='Recessed glass'?'blinds':'glass-reflection')+'.jpg');m.map.flipY=false;m.map.needsUpdate=true;m.color.set(0xd7dce0);m.roughness=.35;m.metalness=.14;m.envMapIntensity=.85;}if(m.map&&m.map.colorSpace===T.SRGBColorSpace)m.map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());}});
-   a.model=model;for(const cb of a.callbacks)cb(model);a.callbacks=[];renderer.shadowMap.needsUpdate=true;
- },undefined,()=>{a.callbacks=[]});}
+   a.model=model;for(const cb of a.callbacks)applyAsset(()=>cb(model));a.callbacks=[];
+ },()=>{a.callbacks=[]});}
  if(a.model){queueMicrotask(()=>install(a.model))}else a.callbacks.push(install);
 }
 const facadeConcrete=mat(0xceccc4,.84),facadeMetal=mat(0x9ba7ac,.43,.58),darkGlass=mat(0x4b6472,.26,.47),recessMat=mat(0x51595a,.85),roofMembrane=scanned('concrete_pavement',2,0x9faaa9,.88,.23);
@@ -351,7 +384,9 @@ function drawRoadArrows(g,r,lanes,lw){
 function roadVisual(r){let k=key(r.x,r.z);let old=roadMeshes.get(k);if(old)roadGroup.remove(old);let g=new T.Group();g.position.set(r.x,0,r.z);let n=roads.has(key(r.x,r.z-STEP)),s=roads.has(key(r.x,r.z+STEP)),e=roads.has(key(r.x+STEP,r.z)),w=roads.has(key(r.x-STEP,r.z));if(!n&&!s&&!e&&!w){if(r.outDz)n=s=true;else e=w=true}let ns=n||s,ew=e||w,lanes=laneCount(r),lw=laneWidth(r),rw=roadWidth(r),aw=lanes*lw;let sw=(rw-aw)/2;
 
  const strip=(alongX)=>{
-  bx(g,asphalt,0,.045,0,alongX?STEP:aw,.13,alongX?aw:STEP,false);
+  const span=ns&&ew?Math.max(0,(STEP-aw)/2):STEP;
+  if(ns&&ew){for(const sign of [-1,1])if(span>.01){const shift=sign*(STEP-span)/2;bx(g,asphalt,alongX?shift:0,.045,alongX?0:shift,alongX?span:aw,.13,alongX?aw:span,false);}}
+  else bx(g,asphalt,0,.045,0,alongX?STEP:aw,.13,alongX?aw:STEP,false);
   if(sw<=.03)return;
   const across=ns&&ew?Math.min(STEP,aw):0;
   const pieces=across>0?[[(-STEP-across)/4,(STEP-across)/2],[(STEP+across)/4,(STEP-across)/2]]:[[0,STEP]];
@@ -363,7 +398,7 @@ function roadVisual(r){let k=key(r.x,r.z);let old=roadMeshes.get(k);if(old)roadG
   if(!(ns&&ew)&&sw>.75)for(let sg of [-1,1]){let dr=sg*(aw/2-.28);bx(g,drainMat,alongX?0:dr,.113,alongX?dr:0,alongX?.55:.34,.025,alongX?.34:.55,false);for(let i=-2;i<=2;i++)bx(g,silver,(alongX?i*.085:dr),.128,(alongX?dr:i*.085),alongX?.025:.30,.016,alongX?.30:.025,false);}
  };
  if(ew)strip(true);if(ns)strip(false);
- if(ns&&ew){bx(g,asphalt,0,.121,0,aw,.035,aw,false);for(let sg of [-1,1]){let cp=sg*Math.min(aw/2+1.0,6.4);for(let i=-aw/2+.45;i<aw/2;i+=1.05){if(sg===1?s:n)bx(g,roadPaint,i,.181,cp,.49,.016,1.8,false);if(sg===1?e:w)bx(g,roadPaint,cp,.181,i,1.8,.016,.49,false)}
+ if(ns&&ew){bx(g,asphalt,0,.053,0,aw,.13,aw,false);for(let sg of [-1,1]){let cp=sg*Math.min(aw/2+1.0,6.4);for(let i=-aw/2+.45;i<aw/2;i+=1.05){if(sg===1?s:n)bx(g,roadPaint,i,.181,cp,.49,.016,1.8,false);if(sg===1?e:w)bx(g,roadPaint,cp,.181,i,1.8,.016,.49,false)}
   if(sw>=1&&aw<17){let side=sg*(aw/2+sw*.58);for(let b of [-1,1]){bx(g,roadYellow,side,.271,b*(aw/2+.57),.78,.04,.56,false);bx(g,roadYellow,b*(aw/2+.57),.271,side,.56,.04,.78,false)}}
   if(lanes>=4){let px=sg*(rw/2-.44),pz=-sg*(rw/2-.44);mesh(cylGeo,signalBody,g,px,2.8,pz,.17,5.5,.17);beam(g,signalBody,[px,5.5,pz],[px-sg*1.8,5.5,pz],.11);bx(g,frameMat,px-sg*1.8,5.33,pz,1.02,.39,.29);for(let i=0;i<3;i++){let m=i===0?signalGreen:i===2?signalRed:drainMat;let l=mesh(cylGeo,m,g,px-sg*1.8+(i-1)*.3,5.33,pz+.16,.20,.07,.20);l.rotation.x=Math.PI/2}}
  }}
@@ -376,12 +411,12 @@ function roadVisual(r){let k=key(r.x,r.z);let old=roadMeshes.get(k);if(old)roadG
  }
  for(let a of ambientTrees){if(Math.abs(a.x-r.x)<rw/2+2&&Math.abs(a.z-r.z)<rw/2+2)a.t.visible=false}
  batch(g);roadGroup.add(g);roadMeshes.set(k,g);renderer.shadowMap.needsUpdate=true;}
-function addRoad(x,z,type='road',seed=false,settings={}){x=snap(x);z=snap(z);let k=key(x,z);if(roads.has(k))return false;let r={x,z,type,...settings};roads.set(k,r);state.roads.push(r);if(!seed)state.counts.road=(state.counts.road||0)+1;roadVisual(r);for(const [a,b] of [[STEP,0],[-STEP,0],[0,STEP],[0,-STEP]]){let p=roads.get(key(x+a,z+b));if(p)roadVisual(p)}return true}
+function addRoad(x,z,type='road',seed=false,settings={}){x=snap(x);z=snap(z);let k=key(x,z);if(roads.has(k))return false;let r={x,z,type,...settings};roads.set(k,r);state.roads.push(r);if(seed)return true;state.counts.road=(state.counts.road||0)+1;roadVisual(r);for(const [a,b] of [[STEP,0],[-STEP,0],[0,STEP],[0,-STEP]]){let p=roads.get(key(x+a,z+b));if(p)roadVisual(p)}return true}
 function addLot(type,x,z,w,d,seed=false,zone,bw,bd,floors,layout){let o={id:nextid++,type,x,z,w,d,bw,bd,floors,zone:zone||defs[type][7]||0};if(validLayout(layout,w,d))o.layout={...layout};state.lots.push(o);buildLot(o);if(!seed)state.counts[type]=(state.counts[type]||0)+1;return o}
 function seedTown(){for(let x=-120;x<=144;x+=12){addRoad(x,0,'road',true);addRoad(x,72,'road',true)}for(let z=-72;z<=120;z+=12){addRoad(-84,z,'road',true);addRoad(36,z,'avenue',true);addRoad(132,z,'avenue',true)}
  for(let x=-68;x<=12;x+=20){addLot('house',x,19,16,22,true);addLot('house',x,53,16,22,true);if(x<0)addLot('house',x,-20,16,24,true)}
  addLot('shop',59,22,28,28,true);addLot('contractor',99,22,36,28,true);addLot('office',58,-25,26,36,true);addLot('tower',99,-28,39,40,true);addLot('mansion',96,53,46,24,true);addLot('park',57,53,24,24,true);addLot('apartment',-110,22,32,30,true);addLot('field',-130,-50,60,70,true);addLot('water',-111,78,34,34,true);addLot('koban',14,-20,16,24,true);addLot('power',-36,-52,28,30,true);}
-if(saved){const rs=state.roads.slice(),ls=state.lots.slice();state.roads=[];state.lots=[];for(let r of rs){let k=key(r.x,r.z);roads.set(k,r);state.roads.push(r)}for(let r of rs)roadVisual(r);for(let o of ls){state.lots.push(o);nextid=Math.max(nextid,o.id+1);buildLot(o)}}else seedTown();
+if(saved){const rs=state.roads.slice(),ls=state.lots.slice();state.roads=[];state.lots=[];for(let r of rs){let k=key(r.x,r.z);roads.set(k,r);state.roads.push(r)}for(let r of rs)roadVisual(r);for(let o of ls){state.lots.push(o);nextid=Math.max(nextid,o.id+1);buildLot(o)}}else {seedTown();for(const road of roads.values())roadVisual(road);}
 let roadSettings={lanes:2,laneW:ROAD_LANE_W,side:ROAD_SIDE,oneWay:false,reverse:false};let selected=null,category='road',zoneMode=null,roadStart=null,lotW=12,lotD=16,zoneSize=0,preview=null,hover=new T.Vector3(),hovered=false,ghost=new T.Mesh(boxGeo,new T.MeshBasicMaterial({color:0xa7eaaa,transparent:true,opacity:.45,depthWrite:false}));ghost.visible=false;ghost.position.y=.22;scene.add(ghost);
 const roadPreview=new T.Group();roadPreview.visible=false;scene.add(roadPreview);
 const placingRoad=()=>defs[selected]?.[6]==='road'&&mode==='orbit';
@@ -406,7 +441,7 @@ function refreshRoadPreview(){
  const end={x:snap(hover.x),z:snap(hover.z)},start=roadStart||end;
  roadTargetPin.position.set(end.x,.44,end.z);
  const cacheKey=JSON.stringify([start,end,roadSettings,roads.size,state.lots.length]);
- if(cacheKey===roadPreviewKey)return;roadPreviewKey=cacheKey;roadPreview.clear();
+ if(cacheKey===roadPreviewKey)return;roadPreviewKey=cacheKey;for(const old of roadPreview.children)old.dispose?.();roadPreview.clear();
  const plan=roadPlan(start,end),valid=canBuildRoad(plan);
  roadTargetPin.material.color.set(!plan.length?0xe3e9e7:valid?0xc8ef9b:0xff7967);syncRoadProgress(plan);
  if(!plan.length)return;
@@ -499,10 +534,10 @@ const roadGrid=new T.Group();
 const metreGuide=worldGuide(1,0xedf8f3,.24),fiveGuide=worldGuide(5,0xf4fff5,.58);placementGrid.visible=false;placementGrid.frustumCulled=false;scene.add(placementGrid);
 let placementView=null;
 function updateWorldGrid(){
- roadGrid.visible=placingRoad()&&planner.hidden;if(roadGrid.visible)roadGrid.position.set(snap(target.x),.31,snap(target.z));
+ roadGrid.visible=placingRoad()&&planner.hidden;if(roadGrid.visible)roadGrid.position.set(snap(target.x),.32,snap(target.z));
  placementGrid.visible=placingLot()&&planner.hidden;if(!placementGrid.visible)return;
- placementGrid.position.set(Math.round(target.x/5)*5,.32,Math.round(target.z/5)*5);metreGuide.visible=dist<220;
- fiveGuide.visible=dist<1500;
+ placementGrid.position.set(Math.round(target.x/5)*5,.32,Math.round(target.z/5)*5);metreGuide.material.opacity=.24*clamp((245-dist)/65,0,1);metreGuide.visible=metreGuide.material.opacity>.005;
+ fiveGuide.material.opacity=.58*clamp((1650-dist)/350,0,1);fiveGuide.visible=fiveGuide.material.opacity>.005;
 }
 function restorePlacementView(){if(placementView){az=placementView.az;elev=placementView.elev;placementView=null}}
 const natureType=t=>['nature','parking'].includes(defs[t]?.[6]);
@@ -538,8 +573,12 @@ function drawPlan(){
  const c=useCounts(p),levels=isGarage?garageFloors($('#floors').value):Math.max(1,+$('#floors').value||1);
  $('#planArea').textContent=fmt(p.w*p.d)+' m²';$('#planBuildArea').textContent=isGarage?'茶色：スロープ':'建築面積 '+fmt(c.B)+' m²';
  for(const k of Object.keys(c))$('#count'+k).textContent=fmt(c[k])+'m²';
- const bays=parkingSpots(p).length, cap=lotPeople({type:t,w:p.w,d:p.d,floors:levels},defs[t][6],c.B,bays);
+ const bays=parkingSpots(p).length, breakdown=parkingAreaBreakdown(p,levels,isGarage?GARAGE_RAMP_W*(p.garageTurn%2===1?p.w:p.d):0), cap=lotPeople({type:t,w:p.w,d:p.d,floors:levels},defs[t][6],c.B,bays);
  $('#planCapacity').textContent=isGarage?levels+'階 × '+bays+'台 = '+garageCapacity(p,levels)+'台（スロープ除く）':[cap.floorArea?'延べ '+fmt(cap.floorArea)+'m²':'',cap.residentCapacity?'入居定員 '+fmt(cap.residentCapacity)+'人':cap.jobs?'就業定員 '+fmt(cap.jobs)+'人':'',c.P||t==='parkingLot'?'駐車 '+bays+'台':''].filter(Boolean).join(' ・ ');
+ if(isGarage||t==='parkingLot'){
+  const b=isGarage?breakdown:parkingAreaBreakdown(p);
+  $('#planCapacity').textContent+=' ｜ 枠 '+fmt(b.bayArea)+'m²'+(isGarage?'・スロープ '+fmt(b.rampArea)+'m²・通路ほか '+fmt(b.extraArea)+'m²':b.laneArea!=null?'・車路 '+fmt(b.laneArea)+'m²・余り '+fmt(b.extraArea)+'m²':'・枠以外 '+fmt(b.extraArea)+'m²');
+ }
  const extra=editingLot?editCost(t,p,levels):0, blocked=editingLot&&!free(p.originX+p.w/2,p.originZ+p.d/2,p.w,p.d,false,editingLot);
  $('#planCost').textContent=editingLot?(extra?'増築 '+moneyFmt(extra):'配置変更'):moneyFmt(cost(t,p.w,p.d,levels));
  $('#planUndo').disabled=!planHistory.length;$('#planApply').disabled=!!blocked||extra>state.money||(t==='parkingLot'?!parkingSpots(p).length:!natureType(t)&&c.B===0);
@@ -687,23 +726,67 @@ function place(x,z){if(selected==='delete'){let o=state.lots.find(o=>Math.abs(x-
 function inspectRoad(r){inspectedLot=null;$('#editlot').hidden=true;$('#inspect').hidden=false;$('#inspectname').textContent='道路';const direction=r.outDx===1?'東':r.outDx===-1?'西':r.outDz===1?'南':'北';$('#inspectdata').innerHTML='道路幅 '+roadWidth(r).toFixed(2)+'m<br>全 '+laneCount(r)+'車線<br>車線幅 '+laneWidth(r).toFixed(2)+'m<br>'+(r.oneWay?'一方通行（'+direction+'向き）':'対面通行')}
 let lotActivity=new Map(),trafficBudget=streetBudget(0);
 function snapshotVisits(){state.lotVisitors={...state.arrivals};state.arrivals={};state.visitorDay=state.date;}
-function inspect(o){inspectedLot=o;$('#editlot').hidden=false;$('#inspect').hidden=false;$('#inspectname').textContent=defs[o.type][0];let c=validLayout(o.layout,o.w,o.d)?useCounts(o.layout):null;let txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>敷地面積 '+fmt(o.w*o.d)+'m²<br>'+(c?'建築面積 '+fmt(c.B)+'m² / '+(o.floors||defaultFloors[o.type]||1)+'階<br>緑地 '+fmt(c.G)+'m²<br>駐車場 '+fmt(c.P)+'m²（'+parkingSpots(o.layout).length+'台）<br>農地 '+fmt(c.F)+'m²<br>舗装 '+fmt(c.S)+'m²<br>':(defaultFloors[o.type]?'建物 '+(o.bw||Math.round(o.w*.7))+'m × '+(o.bd||Math.round(o.d*.69))+'m / '+(o.floors||defaultFloors[o.type])+'階<br>':''))+'道路接続 '+(closeRoad(o)?'あり':'なし');if(o.type==='parkingGarage'&&c)txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>'+garageFloors(o.floors)+'階 ・ 収容 '+fmt(garageCapacity(o.layout,o.floors))+'台<br>各階 '+parkingSpots(o.layout).length+'台（スロープ除く）<br>道路接続 '+(closeRoad(o)?'あり':'なし');if(defs[o.type][7])txt+='<br>指定区域 '+o.zone+'km²<br>実際の割当 '+(assignments.get(defs[o.type][8])?.counts[o.id]||0)+'km²';else if(defs[o.type][6]==='home'||defs[o.type][6]==='business'){for(let [k,[v]] of Object.entries(services))txt+='<br>'+v+'：'+(coverageFor(o,k)?'供給・管轄内':'未整備')}const parkingNow=townTrips.filter(t=>t.active&&t.parked&&t.bay?.id.startsWith(o.id+':')).length;if(c?.P||o.type==='parkingGarage')txt+='<br>駐車中 <span id="parkedNow">'+parkingNow+'</span>台';const flow=lotActivity.get(o.id)||describeLot(o);const prior=state.visitorDay==null?null:(state.lotVisitors?.[o.id]||0);if(flow.floorArea)txt+='<br>延べ床面積 '+fmt(flow.floorArea)+'m²';txt+='<dl class="lot-activity"><div><dt>住んでいる人 / 定員</dt><dd>'+fmt(flow.residents||0)+' / '+fmt(flow.residentCapacity)+'人</dd></div><div><dt>働いている人 / 定員</dt><dd>'+fmt(flow.workers||0)+' / '+fmt(flow.jobs)+'人</dd></div><div><dt>来客（'+(prior==null?'集計前':'第'+fmt(state.visitorDay)+'日')+'）</dt><dd>'+(prior==null?'未集計':fmt(prior)+'人')+'</dd></div>'+(flow.visitCapacity?'<div><dt>来客受入目安 / 日</dt><dd>'+fmt(flow.visitCapacity)+'人</dd></div>':'')+'</dl>';$('#inspectdata').innerHTML=txt}
+function inspect(o){inspectedLot=o;$('#editlot').hidden=false;$('#inspect').hidden=false;$('#inspectname').textContent=defs[o.type][0];let c=validLayout(o.layout,o.w,o.d)?useCounts(o.layout):null;let txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>敷地面積 '+fmt(o.w*o.d)+'m²<br>'+(c?'建築面積 '+fmt(c.B)+'m² / '+(o.floors||defaultFloors[o.type]||1)+'階<br>緑地 '+fmt(c.G)+'m²<br>駐車場 '+fmt(c.P)+'m²（'+parkingSpots(o.layout).length+'台）<br>農地 '+fmt(c.F)+'m²<br>舗装 '+fmt(c.S)+'m²<br>':(defaultFloors[o.type]?'建物 '+(o.bw||Math.round(o.w*.7))+'m × '+(o.bd||Math.round(o.d*.69))+'m / '+(o.floors||defaultFloors[o.type])+'階<br>':''))+'道路接続 '+(closeRoad(o)?'あり':'なし');if(o.type==='parkingGarage'&&c)txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>'+garageFloors(o.floors)+'階 ・ 収容 '+fmt(garageCapacity(o.layout,o.floors))+'台<br>各階 '+parkingSpots(o.layout).length+'台（スロープ除く）<br>道路接続 '+(closeRoad(o)?'あり':'なし');if(c&&(o.type==='parkingGarage'||o.type==='parkingLot')){const garage=o.type==='parkingGarage',p=o.layout,levels=garage?garageFloors(o.floors):1;
+ const info=parkingAreaBreakdown(p,levels,garage?GARAGE_RAMP_W*(p.garageTurn%2===1?p.w:p.d):0);
+ txt+='<br>駐車枠 '+fmt(info.bayArea)+'m²'+(garage?'<br>スロープ '+fmt(info.rampArea)+'m²・通路ほか '+fmt(info.extraArea)+'m²':info.laneArea!=null?'<br>車路 '+fmt(info.laneArea)+'m²・余り '+fmt(info.extraArea)+'m²':'<br>枠以外 '+fmt(info.extraArea)+'m²');
+ }if(defs[o.type][7])txt+='<br>指定区域 '+o.zone+'km²<br>実際の割当 '+(assignments.get(defs[o.type][8])?.counts[o.id]||0)+'km²';else if(defs[o.type][6]==='home'||defs[o.type][6]==='business'){for(let [k,[v]] of Object.entries(services))txt+='<br>'+v+'：'+(coverageFor(o,k)?'供給・管轄内':'未整備')}const parkingNow=townTrips.filter(t=>t.active&&t.parked&&t.bay?.id.startsWith(o.id+':')).length;if(c?.P||o.type==='parkingGarage')txt+='<br>駐車中 <span id="parkedNow">'+parkingNow+'</span>台';const flow=lotActivity.get(o.id)||describeLot(o);const prior=state.visitorDay==null?null:(state.lotVisitors?.[o.id]||0);if(flow.floorArea)txt+='<br>延べ床面積 '+fmt(flow.floorArea)+'m²';txt+='<dl class="lot-activity"><div><dt>住んでいる人 / 定員</dt><dd>'+fmt(flow.residents||0)+' / '+fmt(flow.residentCapacity)+'人</dd></div><div><dt>働いている人 / 定員</dt><dd>'+fmt(flow.workers||0)+' / '+fmt(flow.jobs)+'人</dd></div><div><dt>来客（'+(prior==null?'集計前':'第'+fmt(state.visitorDay)+'日')+'）</dt><dd>'+(prior==null?'未集計':fmt(prior)+'人')+'</dd></div>'+(flow.visitCapacity?'<div><dt>来客受入目安 / 日</dt><dd>'+fmt(flow.visitCapacity)+'人</dd></div>':'')+'</dl>';$('#inspectdata').innerHTML=txt}
 const modal=$('#modal'),modalSec=modal.querySelector('section'),helpMarkup=modalSec.innerHTML;function bindModal(){if(window.machiInstall&&$('#installapp'))$('#installapp').hidden=false;modalSec.querySelector('.close').onclick=()=>modal.hidden=true;let start=$('#start');if(start)start.onclick=()=>modal.hidden=true;let reset=$('#reset');if(reset)reset.onclick=()=>{if(confirm('今の街を消して、最初から始めますか？')){localStorage.removeItem(SAVE);location.reload()}}}
 function renderFinance(){let m=metrics();modalSec.innerHTML='<button class="close">×</button><h2>都市財政</h2><p>第 '+state.date+' 日　人口 '+fmt(m.pop)+'人 / 就業 '+fmt(m.jobs)+' / '+fmt(m.jobCapacity)+'人</p><div style="display:grid;grid-template-columns:1fr auto;gap:8px"><span>住民税</span><b>'+moneyFmt(m.resident*state.taxRate)+'</b><span>固定資産税</span><b>'+moneyFmt(m.asset*state.taxRate)+'</b><span>事業所税</span><b>'+moneyFmt(m.business*state.taxRate)+'</b><span>施設・道路維持費</span><b>−'+moneyFmt(m.maintenance)+'</b><span>日次純収支</span><b style="color:#cbefa1">'+moneyFmt(m.net)+'</b></div><p>税率倍率 <input id="tax" type="range" min="0.5" max="1.5" step=".05" value="'+state.taxRate+'"> <b id="taxval">'+Math.round(state.taxRate*100)+'%</b></p><p>ゲーム内の税収は1日ごとに入ります。現実の税制を簡略化した値です。</p><button id="collect">翌日へ進む</button>';bindModal();$('#tax').oninput=e=>{state.taxRate=+e.target.value;$('#taxval').textContent=Math.round(state.taxRate*100)+'%';save()};$('#tax').onchange=renderFinance;$('#collect').onclick=()=>{tickDay();renderFinance()};modal.hidden=false}
 function tickDay(){let m=metrics();state.money+=m.net;snapshotVisits();state.occupancy=nextActivity(state.lots,describeLot,roadConnection,state.occupancy);state.date++;updateUI();if(placingLot())updatePlacementUI();toast('日次収支 '+moneyFmt(m.net))}
 $('#claim').onclick=()=>{if($('#claim').disabled)return;let r=mission()[2];state.money+=r;state.mission++;state.level++;state.xp+=100;state.counts={};toast('レベル '+state.level+' にアップ！ 新しい建設施設を解放');showCatalog();updateUI()};
 $$('#categories button').forEach(b=>b.onclick=()=>{category=b.dataset.cat;cancelPlacement()});
 $('#rotate').onclick=rotatePlacement;$('#cancel').onclick=cancelPlacement;$('#cleardistrict').onclick=()=>{zoneMode=null;refreshZones();showCatalog()};$('#closeinspect').onclick=()=>{inspectedLot=null;$('#inspect').hidden=true;};$('#save').onclick=()=>save(false);$('#help').onclick=()=>{modalSec.innerHTML=helpMarkup;bindModal();modal.hidden=false};
-function cam(){if(mode==='street'){camera.position.copy(streetPos);camera.lookAt(streetPos.x+Math.sin(heading)*50,streetPos.y+Math.sin(elev-.78)*33,streetPos.z+Math.cos(heading)*50)}else {camera.position.set(target.x+Math.sin(az)*Math.cos(elev)*dist,Math.sin(elev)*dist,target.z+Math.cos(az)*Math.cos(elev)*dist);camera.lookAt(target)}camera.updateMatrixWorld();let a=mode==='street'?140:clamp(dist*.54,70,430);sun.shadow.camera.left=-a;sun.shadow.camera.right=a;sun.shadow.camera.top=a;sun.shadow.camera.bottom=-a;sun.shadow.camera.updateProjectionMatrix();sun.target.position.copy(mode==='street'?streetPos:target);sun.position.copy(sun.target.position).add(new T.Vector3(-260,380,220));scene.fog.density=mode==='street'?.00084:Math.min(.0003,1/(dist*15));sky.position.copy(camera.position);}
-let composer=null,aoPass=null,qualityEnabled=false,slowFrames=0,aoWarmup=0;
-const qualityButton=document.createElement('button');qualityButton.id='quality';qualityButton.textContent='画質';qualityButton.title='接地影・環境遮蔽の高画質表示';$('#right').append(qualityButton);
-function quality(on,manual=false){
- if(!on){qualityEnabled=false;qualityButton.classList.remove('active');qualityButton.textContent='画質';return}
- if(!renderer.extensions?.has('EXT_color_buffer_float')){if(manual)toast('この端末では標準3D画質を使用します');return}
- try{if(!composer){composer=new EffectComposer(renderer);composer.setPixelRatio(Math.min(devicePixelRatio,1.2));composer.addPass(new RenderPass(scene,camera));aoPass=new GTAOPass(scene,camera,innerWidth,innerHeight);aoPass.updateGtaoMaterial({radius:1.55,thickness:1.1,distanceExponent:1.5,samples:8,scale:1.0});aoPass.blendIntensity=.42;composer.addPass(aoPass);composer.addPass(new OutputPass());composer.setSize(innerWidth,innerHeight);}qualityEnabled=true;aoWarmup=0;slowFrames=0;qualityButton.classList.add('active');qualityButton.textContent='高画質'}catch(e){console.warn('High quality effects disabled',e);qualityEnabled=false;if(manual)toast('標準3D画質で描画します')}
+const lastCamera=new T.Vector3(Infinity,Infinity,Infinity),lastQuat=new T.Quaternion();
+function cam(){
+ if(mode==='street'){camera.position.copy(streetPos);camera.lookAt(streetPos.x+Math.sin(heading)*50,streetPos.y+Math.sin(elev-.78)*33,streetPos.z+Math.cos(heading)*50);}
+ else {camera.position.set(target.x+Math.sin(az)*Math.cos(elev)*dist,Math.sin(elev)*dist,target.z+Math.cos(az)*Math.cos(elev)*dist);camera.lookAt(target);}
+ // Orbital views don't need centimetre-range depth at half a kilometre.
+ const near=mode==='street'?.42:clamp(dist*.016,.5,28);
+ if(Math.abs(camera.near-near)>.005){camera.near=near;camera.updateProjectionMatrix();}
+ camera.updateMatrixWorld();scene.fog.density=mode==='street'?.00084:Math.min(.0003,1/(dist*15));sky.position.copy(camera.position);
 }
-qualityButton.onclick=()=>quality(!qualityEnabled,true);quality(innerWidth>=740);
-function resize(){let w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(composer)composer.setSize(w,h);if(!planner.hidden)drawPlan()}addEventListener('resize',resize);resize();
+let shadowAnchorX=Infinity,shadowAnchorZ=Infinity,shadowRange=0,shadowDirty=true;
+function prepareShadows(t){
+ const p=mode==='street'?streetPos:target;
+ const range=dist>1250?740:dist>550?460:dist>260?300:180,grid=range/6;
+ const x=Math.round(p.x/grid)*grid,z=Math.round(p.z/grid)*grid;
+ shadowDirty||=renderer.shadowMap.needsUpdate;
+ if(firstFrameReady&&motionRecent(t)){renderer.shadowMap.needsUpdate=false;return;}
+ if(range!==shadowRange||x!==shadowAnchorX||z!==shadowAnchorZ){
+  shadowRange=range;shadowAnchorX=x;shadowAnchorZ=z;shadowDirty=true;
+  const c=sun.shadow.camera;c.left=-range;c.right=range;c.top=range;c.bottom=-range;c.updateProjectionMatrix();
+  sun.target.position.set(x,0,z);sun.position.set(x-260,380,z+220);
+ }
+ renderer.shadowMap.needsUpdate=shadowDirty;shadowDirty=false;
+}
+let composer=null,qualityEnabled=false,qualityWanted=false,qualityLoad=null;
+const qualityButton=document.createElement('button');qualityButton.id='quality';qualityButton.textContent='画質';qualityButton.title='接地影・環境遮蔽の高画質表示';$('#right').append(qualityButton);
+async function quality(on){
+ qualityWanted=on;
+ if(!on){qualityEnabled=false;qualityButton.classList.remove('active');qualityButton.textContent='画質';return;}
+ if(!renderer.extensions?.has('EXT_color_buffer_float')){qualityWanted=false;toast('この端末では標準3D画質を使用します');return;}
+ qualityButton.textContent='準備中';
+ try{
+  if(!composer){
+   const [e,r,a,o]=await (qualityLoad??=Promise.all([import('./vendor/postprocessing/EffectComposer.js'),import('./vendor/postprocessing/RenderPass.js'),import('./vendor/postprocessing/GTAOPass.js'),import('./vendor/postprocessing/OutputPass.js')]));
+   if(!qualityWanted)return;
+   if(!composer){
+    composer=new e.EffectComposer(renderer);composer.setPixelRatio(Math.min(devicePixelRatio,1));
+    composer.addPass(new r.RenderPass(scene,camera));
+    const ao=new a.GTAOPass(scene,camera,innerWidth,innerHeight);
+    ao.updateGtaoMaterial({radius:1.55,thickness:1.1,distanceExponent:1.5,samples:8,scale:1.0});ao.blendIntensity=.42;
+    composer.addPass(ao);composer.addPass(new o.OutputPass());composer.setSize(innerWidth,innerHeight);
+   }
+  }
+  if(qualityWanted){qualityEnabled=true;qualityButton.classList.add('active');qualityButton.textContent='高画質';}
+ }catch(e){qualityLoad=null;quality(false);toast('標準3D画質で表示します');}
+}
+qualityButton.onclick=()=>quality(!qualityWanted);
+let pendingResize=0,canvasW=0,canvasH=0;
+function resize(){pendingResize=0;const w=innerWidth,h=innerHeight;if(w===canvasW&&h===canvasH)return;
+ canvasW=w;canvasH=h;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(composer)composer.setSize(w,h);if(!planner.hidden)drawPlan();
+}
+addEventListener('resize',()=>{if(!pendingResize)pendingResize=requestAnimationFrame(resize);});resize();
 function setMode(m){mode=m;moveMode=false;$('#orbit').classList.toggle('active',m==='orbit');$('#street').classList.toggle('active',m==='street');$('#pan').classList.remove('active');$('#streetcontrols').hidden=m!=='street';if(m==='street'){restorePlacementView();streetPos.set(Math.round(target.x),1.8,Math.round(target.z)+5);heading=Math.PI;elev=.78;selected=null;roadStart=null;currentLayout=null;hovered=false;ghost.visible=false;showCatalog()}$('#hint').textContent=m==='street'?'ドラッグで見回す · 矢印で歩く':placingRoad()?'道路グリッド：始点 → 終点':'ドラッグで回転 · ピンチで拡大';}
 $('#orbit').onclick=()=>setMode('orbit');$('#street').onclick=()=>setMode('street');$('#pan').onclick=()=>{if(mode!=='orbit')setMode('orbit');moveMode=!moveMode;$('#pan').classList.toggle('active',moveMode);$('#hint').textContent=moveMode?'ドラッグで地図移動':placingLot()?'敷地を指で移動 → ここに建設':placingRoad()?'道路グリッド：始点 → 終点':'ドラッグで回転 · ピンチで拡大';if(placingRoad())syncRoadProgress();if(placingLot())updatePlacementUI()};$('#plus').onclick=()=>dist=clamp(dist*.7,18,22000);$('#minus').onclick=()=>dist=clamp(dist*1.4,18,22000);$('#home').onclick=()=>{setMode('orbit');target.set(0,0,0);dist=240;elev=(placingLot()||placingRoad())?1.535:.75;az=(placingLot()||placingRoad())?0:.78};$('#sun').onclick=()=>{state.night=!state.night;lighting();updateUI()};$('#rain').onclick=()=>{state.rain=!state.rain;lighting();updateUI()};function lighting(){let night=state.night;scene.background.set(night?0x1c2a3d:state.rain?0x8e9ca3:0xb1c9d4);scene.fog.color.copy(scene.background);hemi.intensity=night?.32:state.rain?1.08:.86;sun.intensity=night?.20:state.rain?.48:2.95;scene.environmentIntensity=night?.25:state.rain?.50:.72;skyUniforms.night.value=night?1:0;skyUniforms.rain.value=state.rain?1:0;renderer.shadowMap.needsUpdate=true;sun.color.set(night?0x90b3ff:0xfff1d3);windowmat.emissive.set(night?0xd6ae64:0);windowmat.emissiveIntensity=night?.65:0;glass.emissive.set(night?0x9bc9e0:0);glass.emissiveIntensity=night?.6:0;asphalt.roughness=state.rain?.28:.92;$('#sun').textContent=night?'☾':'☀';$('#rain').textContent=state.rain?'雨':'晴'}lighting();
 let keys=new Set();for(let b of $$('[data-walk]')){b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(b.dataset.walk)};b.onpointerup=b.onpointercancel=()=>keys.delete(b.dataset.walk)}
@@ -753,13 +836,13 @@ const roofShell=carShell([[-1.17,1.42,.93,.99],[-.63,1.48,.99,1.43],[.43,1.44,.9
 const carAssets=new Map(),bodyPaints=new Map();
 function replaceVehicle(g,i){
  const name=i%5===0?'kei-car':'hatchback';let entry=carAssets.get(name);
- function apply(model){const root=model.clone(true);root.traverse(ob=>{if(!ob.isMesh)return;ob.castShadow=true;ob.receiveShadow=true;if(ob.material?.name==='Body paint'){let key=i%carMats.length;if(!bodyPaints.has(key)){const m=carMats[key].clone();bodyPaints.set(key,m)}ob.material=bodyPaints.get(key)}});g.clear();g.add(root);renderer.shadowMap.needsUpdate=true;}
- if(!entry){entry={model:null,queue:[]};carAssets.set(name,entry);glbLoader.load('assets/models/'+name+'.glb',r=>{entry.model=r.scene;for(let cb of entry.queue)cb(r.scene);entry.queue=[]},undefined,()=>{entry.queue=[]});}
+ function apply(model){const root=model.clone(true);root.traverse(ob=>{if(!ob.isMesh)return;ob.castShadow=false;ob.receiveShadow=true;if(ob.material?.name==='Body paint'){let key=i%carMats.length;if(!bodyPaints.has(key)){const m=carMats[key].clone();bodyPaints.set(key,m)}ob.material=bodyPaints.get(key)}});g.clear();g.add(root);}
+ if(!entry){entry={model:null,queue:[]};carAssets.set(name,entry);loadModel('assets/models/'+name+'.glb',r=>{entry.model=r.scene;for(const cb of entry.queue)applyAsset(()=>cb(r.scene));entry.queue=[]},()=>{entry.queue=[]});}
  if(entry.model)queueMicrotask(()=>apply(entry.model));else entry.queue.push(apply);
 }
 function car(i,addToScene=true){let g=new T.Group(),c=carMats[i%carMats.length],scale=i%5===0?.89:1;mesh(carGeo,c,g,0,0,0,scale,scale,scale);mesh(roofShell,carGlass,g,0,0,0,scale,scale,scale);bx(g,c,0,1.44*scale,-.10*scale,1.37*scale,.09,.98*scale);
  for(let side of [-1,1]){bx(g,c,side*.73*scale,1.22*scale,.06*scale,.055,.36,.055);bx(g,c,side*.85*scale,1.0*scale,.62*scale,.20,.12,.24);for(let z of [-1.33,1.3]){let tire=mesh(cylGeo,wheelMat,g,side*.86*scale,.36*scale,z*scale,.68*scale,.22*scale,.68*scale);tire.rotation.z=Math.PI/2;let rim=mesh(cylGeo,rimMat,g,side*.982*scale,.36*scale,z*scale,.43*scale,.045,.43*scale);rim.rotation.z=Math.PI/2}bx(g,headlamp,side*.52*scale,.73*scale,2.054*scale,.36*scale,.16,.075);bx(g,tailLamp,side*.53*scale,.73*scale,-2.06*scale,.37*scale,.14,.07)}
- bx(g,frameMat,0,.51*scale,2.082*scale,.87,.20,.065);bx(g,offWhite,0,.50*scale,-2.10*scale,.32,.13,.03);bx(g,offWhite,0,.56*scale,2.11*scale,.32,.13,.03);batch(g);replaceVehicle(g,i);if(addToScene)scene.add(g);return {g,x:-116+i*13,z:2,dir:1,speed:4+i%3}}
+ bx(g,frameMat,0,.51*scale,2.082*scale,.87,.20,.065);bx(g,offWhite,0,.50*scale,-2.10*scale,.32,.13,.03);bx(g,offWhite,0,.56*scale,2.11*scale,.32,.13,.03);batch(g);g.traverse(o=>{if(o.isMesh)o.castShadow=false;});replaceVehicle(g,i);if(addToScene)scene.add(g);return {g,x:-116+i*13,z:2,dir:1,speed:4+i%3}}
 
 // Parking occupancy is now represented by visiting vehicles, not pre-placed props.
 function adjacent(r){return [[STEP,0],[-STEP,0],[0,STEP],[0,-STEP]].map(([x,z])=>roads.get(key(r.x+x,r.z+z))).filter(Boolean)}
@@ -800,7 +883,7 @@ function person(i){
  for(let [sg,leg] of [[-1,leg1],[1,leg2]]){leg.position.set(sg*.085,h*.48,0);mesh(personLimb,pnt,leg,0,-h*.12,0,.176,h*.24,.176);mesh(personLimb,pnt,leg,0,-h*.35,0,.142,h*.23,.142);mesh(ballGeo,frameMat,leg,0,-h*.455,.06,.086,.07,.15);g.add(leg);
  let arm=new T.Group();arm.position.set(sg*.183,h*.75,0);arm.rotation.z=sg*.12;mesh(personLimb,cloth,arm,0,-.12,0,.124,.255,.124);mesh(personLimb,skin,arm,0,-.34,.012,.088,.24,.088);mesh(ballGeo,skin,arm,0,-.48,.025,.051,.075,.041);g.add(arm);
  }
- scene.add(g);let p={g,leg1,leg2,idx:i+32,speed:1.1+i%4*.12};startTraffic(p,p.idx,true);return p
+ g.traverse(o=>{if(o.isMesh)o.castShadow=false;});scene.add(g);let p={g,leg1,leg2,idx:i+32,speed:1.1+i%4*.12};startTraffic(p,p.idx,true);return p
 }
 const townTrips=[], reservedBays=new Set(), activityTickets=new Map();
 let tripWorldDirty=true,townAccess=[],tripRoads=new Map(),nextTripIn=.1,tripTicketDay=0,tripCycle=0;
@@ -907,13 +990,23 @@ function showTownTrips(dt,budget){
  for(const t of townTrips)if(t.active)advanceTrip(t,dt);
  if(inspectedLot&&$('#parkedNow'))$('#parkedNow').textContent=townTrips.filter(t=>t.active&&t.parked&&t.bay?.id.startsWith(inspectedLot.id+':')).length;
 }
-const animals=[],furMats=[mat(0x8a795c),mat(0x69615a),mat(0xc3ab81)],birdMat=mat(0x393d3a);for(let i=0;i<10;i++){let g=new T.Group(),cat=i<5,sc=cat?.35:1.15,m=furMats[i%3];mesh(ballGeo,m,g,0,sc*.65,0,sc*.38,sc*.35,sc*.75);mesh(ballGeo,m,g,0,sc*.93,sc*.64,sc*.27,sc*.32,sc*.30);for(let a of [-1,1])for(let b of [-1,1])bx(g,m,a*sc*.22,sc*.31,b*sc*.42,sc*.13,sc*.62,sc*.13);bx(g,m,0,sc*.72,-sc*.83,.10,.12,sc*.55);scene.add(g);let x=cat?(i*21-60):-195-(i-5)*17,z=cat?30+i*7:60+Math.sin(i)*80;animals.push({g,x,z,cat,phase:i*2.5})}
-const birds=[];for(let i=0;i<13;i++){let g=new T.Group();mesh(ballGeo,birdMat,g,0,0,0,.10,.12,.25);let left=bx(g,birdMat,-.24,0,0,.45,.03,.20),right=bx(g,birdMat,.24,0,0,.45,.03,.20);scene.add(g);birds.push({g,left,right,i})}
+const animals=[],furMats=[mat(0x8a795c),mat(0x69615a),mat(0xc3ab81)],birdMat=mat(0x393d3a);for(let i=0;i<10;i++){let g=new T.Group(),cat=i<5,sc=cat?.35:1.15,m=furMats[i%3];mesh(ballGeo,m,g,0,sc*.65,0,sc*.38,sc*.35,sc*.75);mesh(ballGeo,m,g,0,sc*.93,sc*.64,sc*.27,sc*.32,sc*.30);for(let a of [-1,1])for(let b of [-1,1])bx(g,m,a*sc*.22,sc*.31,b*sc*.42,sc*.13,sc*.62,sc*.13);bx(g,m,0,sc*.72,-sc*.83,.10,.12,sc*.55);g.traverse(o=>{if(o.isMesh)o.castShadow=false;});scene.add(g);let x=cat?(i*21-60):-195-(i-5)*17,z=cat?30+i*7:60+Math.sin(i)*80;animals.push({g,x,z,cat,phase:i*2.5})}
+const birds=[];for(let i=0;i<13;i++){let g=new T.Group();mesh(ballGeo,birdMat,g,0,0,0,.10,.12,.25);let left=bx(g,birdMat,-.24,0,0,.45,.03,.20),right=bx(g,birdMat,.24,0,0,.45,.03,.20);g.traverse(o=>{if(o.isMesh)o.castShadow=false;});scene.add(g);birds.push({g,left,right,i})}
 let rainG=new T.BufferGeometry(),rainArr=new Float32Array(900*2*3);rainG.setAttribute('position',new T.BufferAttribute(rainArr,3));let rainLines=new T.LineSegments(rainG,new T.LineBasicMaterial({color:0xc5ddea,transparent:true,opacity:.45}));scene.add(rainLines);
 let time=performance.now(),dayTime=0,frame=0;function animate(t){requestAnimationFrame(animate);let dt=Math.min(.05,(t-time)/1000);time=t;dayTime+=dt;if(dayTime>90){dayTime=0;tickDay()}
  if(mode==='street'&&keys.size){let mx=0,mz=0;if(keys.has('up')){mx+=Math.sin(heading);mz+=Math.cos(heading)}if(keys.has('down')){mx-=Math.sin(heading);mz-=Math.cos(heading)}if(keys.has('left')){mx-=Math.cos(heading);mz+=Math.sin(heading)}if(keys.has('right')){mx+=Math.cos(heading);mz-=Math.sin(heading)}streetPos.x+=mx*dt*8;streetPos.z+=mz*dt*8}else if(mode==='orbit'&&keys.size){if(keys.has('up'))panCamera(0,dt*180);if(keys.has('down'))panCamera(0,-dt*180);if(keys.has('left'))panCamera(dt*180,0);if(keys.has('right'))panCamera(-dt*180,0)}
  updateStreetTraffic(dt,trafficBudget.cars);showTownTrips(dt,trafficBudget);for(let a of animals){let u=t*.00025+a.phase;let x=a.x+Math.sin(u)*12,z=a.z+Math.cos(u*.8)*10;a.g.position.set(x,.12,z);a.g.rotation.y=u+Math.PI/2;a.g.visible=dist<900&&Math.hypot(x-target.x,z-target.z)<650}for(let b of birds){let u=t*.0003+b.i*.56;b.g.position.set(Math.cos(u)*100+b.i*9,20+Math.sin(u*1.8)*5+b.i*.5,Math.sin(u)*130);b.g.rotation.y=-u;b.left.rotation.z=Math.sin(t*.014+b.i)*.6;b.right.rotation.z=-b.left.rotation.z;b.g.visible=dist<1200}
  refreshRoadPreview();
  rainLines.visible=state.rain;if(state.rain){let p=mode==='street'?streetPos:target;for(let i=0;i<900;i++){let offset=i*6;let x=p.x+Math.sin(i*17.23)*170,z=p.z+Math.cos(i*11.13)*170,y=((i*2.79-t*.045)%115+115)%115;rainArr[offset]=x;rainArr[offset+1]=y;rainArr[offset+2]=z;rainArr[offset+3]=x+.35;rainArr[offset+4]=y-2;rainArr[offset+5]=z+.2}rainG.attributes.position.needsUpdate=true}
- streamMat.normalMap.offset.x=(t*.000007)%1;streamMat.normalMap.offset.y=(t*.000011)%1;if(frame%30===0)scaleLabel.textContent='20 × 20 km｜表示幅 約 '+(dist<1400?Math.round(dist*1.35)+' m':(dist*1.35/1000).toFixed(1)+' km');updateWorldGrid();cam();if(frame%4===0)renderer.shadowMap.needsUpdate=true;if(qualityEnabled&&composer&&dist<1200){try{composer.render();aoWarmup++;if(aoWarmup>80){slowFrames=dt>.043?slowFrames+1:Math.max(0,slowFrames-2);if(slowFrames>50)quality(false);}}catch(e){quality(false);renderer.setRenderTarget(null);renderer.render(scene,camera)}}else renderer.render(scene,camera);if(frame++===1)$('#loading').hidden=true}
+ streamMat.normalMap.offset.x=(t*.000007)%1;streamMat.normalMap.offset.y=(t*.000011)%1;
+ if(frame%30===0)scaleLabel.textContent='20 × 20 km｜表示幅 約 '+(dist<1400?Math.round(dist*1.35)+' m':(dist*1.35/1000).toFixed(1)+' km');
+ updateWorldGrid();cam();
+ if(camera.position.distanceToSquared(lastCamera)>.00002||1-Math.abs(lastQuat.dot(camera.quaternion))>.00000002)lastCameraMotion=t;
+ lastCamera.copy(camera.position);lastQuat.copy(camera.quaternion);
+ prepareShadows(t);
+ if(qualityEnabled&&composer){try{composer.render();}catch(e){quality(false);renderer.setRenderTarget(null);renderer.render(scene,camera);}}else renderer.render(scene,camera);
+ if(!firstFrameReady){firstFrameReady=true;performance.mark('machi-first-frame');$('#loading').hidden=true;loadEnvironment();}
+ frame++;pumpAssets(t);
+}
+
 refreshZones();showCatalog();updateUI();bindModal();requestAnimationFrame(animate);

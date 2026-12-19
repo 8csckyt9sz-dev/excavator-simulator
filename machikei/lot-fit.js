@@ -1,3 +1,4 @@
+import {withBayMarks} from './layout.js?v=750';
 // Boundaries are parcel edges on a 1 m grid relative to the current footprint.
 export const lotBounds=(x,z,w,d)=>({left:x-w/2,right:x+w/2,top:z-d/2,bottom:z+d/2});
 const EPS=.1, spans=(a,b,c,d)=>a<d-EPS&&b>c+EPS;
@@ -33,5 +34,5 @@ export function reframeLot(layout,oldLeft,oldTop,newLeft,newTop,w,d,fill){
   const xx=x+dx,zz=z+dz;
   if(xx>=0&&xx<w&&zz>=0&&zz<d)cells[zz*w+xx]=layout.cells[z*layout.w+x];
  }
- return {w,d,cells:cells.join('')};
+ const next={...layout,w,d,cells:cells.join('')};return Array.isArray(layout.bayMarks)?withBayMarks(next,layout.bayMarks.map(b=>({...b,x:b.x+dx,z:b.z+dz}))):next;
 }

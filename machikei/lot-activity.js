@@ -1,4 +1,4 @@
-import {createLayout,paintRect,rotateLayout,parkingSpots} from './layout.js?v=51';
+import {createLayout,paintRect,rotateLayout,parkingSpots} from './layout.js?v=750';
 
 // Leave a drive aisle and an open entry strip in the standard independent parking lot.
 export function parkingLayout(w,d){
@@ -6,7 +6,8 @@ export function parkingLayout(w,d){
 }
 // Lay out two rows facing a six-metre aisle, keeping a side lane open.
 export function fitSurfaceParking(p,preferTurn=p.parkingTurn||0){
- const clear={...p,cells:p.cells.replaceAll('P','S')};
+ const {bayMarks,...old}=p;
+ const clear={...old,cells:p.cells.replaceAll('P','S')};
  let winner=null;
  // Match the actual bay rectangles that the renderer and the simulator use.
  // Try aisle orientation and phase instead of leaving an entire unusable strip.
@@ -60,7 +61,7 @@ export function rotateSurfaceParking(p){
 }
 export function parkingAreaBreakdown(p,levels=1,ramp=0){
  const cells={S:0,P:0};for(const c of p.cells)if(c==='S'||c==='P')cells[c]++;
- const bayArea=parkingSpots(p).length*12.5*levels;
+ const bayArea=parkingSpots(p).reduce((sum,b)=>sum+b.w*b.d,0)*levels;
  const rampArea=ramp*levels;
  const hasPlan=p.parkingAuto===true&&Number.isFinite(p.parkingLaneArea)&&!ramp;
  const laneArea=hasPlan?Math.min(cells.S,p.parkingLaneArea)*levels:null;

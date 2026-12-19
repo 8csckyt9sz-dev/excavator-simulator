@@ -331,6 +331,19 @@ function refreshZones(){computeZones();zoneGroup.clear();if(!zoneMode)return;let
  for(let o of state.lots.filter(x=>defs[x.type][8]===zoneMode)){let sp=new T.Sprite(new T.SpriteMaterial({map:(makeLabel(defs[o.type][0]+' '+(counts[o.id]||0)+'km²','#1f363f','#fff',512)).map,depthTest:false}));sp.position.set(o.x,90,o.z);sp.scale.set(400,50,1);zoneGroup.add(sp)}}
 const moneyFmt=n=>'¥'+fmt(n);function toast(s){$('#toast').textContent=s;$('#toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('show'),2500)}
 function save(silent=true){try{localStorage.setItem(SAVE,JSON.stringify(state));if(!silent)toast('この端末に保存した')}catch{if(!silent)toast('保存できなかった')}}
+// HUD preference stays separate from city saves and mission progress.
+const MISSION_PREF='machikei-mission-hidden';
+let missionHidden=false;try{missionHidden=localStorage.getItem(MISSION_PREF)==='1'}catch{}
+function setMissionHidden(hidden,persist=true){
+ missionHidden=!!hidden;$('#missionBody').hidden=missionHidden;
+ $('#mission').classList.toggle('collapsed',missionHidden);
+ $('#missionToggle').setAttribute('aria-expanded',String(!missionHidden));
+ $('#missionToggle').title=missionHidden?'ミッションを表示':'ミッションを隠す';
+ $('#missionArrow').textContent=missionHidden?'+':'−';
+ if(persist)try{localStorage.setItem(MISSION_PREF,missionHidden?'1':'0')}catch{}
+}
+$('#missionToggle').onclick=()=>setMissionHidden(!missionHidden);
+setMissionHidden(missionHidden,false);
 function mission(){return missionDefs[Math.min(state.mission,missionDefs.length-1)]}
 function updateUI(){let m=metrics();$('#money').textContent=moneyFmt(state.money);$('#pop').textContent=fmt(m.pop)+' 人';$('#coverage').textContent=m.cov+'%';$('#level').textContent='Lv.'+state.level;$('#xpbar').style.width=state.xp%100+'%';$('#xptext').textContent=(state.xp%100)+' / 100 XP';let [title,tasks,reward]=mission();$('#missionnum').textContent=(state.mission+1)+' / '+missionDefs.length;$('#missiontitle').textContent=state.mission>=missionDefs.length?'自由開発':title;$('#missiontasks').replaceChildren();let all=true;for(let [k,n,label] of tasks){let count=state.counts[k]||0;all&&=count>=n;let div=document.createElement('div');div.className='task'+(count>=n?' done':'');div.innerHTML='<span>'+label+'</span><b>'+Math.min(count,n)+'/'+n+'</b>';let bar=document.createElement('div');bar.className='taskbar';bar.innerHTML='<i style="width:'+Math.min(100,count/n*100)+'%"></i>';$('#missiontasks').append(div,bar)}$('#reward').textContent='報酬 '+moneyFmt(reward)+' · 100 XP';$('#claim').disabled=!all||state.mission>=missionDefs.length;$('#clock').textContent='第'+state.date+'日　'+(state.night?'夜':'昼')+' '+(state.rain?'雨':'晴れ');save()}
 

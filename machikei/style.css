@@ -42,3 +42,14 @@ nav,#catalog{touch-action:pan-x}#modal section{touch-action:pan-y}#game.placing 
 #placeActions #placeConfirm{min-width:112px;min-height:42px;background:#d2e7b8;color:#193022;font-weight:800}
 @media(max-width:700px){#lotsettings{gap:7px;justify-content:space-between;flex-wrap:wrap}#placeInfo{flex:1 1 100%}#placementNudge{flex:1 1 auto}#placementNudge button{min-width:36px;min-height:37px}#placeActions{flex:1 1 100%;justify-content:space-between}#placeActions button{flex:1;min-height:38px}#placeActions #placeConfirm{flex:2}#game.placing #scale{bottom:160px}.paint-tools button{white-space:normal;line-height:1.16}.paint-tools span{font-size:10px}}
 @media(max-height:520px){#game.placing #scale{display:none}#placeInfo{flex:1;min-width:135px}#placementNudge{flex:0 0 auto}#placeActions{flex:0 0 auto}#placementNudge button{min-width:30px;min-height:30px}#placeActions #placeConfirm{min-height:33px}}
+
+/* Mission panel can fold to a single accessible control without touching mission state. */
+#missionToggle{display:flex;align-items:center;gap:9px;width:100%;padding:2px 0 5px;background:transparent;border:0;color:#d3e1df;font-size:12px;font-weight:750;text-align:left;min-height:34px}
+#missionnum{margin-left:auto;color:#afc4c1;font-size:11px;white-space:nowrap}
+#missionArrow{display:grid;place-items:center;border:1px solid #6d8587;border-radius:5px;width:28px;height:28px;font-size:19px;font-weight:600;color:#e6f0e6;flex-shrink:0}
+#missionToggle:focus-visible{outline-offset:3px}
+#mission.collapsed{width:max-content;max-width:calc(100% - 70px);padding:5px 9px;border-radius:8px}
+#mission.collapsed #missionToggle{padding:0;gap:8px;min-height:36px}
+#mission.collapsed #missionnum{display:none}
+#mission.collapsed #missionArrow{border-color:transparent;background:#345057}
+@media(max-width:700px){#mission.collapsed{padding:3px 7px}#missionToggle{font-size:11px;gap:5px;min-height:30px}#missionArrow{width:25px;height:25px;font-size:17px}}

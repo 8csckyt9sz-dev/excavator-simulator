@@ -1,10 +1,10 @@
-// The values are game balance, not real school-planning standards.
-export const MAX_SCHOOL_WALK = 850;
+// Elementary and junior high distance guides follow MEXT; seat figures are game estimates.
+export const MAX_SCHOOL_WALK = 4000;
 export const schoolSeats = (area,floors) => Math.floor(Math.max(0,area)*Math.max(1,floors)/12);
 // Game-balance estimates; seats and catchments are distinct by school level.
 export const education759={
- school:{label:'小学校',ratio:11,walk:850,area:12,start:390,last:570,end:900},
- middleSchool:{label:'中学校',ratio:5,walk:1250,area:14,start:390,last:570,end:940},
+ school:{label:'小学校',ratio:11,walk:4000,area:12,start:390,last:570,end:900},
+ middleSchool:{label:'中学校',ratio:5,walk:6000,area:14,start:390,last:570,end:940},
  highSchool:{label:'高校',ratio:5,walk:1900,area:16,start:390,last:600,end:965},
  university:{label:'大学',ratio:4,walk:3200,area:22,start:420,last:660,end:1010}
 };

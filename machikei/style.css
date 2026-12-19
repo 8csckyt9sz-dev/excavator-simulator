@@ -259,3 +259,9 @@ footer{padding-left:max(7px,calc(var(--safe-l) + 5px));padding-right:max(7px,cal
 #roadCommit766:disabled,#roadBack766:disabled{opacity:.49}
 #roadGridStatus{margin:0;padding-top:3px;padding-bottom:3px}
 @media(max-width:700px){#roadsettings:has(#roadCommit766:not([hidden])) #roadMeasure{flex:1 1 25%}#roadActions766{flex:0 0 auto}}
+
+#coverageLegend770{position:absolute;z-index:15;left:10px;bottom:calc(var(--foot-h,160px) + 36px);width:min(67vw,390px);padding:8px 34px 8px 10px;border:1px solid #68828a;border-radius:11px;background:#142b32ed;color:#eef7ed;line-height:1.36}
+#coverageLegend770 b,#coverageLegend770 span,#coverageLegend770 small{display:block}
+#coverageLegend770 small{color:#bdd3d2;font-size:11px}
+#coverageLegend770 button{position:absolute;right:3px;top:3px;min-width:29px;min-height:30px}
+#coverageLot770{background:#355953;color:#e4f4b6;min-height:36px}

@@ -2,7 +2,8 @@ import {legacyRoadEdges,indexRoadEdges,driveRoadEdge,currentRoadArms,roadCollisi
 import {fitParkingLayout} from './parking-fit.js?v=767';
 import {WALK_STEP,walkSnap,walkBounds,walkGraph,planWalk,maxTwoLanes,arcadeBays} from './walkways.js?v=761';
 import {advanceClock,atNight,clockLabel,cityPhase,workCanDepart,workCanLeave,normalizeMinute,CLOCK_SPEEDS} from './city-time.js?v=751';
-import {assessNeeds,schoolPlaces759,education759,MAX_SCHOOL_WALK} from './resident-needs.js?v=761';
+import {assessNeeds,schoolPlaces759,education759,MAX_SCHOOL_WALK} from './resident-needs.js?v=770';
+import {profiles770,travel770,coverageGraph770} from './public-coverage.js?v=770';
 import * as T from './vendor/three.module.js';
 import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,bayAtCell,selectBay,addParkingBay,removeParkingBay} from './layout.js?v=760';
 import {parkingLayout,fitSurfaceParking,rotateSurfaceParking,parkingAreaBreakdown,streetBudget,lotPeople,readActivity,migrateActivity,nextActivity,saveActivity,visitsForDay, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageLayout, rotateGarage, garageRampCell, garageCapacity} from './lot-activity.js?v=763';
@@ -6250,7 +6251,66 @@ function refreshRoadPreview(){
  previews.computeBoundingSphere();roadPreview.add(previews);
 }
 const taxControl=document.createElement('button');taxControl.textContent='市政';taxControl.setAttribute('aria-label','市政：住民の声と財政');taxControl.className='topbtn';$('#save').before(taxControl);taxControl.onclick=()=>{renderResidents747()};
-let assignments=new Map();function cellKey(x,z){return key(Math.floor((x+B)/1000),Math.floor((z+B)/1000))}
+const assignments=new Map(),coverageNear770=new Map();
+let zoneLot770=null,coverageNodes770=new Map(),coverageStreets770=[];
+const coverageKey770=o=>defs[o.type]?.[8]|| (profiles770[o.type]?o.type:null);
+const coverageState770=o=>!unfinished758(o);
+function speed770(r){return laneCount(r)>=4?50:30}
+function accessPoint770(o,mode){
+ const walk=mode==='walk',ck=(walk?'walk':'road')+o.id;
+ if(coverageNear770.has(ck)){
+  const cached=coverageNear770.get(ck);
+  return cached?{key:cached.key,access:walk?cached.m:mode==='drive'?travel770(cached.m,15):0}:null;
+ }
+ if(walk){
+  const p=validLayout(o.layout,o.w,o.d)?o.layout:legacyTripLayout(o);
+  const route=lotAccess(o,p,coverageStreets770,[]).walk,gate=route?.road;
+  const m=route?route.local.reduce((n,v,i)=>{const a=i?route.local[i-1]:route.curb;return n+Math.hypot(v.x-a.x,v.z-a.z);},Math.hypot(route.curb.x-gate.x,route.curb.z-gate.z)):0;
+  const linked=route?{key:key(gate.x,gate.z),m}:null;coverageNear770.set(ck,linked);
+  return linked?{key:linked.key,access:m}:null;
+ }
+ let best=null,score=Infinity;
+ for(const [k,row] of coverageNodes770){
+  if(row.walk&&!walk)continue;
+  const r=row.node,b=row.box,dx=Math.max(0,Math.abs(b.x-o.x)-(b.w+o.w)/2),dz=Math.max(0,Math.abs(b.z-o.z)-(b.d+o.d)/2),gap=Math.hypot(dx,dz);
+  if(gap>(row.walk?1.25:14))continue;
+  // Do not jump over a neighbouring property to reach a parallel road.
+  if(gap>.11){
+   const horizontal=dx>dz,axis=horizontal?'x':'z',side=horizontal?'z':'x',u=horizontal?'w':'d',v=horizontal?'d':'w';
+   const lo=Math.max(o[side]-o[v]/2,b[side]-b[v]/2),hi=Math.min(o[side]+o[v]/2,b[side]+b[v]/2);
+   if(hi<lo-.01)continue;
+   const sign=Math.sign(b[axis]-o[axis]),start=o[axis]+sign*o[u]/2,at=(lo+hi)/2;
+   const path={x:0,z:0,w:horizontal?gap:1,d:horizontal?1:gap,[axis]:start+sign*gap/2,[side]:at};
+   if(state.lots.some(v=>v!==o&&intersects(path.x,path.z,path.w,path.d,v)))continue;
+  }
+  const tie=Math.hypot(Math.max(0,Math.abs(r.x-o.x)-o.w/2),Math.max(0,Math.abs(r.z-o.z)-o.d/2));
+  const n=gap+tie*.02;if(n<score){score=n;best={key:k,m:tie};}
+ }
+ coverageNear770.set(ck,best);
+ return best?{key:best.key,access:walk?best.m:mode==='drive'?travel770(best.m,15):0}:null;
+}
+function coverageHops770(k,profile){
+ const row=coverageNodes770.get(k);if(!row)return [];
+ const a=row.node,mode=profile.mode;
+ const ids=mode==='walk'?networkNeighbors759(a):adjacent(a).map(b=>key(b.x,b.z));
+ const out=[];
+ for(const id of ids){
+  const b=coverageNodes770.get(id)?.node;if(!b)continue;
+  if(mode==='drive'&&!(profile.reverse?canDrive(b,a):canDrive(a,b)))continue;
+  const length=Math.hypot(a.x-b.x,a.z-b.z);
+  out.push({key:id,cost:mode==='drive'?travel770(length,Math.min(speed770(a),speed770(b))):length});
+ }
+ return out;
+}
+function coverageSites770(svc,id=null){return state.lots.filter(o=>coverageKey770(o)===svc&&(id==null||o.id===id)&&coverageState770(o))}
+function reach770(svc,id=null){
+ const p=profiles770[svc];
+ return p?coverageGraph770(coverageSites770(svc,id),p,coverageHops770,accessPoint770):new Map();
+}
+function lotReach770(o,svc,reach=assignments.get(svc)){
+ const p=profiles770[svc],a=p&&accessPoint770(o,p.mode);
+ const at=a&&reach?.get(a.key);return at&&at.cost+a.access<=p.limit?{...at,cost:at.cost+a.access}:null;
+}
 let roadComponents=new Map();
 function networkNeighbors759(r){
  const k=key(r.x,r.z),more=walkNetwork759.links.get(k)||[];
@@ -6278,8 +6338,14 @@ function roadConnection(o){
  return best;
 }
 const closeRoad=o=>roadConnection(o)!==null;
-function computeZones(){computeNetwork();assignments.clear();for(let svc of Object.keys(services)){let facilities=state.lots.filter(o=>defs[o.type][8]===svc),cells=new Map();let candidates=[];for(let o of facilities){for(let i=0;i<20;i++)for(let j=0;j<20;j++){let x=-B+i*1000+500,z=-B+j*1000+500;let dis=Math.hypot(x-o.x,z-o.z);candidates.push({o,k:key(i,j),dis})}}candidates.sort((a,b)=>a.dis-b.dis);let counts={};for(let v of candidates){if(cells.has(v.k)||(counts[v.o.id]||0)>=v.o.zone)continue;cells.set(v.k,v.o);counts[v.o.id]=(counts[v.o.id]||0)+1}assignments.set(svc,{cells,counts})}}
-function coverageFor(o,svc){let f=assignments.get(svc)?.cells.get(cellKey(o.x,o.z));return f&&closeRoad(o)&&roadConnection(o)===roadConnection(f)?f:null}
+function computeZones(){
+ computeNetwork();coverageNear770.clear();assignments.clear();
+ coverageNodes770=new Map([...roads].map(([k,node])=>[k,{node,box:roadBounds(node),walk:false}]));
+ for(const [k,node] of walkMap759)coverageNodes770.set(k,{node,box:walkBounds(node),walk:true});
+ coverageStreets770=[...coverageNodes770.values()].map(({node,walk})=>({...node,edge:walk?WALK_STEP:roadWidth(node),walkOnly:walk}));
+ for(const svc of Object.keys(services))assignments.set(svc,reach770(svc));
+}
+function coverageFor(o,svc){return lotReach770(o,svc)?.site||null}
 function housingPeople759(o,category,area,parkingCapacity){
  const base=lotPeople(o,category,area,parkingCapacity),type=o.type;
  const floors=Math.max(1,o.floors||1);
@@ -6297,8 +6363,54 @@ function describeLot(o){const p=validLayout(o.layout,o.w,o.d)?o.layout:null,bw=c
  return housingPeople759({...o,floors},defs[o.type][6],p?useCounts(p).B:bw*bd,p?(o.type==='parkingGarage'?garageCapacity(p,floors):parkingSpots(p).length):0);
 }
 function metrics(){let pop=0,jobs=0,jobCapacity=0,resident=0,asset=0,business=0,maintenance=0,num=0,cov=0;for(let o of state.lots){let a=o.w*o.d;let d=defs[o.type];let {residents:p=0,workers:j=0,jobs:cap}=lotActivity.get(o.id)||describeLot(o);pop+=p;jobs+=j;jobCapacity+=cap;resident+=p*12000;asset+=d[3]*.008*a/(d[4]*d[5]);business+=(d[6]==='business'?j:0)*18000;if(d[6]==='service')maintenance+=d[3]*.009;else if(d[6]==='nature')maintenance+=1000;if(p||(j&&d[6]==='business')){num+=5;for(const svc of Object.keys(services))if(coverageFor(o,svc))cov++}}maintenance+=roads.size*1000;return {pop,jobs,jobCapacity,resident,asset,business,maintenance,cov:num?Math.round(cov/num*100):0,net:Math.round((resident+asset+business)*state.taxRate-maintenance)}}
-function refreshZones(){computeZones();updateWalkGeometry759();tripWorldDirty=true;zoneGroup.clear();if(!zoneMode)return;let {cells,counts}=assignments.get(zoneMode),base=services[zoneMode][1];for(let [k,o] of cells){const [i,j]=k.split(',').map(Number);let c=new T.Color(base).offsetHSL((o.id%7)*.027,0,0);const m=new T.MeshBasicMaterial({color:c,transparent:true,opacity:.23,depthWrite:false,side:T.DoubleSide});let plane=new T.Mesh(new T.PlaneGeometry(985,985),m);plane.rotation.x=-Math.PI/2;plane.position.set(-B+i*1000+500,.35,-B+j*1000+500);zoneGroup.add(plane)}
- for(let o of state.lots.filter(x=>defs[x.type][8]===zoneMode)){let sp=new T.Sprite(new T.SpriteMaterial({map:(makeLabel(defs[o.type][0]+' '+(counts[o.id]||0)+'km²','#1f363f','#fff',512)).map,depthTest:false}));sp.position.set(o.x,90,o.z);sp.scale.set(400,50,1);zoneGroup.add(sp)}}
+function clearCoverageVisual770(){
+ for(const obj of zoneGroup.children){obj.dispose?.();obj.material?.dispose?.();}
+ zoneGroup.clear();
+}
+function paintCoverage770(){
+ clearCoverageVisual770();
+ $('#coverageLegend770').hidden=!zoneMode||mode==='street';
+ if(!zoneMode||mode==='street')return;
+ const svc=zoneMode,profile=profiles770[svc];
+ if(!profile)return;
+ if(zoneLot770!=null&&!state.lots.some(o=>o.id===zoneLot770)){zoneLot770=null;zoneMode=null;$('#coverageLegend770').hidden=true;return;}
+ const reach=zoneLot770==null?(assignments.get(svc)||reach770(svc)):reach770(svc,zoneLot770);
+ const origin=zoneLot770==null?null:state.lots.find(o=>o.id===zoneLot770),rects=[],seen=new Set();
+ for(const [k,at] of reach){
+  const a=coverageNodes770.get(k)?.node;if(!a)continue;
+  for(const e of coverageHops770(k,profile)){
+   if(!reach.has(e.key)||Math.min(at.cost,reach.get(e.key).cost)+e.cost>profile.limit+.001)continue;
+   const ek=k<e.key?k+'|'+e.key:e.key+'|'+k;if(seen.has(ek))continue;seen.add(ek);
+   const b=coverageNodes770.get(e.key)?.node,len=Math.hypot(a.x-b.x,a.z-b.z);
+   if(len>.025)rects.push({x:(a.x+b.x)/2,z:(a.z+b.z)/2,w:Math.max(4,(a.axis?WALK_STEP:roadWidth(a))*.48),d:len,angle:Math.atan2(b.x-a.x,b.z-a.z)});
+  }
+ }
+ const occupied=state.lots.filter(o=>coverageState770(o)&&['home','business','service'].includes(defs[o.type][6]));
+ let covered=0,residents=0;
+ for(const o of occupied){
+  if(!lotReach770(o,svc,reach))continue;
+  covered++;residents+=lotActivity.get(o.id)?.residents||0;
+  rects.push({x:o.x,z:o.z,w:o.w,d:o.d,angle:0,plot:true});
+ }
+ if(origin)rects.push({x:origin.x,z:origin.z,w:origin.w+4,d:origin.d+4,angle:0,plot:true});
+ for(const plot of [false,true]){
+  const cases=rects.filter(r=>!!r.plot===plot);if(!cases.length)continue;
+  const f=new T.InstancedMesh(roadPreviewPlane762,new T.MeshBasicMaterial({color:profile.color,transparent:true,opacity:plot?.23:.79,depthTest:false,depthWrite:false,toneMapped:false}),cases.length);
+  const dummy=new T.Object3D();f.renderOrder=982;
+  cases.forEach((r,i)=>{dummy.position.set(r.x,.32,r.z);dummy.rotation.y=r.angle;dummy.scale.set(r.w,1,r.d);dummy.updateMatrix();f.setMatrixAt(i,dummy.matrix);});
+  f.computeBoundingSphere();zoneGroup.add(f);
+ }
+ $('#coverageName770').textContent=(origin?defs[origin.type][0]:profile.label)+'の有効範囲';
+ $('#coverageStat770').textContent=fmt(covered)+'敷地・住民 '+fmt(residents)+'人';
+ $('#coverageNote770').textContent=reach.size?profile.note:'稼働・接続した施設がなく、表示できる範囲がまだありません。 '+profile.note;
+}
+function openCoverage770(svc,lot=null){
+ if(!profiles770[svc])return;
+ if(mode!=='orbit')setMode('orbit');
+ cancelPlacement();zoneMode=svc;zoneLot770=lot?.id??null;$('#inspect').hidden=true;paintCoverage770();showCatalog();
+}
+function closeCoverage770(){zoneMode=null;zoneLot770=null;paintCoverage770();showCatalog();}
+function refreshZones(){computeZones();updateWalkGeometry759();tripWorldDirty=true;paintCoverage770();}
 const moneyFmt=n=>'¥'+fmt(n);function toast(s){$('#toast').textContent=s;$('#toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('show'),2500)}
 function save(silent=true){try{localStorage.setItem(SAVE,JSON.stringify(state));if(!silent)toast('この端末に保存した')}catch{if(!silent)toast('保存できなかった')}}
 // HUD preference stays separate from city saves and mission progress.
@@ -6319,7 +6431,11 @@ function updateUI(){if(!state.occupancy)state.occupancy=migrateActivity(state.lo
 
 function showCatalog(){syncMapMode748();let cat=$('#catalog');cat.replaceChildren();$$('#categories button').forEach(x=>x.classList.toggle('active',x.dataset.cat===category));$('#lotsettings').hidden=true;$('#roadsettings').hidden=true;$('#districtsettings').hidden=category!=='district';cat.hidden=!!relocatingLot752;
  if(relocatingLot752){$('#lotsettings').hidden=false;updatePlacementUI();return;}
- if(category==='district'){for(let [id,[name,color]] of Object.entries(services)){let b=document.createElement('button');b.className=zoneMode===id?'active':'';b.innerHTML='<span class="ico" style="background:#'+color.toString(16)+'55">▧</span><span class="label">'+name+'<small>管轄・供給区域</small></span>';b.onclick=()=>{cancelPlacement();zoneMode=id;refreshZones();dist=Math.max(dist,8500);target.set(0,0,0);mode='orbit';showCatalog();toast('1マス=1km² · '+name+'エリア')};cat.append(b)}updatePlacementUI();return}
+ if(category==='district'){for(const [id,p] of Object.entries(profiles770)){
+  const b=document.createElement('button');b.className=zoneMode===id&&zoneLot770==null?'active':'';
+  b.innerHTML='<span class="ico" style="background:#'+p.color.toString(16)+'55">▧</span><span class="label">'+p.label+'</span>';
+  b.dataset.coverage770=id;b.onclick=()=>openCoverage770(id);cat.append(b);
+ }updatePlacementUI();return}
  if(category==='delete'){let b=document.createElement('button');b.textContent='▧ 敷地・道路を撤去';b.className=selected==='delete'?'active':'';b.onclick=()=>{selected=selected==='delete'?null:'delete';currentLayout=null;showCatalog();toast('撤去する敷地か道路をタップ')};cat.append(b);updatePlacementUI();return}
  for(let [id,d] of Object.entries(defs)){if(id==='avenue'||!catalogType759(id,category,d))continue;let b=document.createElement('button'),locked=d[2]>state.level;b.className=(selected===id?'active ':'')+(locked?'locked':'');if(facilityNotes759[id])b.title=facilityNotes759[id];b.innerHTML='<span class="ico">'+d[1]+'</span><span class="label">'+d[0]+'<small>'+(locked?'Lv.'+d[2]+'で解放':id==='walkway'?'幅5m・歩行者専用':d[6]==='road'?'車線数・通行方向を設定':moneyFmt(d[3]))+'</small></span>';b.onclick=()=>{if(locked){toast('Lv.'+d[2]+'で解放される');return}if(selected===id){if(placingLot())openPlanner();else cancelPlacement();return}beginConstruction(id)};cat.append(b)}
  if(placingRoad()){$('#roadsettings').hidden=false;updateRoadSettings();syncRoadProgress()}
@@ -6558,7 +6674,7 @@ function openPlanner(edit=null,initial=false){
  $('#planTitle').textContent=(edit?'再設計：':'敷地設計：')+defs[t][0];$('#planSubtitle').textContent=t==='parkingUnderground'?'地上に入口のみ・地下の深さを指定':t==='cityHall'?draftLayout.w+'m × '+draftLayout.d+'m ・ 地上5階（固定）':edit?'1マス＝1m × 1m ・ 寸法変更は右／下へ':'1マス＝1m × 1m ・ 外周まで建設可能';
  const isGarage=t==='parkingGarage',fixed=t==='cityHall'||t==='parkingUnderground';$('#paintTools').hidden=isGarage||fixed;$('#rectPaint').hidden=$('#brushPaint').hidden=$('#planFill').hidden=$('#planUndo').hidden=isGarage||fixed;if(isGarage||fixed)paintMode='pan';
  $('#width').min=$('#depth').min=planDimLimits('width')[0];$('#width').value=draftLayout.w;$('#depth').value=draftLayout.d;$('#width').max=planDimLimits('width')[1];$('#depth').max=planDimLimits('depth')[1];$('#width').disabled=$('#depth').disabled=$('#floors').disabled=fixed;$('#planMaxFit').hidden=!edit||fixed;$('#planParkFit').hidden=isGarage||fixed||defs[t][6]==='nature';
- $('#floors').value=draftFloors;$('#floors').min=planDimLimits('floors')[0];$('#floors').max=planDimLimits('floors')[1];$('#floorWrap').hidden=natureType(t)&&!isGarage;$('#zoneedit').hidden=!defs[t][7];$('#zonesize').value=draftZone;
+ $('#floors').value=draftFloors;$('#floors').min=planDimLimits('floors')[0];$('#floors').max=planDimLimits('floors')[1];$('#floorWrap').hidden=natureType(t)&&!isGarage;$('#zoneedit').hidden=true;$('#zonesize').value=draftZone;
  $('#planApply').textContent=edit?'変更を確定':'配置へ進む';planner.hidden=false;refreshPaintButtons();drawPlan();planViewport.scrollLeft=0;planViewport.scrollTop=0;requestAnimationFrame(()=>{if(!planner.hidden)drawPlan()});
 }
 $('#planExteriorSelect').onchange=e=>{const t=editingLot?.type||selected;draftExterior757=!editingLot&&e.target.value==='random'?'random':exteriorType757(t,e.target.value)?.[0]||'';syncExteriorPreview757(t);};
@@ -6911,10 +7027,10 @@ function place(x,z){if(relocatingLot752)return;
  {if(!currentLayout)return;const p=currentLayout;lotW=p.w;lotD=p.d;x=mapLotCenter(x,p.w);z=mapLotCenter(z,p.d);const c=cost(selected,p.w,p.d,currentFloors,p);if(!free(x,z,p.w,p.d)){toast('他の敷地や道路と重なっています');return}if(c>state.money){toast('資金が不足しています');return}const b=boundsOf(p);if(selected==='parkingLot'&&!parkingSpots(p).length){toast('駐車区画を指定してください');return}if(!natureType(selected)&&!b){toast('建物のマスを指定してください');return}const {autoPlace760,...record}=p;const built=addLot(selected,x,z,p.w,p.d,false,currentZone,b?.w||0,b?.d||0,currentFloors,record,currentExterior757,true,currentAuto758);state.money-=c;if(built.job758)hovered=false;toast(d[0]+(built.job758?'の工事を開始':'を配置した'))}
 
  refreshZones();updateUI();}
-function inspectRoad(r){inspectedLot=null;$('#inspectActions').hidden=true;$('#inspect').hidden=false;$('#inspectname').textContent='道路';const direction=r.outDx===1?'東':r.outDx===-1?'西':r.outDz===1?'南':'北';$('#inspectdata').innerHTML='道路幅 '+roadWidth(r).toFixed(2)+'m<br>全 '+laneCount(r)+'車線<br>車線幅 '+laneWidth(r).toFixed(2)+'m<br>'+(r.oneWay?'一方通行（'+direction+'向き）':'対面通行')}
+function inspectRoad(r){inspectedLot=null;$('#coverageLot770').hidden=true;$('#inspectActions').hidden=true;$('#inspect').hidden=false;$('#inspectname').textContent='道路';const direction=r.outDx===1?'東':r.outDx===-1?'西':r.outDz===1?'南':'北';$('#inspectdata').innerHTML='道路幅 '+roadWidth(r).toFixed(2)+'m<br>全 '+laneCount(r)+'車線<br>車線幅 '+laneWidth(r).toFixed(2)+'m<br>'+(r.oneWay?'一方通行（'+direction+'向き）':'対面通行')}
 let lotActivity=new Map(),trafficBudget=streetBudget(0);
 function snapshotVisits(){state.lotVisitors={...state.arrivals};state.arrivals={};state.visitorDay=state.date;}
-function inspect(o){inspectedLot=o;$('#inspectActions').hidden=false;$('#inspect').hidden=false;$('#inspectname').textContent=defs[o.type][0];let c=validLayout(o.layout,o.w,o.d)?useCounts(o.layout):null;let txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>敷地面積 '+fmt(o.w*o.d)+'m²<br>'+(c?'建築面積 '+fmt(c.B)+'m² / '+(o.floors||defaultFloors[o.type]||1)+'階<br>緑地 '+fmt(c.G)+'m²<br>駐車場 '+fmt(c.P)+'m²（'+parkingSpots(o.layout).length+'台）<br>農地 '+fmt(c.F)+'m²<br>舗装 '+fmt(c.S)+'m²<br>':(defaultFloors[o.type]?'建物 '+(o.bw||Math.round(o.w*.7))+'m × '+(o.bd||Math.round(o.d*.69))+'m / '+(o.floors||defaultFloors[o.type])+'階<br>':''))+'道路接続 '+(closeRoad(o)?'あり':'なし');if(o.type==='parkingGarage'&&c)txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>'+garageFloors(o.floors)+'階 ・ 収容 '+fmt(garageCapacity(o.layout,o.floors))+'台<br>各階 '+parkingSpots(o.layout).length+'台（スロープ除く）<br>道路接続 '+(closeRoad(o)?'あり':'なし'); if(o.job758)txt+='<br><strong id="buildProgress758">'+buildingStatus758(o)+'</strong>';
+function inspect(o){inspectedLot=o;const covKey=coverageKey770(o);$('#coverageLot770').hidden=!covKey;$('#inspectActions').hidden=false;$('#inspect').hidden=false;$('#inspectname').textContent=defs[o.type][0];let c=validLayout(o.layout,o.w,o.d)?useCounts(o.layout):null;let txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>敷地面積 '+fmt(o.w*o.d)+'m²<br>'+(c?'建築面積 '+fmt(c.B)+'m² / '+(o.floors||defaultFloors[o.type]||1)+'階<br>緑地 '+fmt(c.G)+'m²<br>駐車場 '+fmt(c.P)+'m²（'+parkingSpots(o.layout).length+'台）<br>農地 '+fmt(c.F)+'m²<br>舗装 '+fmt(c.S)+'m²<br>':(defaultFloors[o.type]?'建物 '+(o.bw||Math.round(o.w*.7))+'m × '+(o.bd||Math.round(o.d*.69))+'m / '+(o.floors||defaultFloors[o.type])+'階<br>':''))+'道路接続 '+(closeRoad(o)?'あり':'なし');if(o.type==='parkingGarage'&&c)txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>'+garageFloors(o.floors)+'階 ・ 収容 '+fmt(garageCapacity(o.layout,o.floors))+'台<br>各階 '+parkingSpots(o.layout).length+'台（スロープ除く）<br>道路接続 '+(closeRoad(o)?'あり':'なし'); if(o.job758)txt+='<br><strong id="buildProgress758">'+buildingStatus758(o)+'</strong>';
  if(o.growth758&&o.floors<o.growth758.goal)txt+='<br>自動増築：'+o.floors+'階 → 目標 '+o.growth758.goal+'階';
  if(housingType(o.type))txt+='<br>住宅の階数上限 '+HOME_FLOORS[o.type]+'階'+(o.floors>HOME_FLOORS[o.type]?'（既設は維持）':'');
  if(o.type==='apartment'&&o.layout?.roomPlan759)txt+='<br>１階あたり '+fmt(Math.min(o.layout.roomPlan759,Math.floor((c?.B||0)/30)))+'室';
@@ -6926,19 +7042,18 @@ function inspect(o){inspectedLot=o;$('#inspectActions').hidden=false;$('#inspect
  if(c&&(o.type==='parkingGarage'||o.type==='parkingLot')){const garage=o.type==='parkingGarage',p=o.layout,levels=garage?garageFloors(o.floors):1;
  const info=parkingAreaBreakdown(p,levels,garage?GARAGE_RAMP_W*(p.garageTurn%2===1?p.w:p.d):0);
  txt+='<br>駐車枠 '+fmt(info.bayArea)+'m²'+(garage?'<br>スロープ '+fmt(info.rampArea)+'m²・通路ほか '+fmt(info.extraArea)+'m²':info.laneArea!=null?'<br>車路 '+fmt(info.laneArea)+'m²・余り '+fmt(info.extraArea)+'m²':'<br>枠以外 '+fmt(info.extraArea)+'m²');
- }if(defs[o.type][7])txt+='<br>指定区域 '+o.zone+'km²<br>実際の割当 '+(assignments.get(defs[o.type][8])?.counts[o.id]||0)+'km²';else if(defs[o.type][6]==='home'||defs[o.type][6]==='business'){for(let [k,[v]] of Object.entries(services))txt+='<br>'+v+'：'+(coverageFor(o,k)?'供給・管轄内':'未整備')}const parkingNow=parkedCount749(o.id);if(c?.P||o.type==='parkingGarage'||o.type==='parkingLot'){const usable=townAccess.find(a=>a.o===o)?.bays.length||0;txt+='<br>駐車中 <span id="parkedNow">'+parkingNow+'</span> / 進入できる枠 '+fmt(usable)+'台';if(!usable)txt+='<br>駐車枠を道路か、道路につながる舗装に接してください';if(o.type==='parkingGarage'&&usable)txt+='<br><span id=garageUsage>'+garageFloorUsage754(o.id)+'</span>';}if(defs[o.type][6]==='home'&&parking749.unserved.has(o.id))txt+='<br>近隣で未確保の駐車枠 '+fmt(parking749.unserved.get(o.id))+'台';const flow=lotActivity.get(o.id)||describeLot(o);const prior=state.visitorDay==null?null:(state.lotVisitors?.[o.id]||0);if(education759[o.type]&&!unfinished758(o)){const school=citizenReport747().bySchool[o.id];if(school)txt+='<br>通学 '+fmt(school.enrolled)+' / 定員 '+fmt(school.seats)+'人'+(school.linked?'':'（道路未接続）');}if(facilityNotes759[o.type])txt+='<br>'+facilityNotes759[o.type];if(flow.floorArea)txt+='<br>延べ床面積 '+fmt(flow.floorArea)+'m²';txt+='<dl class="lot-activity"><div><dt>住んでいる人 / 定員</dt><dd>'+fmt(flow.residents||0)+' / '+fmt(flow.residentCapacity)+'人</dd></div><div><dt>働いている人 / 定員</dt><dd>'+fmt(flow.workers||0)+' / '+fmt(flow.jobs)+'人</dd></div><div><dt>来客（'+(prior==null?'集計前':'第'+fmt(state.visitorDay)+'日')+'）</dt><dd>'+(prior==null?'未集計':fmt(prior)+'人')+'</dd></div>'+(flow.visitCapacity?'<div><dt>来客受入目安 / 日</dt><dd>'+fmt(flow.visitCapacity)+'人</dd></div>':'')+'</dl>';$('#inspectdata').innerHTML=txt}
+ }if(covKey)txt+='<br>範囲の判定：'+profiles770[covKey].note;else if(defs[o.type][6]==='home'||defs[o.type][6]==='business'){for(let [k,[v]] of Object.entries(services)){
+  const row=lotReach770(o,k),rule=profiles770[k];txt+='<br>'+v+'：'+(row?rule.mode==='drive'?'範囲内（約'+Math.max(1,Math.ceil(row.cost/60))+'分）':'供給網に接続':'範囲外');
+ }}const parkingNow=parkedCount749(o.id);if(c?.P||o.type==='parkingGarage'||o.type==='parkingLot'){const usable=townAccess.find(a=>a.o===o)?.bays.length||0;txt+='<br>駐車中 <span id="parkedNow">'+parkingNow+'</span> / 進入できる枠 '+fmt(usable)+'台';if(!usable)txt+='<br>駐車枠を道路か、道路につながる舗装に接してください';if(o.type==='parkingGarage'&&usable)txt+='<br><span id=garageUsage>'+garageFloorUsage754(o.id)+'</span>';}if(defs[o.type][6]==='home'&&parking749.unserved.has(o.id))txt+='<br>近隣で未確保の駐車枠 '+fmt(parking749.unserved.get(o.id))+'台';const flow=lotActivity.get(o.id)||describeLot(o);const prior=state.visitorDay==null?null:(state.lotVisitors?.[o.id]||0);if(education759[o.type]&&!unfinished758(o)){const school=citizenReport747().bySchool[o.id];if(school)txt+='<br>通学 '+fmt(school.enrolled)+' / 定員 '+fmt(school.seats)+'人'+(school.linked?'':'（道路未接続）');}if(facilityNotes759[o.type])txt+='<br>'+facilityNotes759[o.type];if(flow.floorArea)txt+='<br>延べ床面積 '+fmt(flow.floorArea)+'m²';txt+='<dl class="lot-activity"><div><dt>住んでいる人 / 定員</dt><dd>'+fmt(flow.residents||0)+' / '+fmt(flow.residentCapacity)+'人</dd></div><div><dt>働いている人 / 定員</dt><dd>'+fmt(flow.workers||0)+' / '+fmt(flow.jobs)+'人</dd></div><div><dt>来客（'+(prior==null?'集計前':'第'+fmt(state.visitorDay)+'日')+'）</dt><dd>'+(prior==null?'未集計':fmt(prior)+'人')+'</dd></div>'+(flow.visitCapacity?'<div><dt>来客受入目安 / 日</dt><dd>'+fmt(flow.visitCapacity)+'人</dd></div>':'')+'</dl>';$('#inspectdata').innerHTML=txt}
 const modal=$('#modal'),modalSec=modal.querySelector('section'),helpMarkup=modalSec.innerHTML;function bindModal(){if(window.machiInstall&&$('#installapp'))$('#installapp').hidden=false;modalSec.querySelector('.close').onclick=()=>modal.hidden=true;let start=$('#start');if(start)start.onclick=()=>modal.hidden=true;let reset=$('#reset');if(reset)reset.onclick=()=>{if(confirm('今の街を消して、最初から始めますか？')){localStorage.removeItem(SAVE);location.reload()}}}
 function citizenReport747(){
- const rs=[...[...roads.values()].map(r=>({...r,edge:roadWidth(r)})),...[...walkMap759.values()].map(t=>({...t,edge:WALK_STEP,walkOnly:true}))];
+ const rs=coverageStreets770;
  const card=state.lots.map(o=>{
   const d=lotActivity.get(o.id)||describeLot(o),component=roadConnection(o);
   const needsAccess=component!=null&&(d.residents||!!education759[o.type])&&!unfinished758(o);
-  const p=needsAccess?(validLayout(o.layout,o.w,o.d)?o.layout:legacyTripLayout(o)):null;
-  const walk=p?lotAccess(o,p,rs,[]).walk:null;
-  const gate=walk?.road;
-  const access=walk?walk.local.reduce((len,v,i)=>{const w=i?walk.local[i-1]:walk.curb;return len+Math.hypot(v.x-w.x,v.z-w.z);},Math.hypot(walk.curb.x-gate.x,walk.curb.z-gate.z)):0;
+  const walk=needsAccess?accessPoint770(o,'walk'):null;
   return {id:o.id,x:o.x,z:o.z,kind:o.type,residents:d.residents||0,jobs:d.jobs,workers:d.workers||0,component,
-   jobConnected:component!=null,road:gate?key(gate.x,gate.z):null,access,
+   jobConnected:component!=null,road:walk?.key||null,access:walk?.access||0,
    seats:schoolPlaces759(o.type,d.floorArea)};
  });
  return assessNeeds({lots:card,roads:rs,step:STEP,walkLinks:walkNetwork759.links,roadLinks:roadGraph760().links});
@@ -6987,7 +7102,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
 function tickDay(){let m=metrics();state.money+=m.net;snapshotVisits();state.occupancy=nextActivity(state.lots,describeLot,roadConnection,state.occupancy);state.date++;updateBuildingGrowth758();updateUI();if(placingLot())updatePlacementUI();toast('日次収支 '+moneyFmt(m.net))}
 $('#claim').onclick=()=>{if($('#claim').disabled)return;let r=mission()[2];state.money+=r;state.mission++;state.level++;state.xp+=100;state.counts={};toast('レベル '+state.level+' にアップ！ 新しい建設施設を解放');showCatalog();updateUI()};
 $$('#categories button').forEach(b=>b.onclick=()=>{category=b.dataset.cat;cancelPlacement()});
-$('#rotate').onclick=rotatePlacement;$('#cancel').onclick=()=>{const o=relocatingLot752;cancelPlacement();if(o&&state.lots.includes(o))inspect(o);};$('#cleardistrict').onclick=()=>{zoneMode=null;refreshZones();showCatalog()};$('#closeinspect').onclick=()=>{inspectedLot=null;$('#inspect').hidden=true;};$('#save').onclick=()=>save(false);$('#help').onclick=()=>{modalSec.innerHTML=helpMarkup;bindModal();modal.hidden=false};
+$('#rotate').onclick=rotatePlacement;$('#cancel').onclick=()=>{const o=relocatingLot752;cancelPlacement();if(o&&state.lots.includes(o))inspect(o);};$('#cleardistrict').onclick=$('#closeCoverage770').onclick=closeCoverage770;$('#coverageLot770').onclick=()=>{if(inspectedLot)openCoverage770(coverageKey770(inspectedLot),inspectedLot);};$('#closeinspect').onclick=()=>{inspectedLot=null;$('#inspect').hidden=true;};$('#save').onclick=()=>save(false);$('#help').onclick=()=>{modalSec.innerHTML=helpMarkup;bindModal();modal.hidden=false};
 let addressDetail719=true;
 const lastCamera=new T.Vector3(Infinity,Infinity,Infinity),lastQuat=new T.Quaternion();
 function cam(){
@@ -7422,7 +7537,7 @@ function syncMapMode748(){
  const on=mode==='orbit'&&(rotate?touchMapRotate:moveMode);
  button.classList.toggle('active',on);button.setAttribute('aria-pressed',String(on));
 }
-function setMode(m){if(m==='street'&&relocatingLot752)cancelPlacement();mode=m;moveMode=false;touchMapRotate=false;if(m==='orbit'){az=0;elev=TOP_VIEW751;}$('#orbit').classList.toggle('active',m==='orbit');$('#street').classList.toggle('active',m==='street');$('#pan').classList.remove('active');$('#streetcontrols').hidden=m!=='street';if(m==='street'){restorePlacementView();const clear=chooseStreet661(Math.round(target.x),Math.round(target.z)+5);streetPos.set(clear.x,1.8,clear.z);heading=Math.PI;elev=.78;selected=null;resetRoadDraft766();currentLayout=null;hovered=false;ghost.visible=false;showCatalog()}syncMapMode748();}
+function setMode(m){if(m==='street'&&relocatingLot752)cancelPlacement();mode=m;moveMode=false;touchMapRotate=false;if(m==='orbit'){az=0;elev=TOP_VIEW751;}$('#orbit').classList.toggle('active',m==='orbit');$('#street').classList.toggle('active',m==='street');$('#pan').classList.remove('active');$('#streetcontrols').hidden=m!=='street';if(m==='street'){restorePlacementView();const clear=chooseStreet661(Math.round(target.x),Math.round(target.z)+5);streetPos.set(clear.x,1.8,clear.z);heading=Math.PI;elev=.78;selected=null;resetRoadDraft766();currentLayout=null;hovered=false;ghost.visible=false;showCatalog()}syncMapMode748();if(zoneMode)paintCoverage770();}
 $('#orbit').onclick=()=>setMode('orbit');$('#street').onclick=()=>setMode('street');$('#pan').onclick=()=>{const fromStreet=mode==='street';if(mode!=='orbit')setMode('orbit');if(touchMapUI&&touchExplore748()){if(!fromStreet)touchMapRotate=!touchMapRotate;}else moveMode=!moveMode;syncMapMode748();if(placingRoad())syncRoadProgress();if(placingLot())updatePlacementUI()};$('#plus').onclick=()=>dist=clamp(dist*.7,18,22000);$('#minus').onclick=()=>dist=clamp(dist*1.4,18,22000);$('#home').onclick=()=>{setMode('orbit');target.set(0,0,0);dist=240;elev=TOP_VIEW751;az=0;};$('#sun').onclick=()=>{state.minute=state.night?480:1200;refreshClock751(true);save();};$('#rain').onclick=()=>{state.rain=!state.rain;lighting();updateUI()};function lighting(){
  const night=state.night,rain=state.rain;
  scene.background.set(night?0x243142:rain?0x8798a3:0xaec4d1);scene.fog.color.copy(scene.background);

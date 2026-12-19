@@ -252,3 +252,10 @@ footer{padding-left:max(7px,calc(var(--safe-l) + 5px));padding-right:max(7px,cal
 .plan-rooms759 input{width:100%;min-width:40px;background:#10272e;color:#eef6ed;border:1px solid #526e72;border-radius:4px;font-size:16px;text-align:center}
 .plan-rooms759 small{font-size:10px;color:#b8d1c5}
 @media(max-width:430px){.plan-rooms759{gap:5px;grid-template-columns:5.6em minmax(100px,1fr) minmax(68px,auto)}.plan-rooms759 small{line-height:1.25}}
+
+#roadActions766{display:flex;gap:6px;align-items:center;margin-left:auto}
+#roadActions766 button{min-height:40px;white-space:nowrap}
+#roadCommit766.primary:not(:disabled){background:#cee8a4;color:#193026;font-weight:800}
+#roadCommit766:disabled,#roadBack766:disabled{opacity:.49}
+#roadGridStatus{margin:0;padding-top:3px;padding-bottom:3px}
+@media(max-width:700px){#roadsettings:has(#roadCommit766:not([hidden])) #roadMeasure{flex:1 1 25%}#roadActions766{flex:0 0 auto}}

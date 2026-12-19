@@ -50,7 +50,7 @@ export function roadCollisionBox(arms,node,width){
  for(const a of arms){l=Math.min(l,a.x-a.w/2);r=Math.max(r,a.x+a.w/2);t=Math.min(t,a.z-a.d/2);b=Math.max(b,a.z+a.d/2);}
  return {x:(l+r)*.5,z:(t+b)*.5,w:r-l,d:b-t};
 }
-export function planRoadMetres(a,b,roads,existing,width,flow=0){
+export function planRoadMetres(a,b,roads,existing,width,flow=0,extendEndpoints=true){
  const w=width;
  let arms=same(a,b)?[]:a.x===b.x||a.z===b.z?[[a,b]]:[[a,{x:b.x,z:a.z}],[{x:b.x,z:a.z},b]];
  if(!arms.length)return {parts:[],nodes:[],edges:existing,metres:0,blocked:false,changed:[]};
@@ -69,7 +69,7 @@ export function planRoadMetres(a,b,roads,existing,width,flow=0){
   }
   candidates.sort((a,b)=>a.gap-b.gap);return candidates[0]?.p||p;
  };
- arms=arms.map(([p,q],i)=>[i===0?extend(p,q):p,i===arms.length-1?extend(q,p):q]);
+ if(extendEndpoints)arms=arms.map(([p,q],i)=>[i===0?extend(p,q):p,i===arms.length-1?extend(q,p):q]);
  const nodeRefs=new Map(),added=[],parts=[],byPair=new Set(),changed=new Set();let blocked=false,metres=0;
  const use=(p,base=null)=>{const k=roadKey(p.x,p.z);if(!roads.has(k)&&!nodeRefs.has(k))nodeRefs.set(k,{x:p.x,z:p.z,base});return k;};
  for(const [p,q] of arms){

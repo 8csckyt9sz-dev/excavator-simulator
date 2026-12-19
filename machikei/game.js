@@ -1,4 +1,4 @@
-import {legacyRoadEdges,indexRoadEdges,driveRoadEdge,currentRoadArms,roadCollisionBox,planRoadMetres} from './road-metre.js?v=761';
+import {legacyRoadEdges,indexRoadEdges,driveRoadEdge,currentRoadArms,roadCollisionBox,planRoadMetres} from './road-metre.js?v=766';
 import {fitParkingLayout} from './parking-fit.js?v=761';
 import {WALK_STEP,walkSnap,walkBounds,walkGraph,planWalk,maxTwoLanes,arcadeBays} from './walkways.js?v=761';
 import {advanceClock,atNight,clockLabel,cityPhase,workCanDepart,workCanLeave,normalizeMinute,CLOCK_SPEEDS} from './city-time.js?v=751';
@@ -1139,6 +1139,7 @@ function roadGraph760(){
  roadIndexSize760=roads.size;roadIndexSource760=source;return roadIndex760=indexRoadEdges(roadEdges760(),roads);
 }
 const roadNeighbours760=r=>roadGraph760().links.get(key(r.x,r.z))||[];
+const needsGraphArt766=r=>r.meter760||roadNeighbours760(r).some(([b,e])=>e[2]!=null||Math.abs(b.x-r.x)+Math.abs(b.z-r.z)!==STEP);
 const gridCap762=(r,arm)=>({...arm,sign:-arm.sign,len:MAP_HALF,
  x:r.x-(arm.axis==='x'?arm.sign*MAP_HALF/2:0),z:r.z-(arm.axis==='z'?arm.sign*MAP_HALF/2:0),
  w:arm.axis==='x'?MAP_HALF:arm.width,d:arm.axis==='z'?MAP_HALF:arm.width});
@@ -1164,7 +1165,7 @@ function bendBoxes764(r,b){
 }
 const roadArms760=r=>{
  const arms=currentRoadArms(r,roadNeighbours760(r),roadWidth(r));
- return r.grid762&&arms.length===1?[...arms,gridCap762(r,arms[0])]:arms;
+ return (r.grid762||!r.meter760&&needsGraphArt766(r))&&arms.length===1?[...arms,gridCap762(r,arms[0])]:arms;
 };
 function pickRoad760(x,z){
  let best=null,dist=Infinity;
@@ -5460,7 +5461,7 @@ function laneWidth(r){return r.laneW||ROAD_LANE_W}
 function roadWidth(r){return laneCount(r)*laneWidth(r)+2*(r.side??(r.type==='avenue'?2:ROAD_SIDE))}
 function roadBounds(r,has=(x,z)=>roads.has(key(x,z))){
  const arms=roadArms760(r);
- if(r.meter760||junctionArms762(arms))return roadCollisionBox(arms,r,roadWidth(r));
+ if(needsGraphArt766(r)||junctionArms762(arms))return roadCollisionBox(arms,r,roadWidth(r));
  let ns=has(r.x,r.z-STEP)||has(r.x,r.z+STEP),ew=has(r.x-STEP,r.z)||has(r.x+STEP,r.z);
  if(!ns&&!ew){ns=!!r.outDz;ew=!ns}
  const rw=roadWidth(r);return {x:r.x,z:r.z,w:ns?Math.max(rw,ew?STEP:0):STEP,d:ew?Math.max(rw,ns?STEP:0):STEP}
@@ -5468,7 +5469,7 @@ function roadBounds(r,has=(x,z)=>roads.has(key(x,z))){
 function roadFootprints762(r){
  const a=roadArms760(r),bend=bendSpec764(a);
  if(bend)return a.map(v=>bendClipArm764(r,v,bend.h)).filter(v=>v.len>.001).concat(bendBoxes764(r,bend));
- return a.length&&(r.meter760||junctionArms762(a))?a:[roadBounds(r)];
+ return a.length&&(needsGraphArt766(r)||junctionArms762(a))?a:[roadBounds(r)];
 }
 function roadSettingsForCell(path,i,settings,reverse=false){
  const cur=path[i],before=path[i-1],after=path[i+1];
@@ -5858,7 +5859,7 @@ function flushRoadVisual713(limit=2){
 }
 function roadVisual(r){
  registerRoadVisual760(r.x,r.z);dirtyRoadVisual713(r.x,r.z);
- if(r.meter760||junctionArms762(roadArms760(r)))return metricVisual760(r);let k=key(r.x,r.z);let old=roadMeshes.get(k);if(old){roadGroup.remove(old);lamps.delete(old);}junctionSignals670.delete(k);let g=new T.Group();g.position.set(r.x,0,r.z);let n=roads.has(key(r.x,r.z-STEP)),s=roads.has(key(r.x,r.z+STEP)),e=roads.has(key(r.x+STEP,r.z)),w=roads.has(key(r.x-STEP,r.z));if(!n&&!s&&!e&&!w){if(r.outDz)n=s=true;else e=w=true}let ns=n||s,ew=e||w,lanes=laneCount(r),lw=laneWidth(r),rw=roadWidth(r),aw=lanes*lw;let sw=(rw-aw)/2;
+ if(needsGraphArt766(r)||junctionArms762(roadArms760(r)))return metricVisual760(r);let k=key(r.x,r.z);let old=roadMeshes.get(k);if(old){roadGroup.remove(old);lamps.delete(old);}junctionSignals670.delete(k);let g=new T.Group();g.position.set(r.x,0,r.z);let n=roads.has(key(r.x,r.z-STEP)),s=roads.has(key(r.x,r.z+STEP)),e=roads.has(key(r.x+STEP,r.z)),w=roads.has(key(r.x-STEP,r.z));if(!n&&!s&&!e&&!w){if(r.outDz)n=s=true;else e=w=true}let ns=n||s,ew=e||w,lanes=laneCount(r),lw=laneWidth(r),rw=roadWidth(r),aw=lanes*lw;let sw=(rw-aw)/2;
 
  const strip=(alongX)=>{
   const span=ns&&ew?Math.max(0,(STEP-aw)/2):STEP;
@@ -5987,9 +5988,15 @@ function metricVisual760(r){
   bx(g,asphalt,a.x-r.x,.075,a.z-r.z,a.w,.119,a.d,false);
   const keep=Math.min(len,reach(along?'z':'x'));
   const outLength=len-keep,outMid=mid+a.sign*keep*.5;
+  for(const sign of [-1,1]){
+   // A T's closed side keeps a continuous sidewalk; only actual mouths interrupt it.
+   const opens=junction&&all.some(q=>q.axis!==a.axis&&q.sign===sign);
+   const trim=opens?keep:0,span=len-trim,at=mid+a.sign*trim*.5;
+   if(span<=.035)continue;
+   if(side>=.44)streetShoulder(g,along,at,span,sign,asph,side,junction);
+   else paintAt(along,at,.16,sign*(asph/2+side/2),span,side,concrete);
+  }
   if(outLength>.035){
-   if(side>=.44)for(const sign of [-1,1])streetShoulder(g,along,outMid,outLength,sign,asph,side,junction);
-   else for(const sign of [-1,1])paintAt(along,outMid,.16,sign*(asph/2+side/2),outLength,side,concrete);
    for(let i=0;i<=lanes;i++){
     const edge=i===0||i===lanes,center=lanes%2===0&&i===lanes/2&&!r.oneWay,p=-asph/2+i*asph/lanes;
     const mark=edge||center?outLength:Math.min(3.4,outLength*.73);
@@ -5998,7 +6005,9 @@ function metricVisual760(r){
   }
   if(junction&&len>=2.6){
    const stripe=Math.min(1.3,len*.27),at=a.sign*Math.min(len-stripe/2-.08,reach(along?'z':'x')+.76);
-   for(let z=-asph/2+.45;z<asph/2;z+=1.05)paintAt(along,at,.176,z,stripe,.44,roadPaint);
+   const clear=all.filter(q=>q.axis!==a.axis).reduce((v,q)=>Math.max(v,q.width*.5-Math.min(q.width*.21,baseSide)),0);
+   if(Math.abs(at)-stripe/2>clear+.13)
+    for(let z=-asph/2+.45;z<asph/2;z+=1.05)paintAt(along,at,.176,z,stripe,.44,roadPaint);
   }
  }
  // A two-arm corner is a curve, not an intersection and needs no crosswalk.
@@ -6034,6 +6043,74 @@ if(saved){const rs=state.roads.slice(),ls=state.lots.slice();state.roads=[];stat
 let roadSettings={lanes:2,laneW:ROAD_LANE_W,side:ROAD_SIDE,oneWay:false,reverse:false};let selected=null,category='road',zoneMode=null,roadStart=null,lotW=12,lotD=16,zoneSize=0,preview=null,hover=new T.Vector3(),hovered=false,ghost=new T.Mesh(boxGeo,new T.MeshBasicMaterial({color:0xa7eaaa,transparent:true,opacity:.45,depthWrite:false}));ghost.visible=false;ghost.position.y=.22;scene.add(ghost);
 const roadPreview=new T.Group();roadPreview.visible=false;scene.add(roadPreview);
 const placingRoad=()=>defs[selected]?.[6]==='road'&&mode==='orbit';
+const placingVehicleRoad766=()=>placingRoad()&&selected!=='walkway';
+let roadPick766=null,roadEnd766=null,roadEndReady766=false;
+function resetRoadDraft766(){
+ roadPick766=roadStart=roadEnd766=null;roadEndReady766=false;roadPreviewKey='';
+}
+function touchRoadAnchor766(p){
+ const snap=streetPoint762(p.x,p.z);
+ let best=null,score=Infinity;
+ for(const [a,b,,w] of roadEdges766()){
+  const loX=Math.min(a.x,b.x),hiX=Math.max(a.x,b.x),loZ=Math.min(a.z,b.z),hiZ=Math.max(a.z,b.z);
+  const q={x:clamp(snap.x,loX,hiX),z:clamp(snap.z,loZ,hiZ)};
+  const cross=a.z===b.z?'z':'x',along=cross==='x'?'z':'x';
+  if(Math.abs(q[cross]-p[cross])>w/2+.22||Math.abs(q[along]-p[along])>w/2+.22)continue;
+  const d=Math.hypot(q.x-p.x,q.z-p.z);
+  if(d<score){best=q;score=d;}
+ }
+ return best||snap;
+}
+let cached766=null,cachedRoadSource766=null;
+function roadEdges766(){
+ const edges=roadGraph760();
+ if(edges===cachedRoadSource766)return cached766;
+ cachedRoadSource766=edges;cached766=[];
+ for(const [k,a] of roads)for(const [b,e] of edges.links.get(k)||[])if(k===e[0])cached766.push([a,b,e[2],e[3]||roadWidth(a)]);
+ return cached766;
+}
+function dragRoad766(p,g){
+ if(!roadStart||!g||!p)return;
+ const dx=p.x-g.down.x,dz=p.z-g.down.z;
+ if(!g.axis){
+  const ax=Math.abs(dx),az=Math.abs(dz);
+  if(Math.max(ax,az)<1.15)return;
+  // Lock the axis once the movement clearly leaves the start point.
+  if(Math.abs(ax-az)<.45&&Math.max(ax,az)<3.5)return;
+  g.axis=ax>=az?'x':'z';
+ }
+ const axis=g.axis,across=axis==='x'?'z':'x',from=roadStart[axis],raw=mapMetre(p[axis]);
+ let at=raw,best=Infinity;
+ for(const [a,b,,w] of roadEdges766()){
+  if(a[axis]!==b[axis])continue;
+  if(roadStart[across]<Math.min(a[across],b[across])||roadStart[across]>Math.max(a[across],b[across]))continue;
+  const gap=Math.abs(a[axis]-p[axis]);
+  if(gap>w/2+.30||gap>=best||Math.sign(a[axis]-from)!==Math.sign(raw-from))continue;
+  at=a[axis];best=gap;
+ }
+ const q={...roadStart,[axis]:at};
+ if(!roadEnd766||roadEnd766.x!==q.x||roadEnd766.z!==q.z){roadEnd766=q;roadPreviewKey='';}
+}
+function roadBack766(){
+ if(!placingVehicleRoad766()||!roadStart)return;
+ if(roadEnd766){roadEnd766=null;roadEndReady766=false;}
+ else {roadPick766=roadStart;roadStart=null;}
+ roadPreviewKey='';refreshRoadPreview();
+}
+function roadPrice766(plan){return Math.round(plan.metres/10*defs.road[3]*roadWidth(roadSettings)/10)}
+function roadOK766(plan){return !!(plan?.metres&&canBuildRoad(plan)&&roadPrice766(plan)<=state.money)}
+function roadAction766(){
+ if(!placingVehicleRoad766()||moveMode)return;
+ if(!roadStart){
+  if(!roadPick766)return;
+  roadStart={...roadPick766};roadEnd766=null;roadEndReady766=false;roadPreviewKey='';refreshRoadPreview();return;
+ }
+ if(!roadEnd766||!roadEndReady766)return;
+ const plan=roadPlan(roadStart,roadEnd766);
+ if(!roadOK766(plan)){roadPreviewKey='';refreshRoadPreview();return;}
+ connectRoadPlan760(plan);state.money-=roadPrice766(plan);
+ resetRoadDraft766();hovered=false;refreshZones();updateUI();refreshRoadPreview();toast(plan.metres+'mの道路を整備');
+}
 function makeRoadPin(color,inner,outer){
  const material=new T.MeshBasicMaterial({color,transparent:true,opacity:.96,depthWrite:false,depthTest:false,toneMapped:false});
  const pin=new T.Mesh(new T.RingGeometry(inner,outer,32),material);
@@ -6046,7 +6123,15 @@ function syncRoadProgress(plan,footBlocked=false){
   p.textContent=moveMode?'地図移動中':!roadStart?'① 歩道の始点をタップ':!plan?'② 終点をタップ':footBlocked?'最大2列、または他の敷地と重なっています':plan.length?'② 終点をタップで確定 ・ '+plan.length*WALK_STEP+'m':'新しく敷けるマスなし';return;
  }
  const progress=$('#roadGridStatus');if(!progress)return;
- progress.textContent=moveMode?'地図移動中':!roadStart?'① 始点のマスをタップ':!plan?'② 終点のマスをタップ':!plan.length?'② 終点を選び直す（新設なし）':!canBuildRoad(plan)?'② 終点を選び直す（敷地と重複）':'② 終点をタップで確定 ・ '+(plan.metres??plan.length*STEP)+'m';
+ const action=$('#roadCommit766'),back=$('#roadBack766');
+ action.textContent=roadStart?'道路を設置':'始点を決定';
+ action.disabled=moveMode||(roadStart?!roadEndReady766||!roadOK766(plan):!roadPick766);
+ back.disabled=moveMode||!roadStart;
+ const msg=moveMode?'地図移動中':!roadStart?roadPick766?'① 始点を確認して「始点を決定」':'① 地図をタップして始点を選ぶ':
+  !roadEnd766?'② 黄色の始点から指でまっすぐ伸ばす':!plan?.metres?'新しく敷ける区間がありません':
+  !canBuildRoad(plan)?'この区間は道路・歩道・敷地と重なっています':roadPrice766(plan)>state.money?'資金が不足しています':
+  (roadEndReady766?'③ 道路を設置 ・ ':'② 指を離すと終点 ・ ')+plan.metres+'m';
+ if(progress.textContent!==msg)progress.textContent=msg;
 }
 
 const roadPreviewPlane762=new T.PlaneGeometry(1,1);roadPreviewPlane762.rotateX(-Math.PI/2);
@@ -6060,21 +6145,21 @@ function refreshRoadPreview(){
  roadOriginPin.visible=gridOn&&!!roadStart;
  if(roadOriginPin.visible)roadOriginPin.position.set(roadStart.x,.44,roadStart.z);
  roadTargetPin.visible=active;
- roadPreview.visible=roadPreviewEdge762.visible=active;ghost.visible=false;if(!active){if(roadPreviewKey)roadPreviewKey='';return}
+ roadPreview.visible=roadPreviewEdge762.visible=active;ghost.visible=false;if(!active){if(roadPreviewKey)roadPreviewKey='';if(gridOn&&selected!=='walkway')syncRoadProgress();return}
  const footMode=selected==='walkway';
  const cursor=hovered?hover:target;
- let end=footMode?{x:walkAnchor765(cursor.x),z:walkAnchor765(cursor.z)}:streetPoint762(cursor.x,cursor.z);const start=roadStart||end;
+ let end=footMode?{x:walkAnchor765(cursor.x),z:walkAnchor765(cursor.z)}:roadStart?(roadEnd766||roadStart):(roadPick766||streetPoint762(cursor.x,cursor.z));const start=roadStart||end;
  const foot=footMode?planWalk(start,end,walkMap759):null;
  if(foot)end=foot.end;
  roadTargetPin.position.set(end.x,.44,end.z);
- const cacheKey=JSON.stringify([selected,!!roadStart,start,end,roadSettings,roads.size,walkMap759.size,state.lots.length]);
+ const cacheKey=JSON.stringify([selected,!!roadStart,!!roadPick766,roadEndReady766,start,end,roadSettings,roads.size,walkMap759.size,state.lots.length]);
  if(cacheKey===roadPreviewKey)return;roadPreviewKey=cacheKey;for(const old of roadPreview.children)old.dispose?.();roadPreview.clear();
  const plan=foot?foot.additions.map(v=>({v,bounds:walkBounds(v)})):roadPlan(start,end);
  const waiting=!!roadStart&&end.x===start.x&&end.z===start.z;
  const w=footMode?WALK_STEP:roadWidth(roadSettings),goal={...end,w,d:w};
- const valid=foot?canBuildWalk759(foot.additions):plan.length?canBuildRoad(plan):free(end.x,end.z,w,w,true);
+ const valid=foot?canBuildWalk759(foot.additions):plan.metres?roadOK766(plan):free(end.x,end.z,w,w,true);
  roadTargetPin.material.color.set(valid?0xc8ef9b:0xff7967);
- if(waiting)syncRoadProgress();else syncRoadProgress(plan,!!foot&&!valid);
+ if(foot&&waiting)syncRoadProgress();else syncRoadProgress(plan,!!foot&&!valid);
  roadPreviewEdge762.position.set(goal.x,.33,goal.z);roadPreviewEdge762.scale.set(w,1,w);
  roadPreviewEdge762.material.color.set(valid?0xe6ffc2:0xffa194);
  const parts=plan.length?plan:[{bounds:goal}];
@@ -6160,10 +6245,10 @@ function showCatalog(){syncMapMode748();let cat=$('#catalog');cat.replaceChildre
  if(placingLot())$('#lotsettings').hidden=false;updatePlacementUI();
 }
 const roadPanel=document.createElement('div');roadPanel.id='roadsettings';roadPanel.hidden=true;
-roadPanel.innerHTML='<div id="roadLaneControl"><button id="laneMinus" aria-label="車線を減らす">−</button><div><strong id="laneCount"></strong><small>車線数（合計）</small></div><button id="lanePlus" aria-label="車線を増やす">＋</button></div><div id="roadDirection" role="group" aria-label="通行方向"><button id="twoWay" aria-pressed="true">対面通行</button><button id="oneWay" aria-pressed="false">一方通行</button></div><button id="roadReverse" hidden aria-label="一方通行の方向反転">始点 → 終点</button><div id="roadMeasure"><b id="roadtotal"></b><small id="roadDetail"></small></div><button id="cancelroad">取消</button><p id="roadGridStatus" aria-live="polite">① 始点のマスをタップ</p>';
+roadPanel.innerHTML='<div id="roadLaneControl"><button id="laneMinus" aria-label="車線を減らす">−</button><div><strong id="laneCount"></strong><small>車線数（合計）</small></div><button id="lanePlus" aria-label="車線を増やす">＋</button></div><div id="roadDirection" role="group" aria-label="通行方向"><button id="twoWay" aria-pressed="true">対面通行</button><button id="oneWay" aria-pressed="false">一方通行</button></div><button id="roadReverse" hidden aria-label="一方通行の方向反転">始点 → 終点</button><div id="roadMeasure"><b id="roadtotal"></b><small id="roadDetail"></small></div><div id="roadActions766"><button id="roadBack766" type="button">戻る</button><button id="cancelroad" type="button">取消</button><button id="roadCommit766" class="primary" type="button" disabled>始点を決定</button></div><p id="roadGridStatus" aria-live="polite">① 地図をタップして始点を選ぶ</p>';
 $('#lotsettings').before(roadPanel);
 function updateRoadSettings(){
- const foot=selected==='walkway';$('#roadLaneControl').hidden=$('#roadDirection').hidden=foot;
+ const foot=selected==='walkway';$('#roadLaneControl').hidden=$('#roadDirection').hidden=$('#roadBack766').hidden=$('#roadCommit766').hidden=foot;
  if(foot){$('#roadReverse').hidden=true;$('#roadtotal').textContent='幅 '+WALK_STEP+'m';$('#roadDetail').textContent='歩行者専用 ・ 横に最大2列';return;}
  const one=roadSettings.oneWay;
  roadSettings.lanes=one?clamp(Math.round(roadSettings.lanes),1,8):clamp(Math.round(roadSettings.lanes/2)*2,2,8);
@@ -6177,7 +6262,7 @@ function updateRoadSettings(){
 }
 $('#laneMinus').onclick=()=>{roadSettings.lanes-=roadSettings.oneWay?1:2;updateRoadSettings()};$('#lanePlus').onclick=()=>{roadSettings.lanes+=roadSettings.oneWay?1:2;updateRoadSettings()};
 $('#twoWay').onclick=()=>{roadSettings.oneWay=false;roadSettings.reverse=false;updateRoadSettings()};$('#oneWay').onclick=()=>{roadSettings.oneWay=true;updateRoadSettings()};
-$('#roadReverse').onclick=()=>{roadSettings.reverse=!roadSettings.reverse;updateRoadSettings()};$('#cancelroad').onclick=()=>cancelPlacement();
+$('#roadReverse').onclick=()=>{roadSettings.reverse=!roadSettings.reverse;updateRoadSettings()};$('#cancelroad').onclick=()=>cancelPlacement();$('#roadBack766').onclick=roadBack766;$('#roadCommit766').onclick=roadAction766;
 // v5 plot editor: a persistent 1m mask, separate from map camera and from placement confirmation.
 let currentLayout=null,currentFloors=1,currentZone=0,draftLayout=null,draftFloors=1,draftZone=0,editingLot=null,inspectedLot=null,relocatingLot752=null,initialPlan=false;
 let planBrush='B',paintMode='rect',planHistory=[],gridZoom=1,gridDrag=null;
@@ -6483,14 +6568,14 @@ function nudgePlacement(dx,dz){if(!placingLot()||!hovered)return;setPlacementAnc
  for(const [id,x,z] of [['#nudgeLeft',-1,0],['#nudgeRight',1,0],['#nudgeUp',0,-1],['#nudgeDown',0,1]])$(id).onclick=()=>nudgePlacement(x,z);
  function rotatePlacement(){if(!placingLot()||relocatingLot752||['cityHall','parkingUnderground'].includes(selected))return;currentLayout=selected==='parkingGarage'?rotateGarage(currentLayout):selected==='parkingLot'?rotateSurfaceParking(currentLayout):rotateLayout(currentLayout);if(parkingTemplate760){parkingTemplate760=rotateLayout(parkingTemplate760);parkingPosition760='';if(hovered)queueParkingFit760();}lotW=currentLayout.w;lotD=currentLayout.d;updatePreviewTexture();if(hovered)setPlacementAnchor(hover.x,hover.z);updatePlacementUI()}
 function beginConstruction(id){
- if(relocatingLot752)cancelPlacement();parkingTemplate760=null;parkingPosition760='';clearTimeout(parkingFitTimer760);currentExterior757=exteriorGroup757(id)?'random':'';currentAuto758=canGrow(id);selected=id;roadStart=null;zoneMode=null;refreshZones();const def=defs[id];moveMode=false;$('#pan').classList.remove('active');hovered=false;
+ if(relocatingLot752)cancelPlacement();parkingTemplate760=null;parkingPosition760='';clearTimeout(parkingFitTimer760);currentExterior757=exteriorGroup757(id)?'random':'';currentAuto758=canGrow(id);selected=id;resetRoadDraft766();zoneMode=null;refreshZones();const def=defs[id];moveMode=false;$('#pan').classList.remove('active');hovered=false;
  if(def[6]==='road'){currentLayout=null;if(!placementView)placementView={az,elev};setMode('orbit');az=0;elev=1.535;dist=Math.min(dist,260);showCatalog();updateWorldGrid();return}
  currentLayout=id==='parkingUnderground'?{...createLayout(def[4],def[5],'G'),undergroundDepth760:DEFAULT_PARKING_DEPTH}:id==='parkingGarage'?garageLayout(def[4],def[5]):id==='parkingLot'?{...createLayout(def[4],def[5],'S'),parkingAuto:false}:createLayout(def[4],def[5],defaultUse(id));if(education759[id])currentLayout=paintRect(paintRect(createLayout(def[4],def[5],'G'),{x:3,z:3},{x:def[4]-4,z:def[5]-4},'S'),{x:6,z:6},{x:def[4]-7,z:id==='school'?17:Math.max(17,Math.floor(def[5]*.58))},'B');if(id==='apartment')currentLayout=apartmentLayout759(APARTMENT_DEFAULT_ROOMS);if(id==='danchi'){
   const yard=paintRect(createLayout(def[4],def[5],'G'),{x:2,z:1},{x:def[4]-3,z:def[5]-2},'S');
   currentLayout=paintRect(paintRect(yard,{x:4,z:3},{x:def[4]-5,z:11},'B'),{x:4,z:17},{x:def[4]-5,z:def[5]-5},'B');
  }currentFloors=HOME_FLOORS[id]||defaultFloors[id]||1;currentZone=def[7]||0;lotW=currentLayout.w;lotD=currentLayout.d;zoneSize=currentZone;configurePlacementCamera();updatePreviewTexture();showCatalog();openPlanner(null,true);
 }
-function cancelPlacement(){parkingTemplate760=null;parkingPosition760='';clearTimeout(parkingFitTimer760);restorePlacementView();relocatingLot752=null;roadPreviewEdge762.visible=roadPreview.visible=placementGrid.visible=roadOriginPin.visible=roadTargetPin.visible=false;selected=null;currentLayout=null;hovered=false;roadStart=null;ghost.visible=false;planOverlay.visible=planOutline.visible=false;moveMode=false;$('#pan').classList.remove('active');showCatalog()}
+function cancelPlacement(){parkingTemplate760=null;parkingPosition760='';clearTimeout(parkingFitTimer760);restorePlacementView();relocatingLot752=null;roadPreviewEdge762.visible=roadPreview.visible=placementGrid.visible=roadOriginPin.visible=roadTargetPin.visible=false;selected=null;currentLayout=null;hovered=false;resetRoadDraft766();ghost.visible=false;planOverlay.visible=planOutline.visible=false;moveMode=false;$('#pan').classList.remove('active');showCatalog()}
 function gridCell(e){const r=planCanvas.getBoundingClientRect();return {x:clamp(Math.floor((e.clientX-r.left)/r.width*draftLayout.w),0,draftLayout.w-1),z:clamp(Math.floor((e.clientY-r.top)/r.height*draftLayout.d),0,draftLayout.d-1)}}
 function gridPair(){const [a,b]=[...gridPointers.values()];return {cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,d:Math.max(8,Math.hypot(a.x-b.x,a.y-b.y))}}
 planCanvas.addEventListener('pointerdown',e=>{
@@ -6616,7 +6701,7 @@ function free(x,z,w,d,road=false,ignore=null){for(const t of walkMap759.values()
 function roadGraphPoint762(k){const [x,z]=k.split(',').map(Number);return {x,z}}
 function roadPlan(a,b){
  const flow=roadSettings.oneWay?(roadSettings.reverse?-1:1):0;
- const plan=planRoadMetres(a,b,roads,roadEdges760(),roadWidth(roadSettings),flow);
+ const plan=planRoadMetres(a,b,roads,roadEdges760(),roadWidth(roadSettings),flow,false);
  const preview=plan.parts.map(bounds=>({bounds}));
  const addedNodes=new Map(plan.nodes.map(p=>[key(p.x,p.z),p]));
  const degree=new Map();
@@ -6680,17 +6765,8 @@ function place(x,z){if(relocatingLot752)return;
  if(walk&&!selected){inspectWalk759(walk);return;}
  if(walk&&selected==='delete'){walkMap759.delete(walkKey765);state.walkways=state.walkways.filter(t=>key(t.x,t.z)!==walkKey765);reorientWalkShops759([walk]);refreshZones();updateUI();toast('歩道を撤去した');return;}if(selected==='delete'){let o=state.lots.find(o=>Math.abs(x-o.x)<=o.w/2&&Math.abs(z-o.z)<=o.d/2);if(o){forgetLotVisual717(lotMeshes.get(o.id));lotGroup.remove(lotMeshes.get(o.id));lotMeshes.delete(o.id);state.lots=state.lots.filter(v=>v!==o);if(state.lotVisitors)delete state.lotVisitors[o.id];if(state.arrivals)delete state.arrivals[o.id];toast('撤去した')}else{const r=pickRoad760(x,z);if(r){removeRoadMetre760(r);toast('道路を撤去した')}}refreshZones();updateUI();return}
  if(!selected){let o=state.lots.find(o=>Math.abs(x-o.x)<=o.w/2&&Math.abs(z-o.z)<=o.d/2);if(o)inspect(o);else{const r=pickRoad760(x,z);if(r)inspectRoad(r)}return}
- let d=defs[selected];if(d[6]==='road'){
- let b=streetPoint762(x,z);if(!roadStart){roadStart=b;roadPreviewKey='';syncRoadProgress();return}
- updateRoadSettings();const plan=roadPlan(roadStart,b),rw=roadWidth(roadSettings),c=Math.round(plan.metres/10*defs.road[3]*rw/10);
- if(!plan.length){toast('新しく敷けるマスがありません');return}
- if(!canBuildRoad(plan)){toast('敷地・歩道・並行する道路と重なっています');return}
- if(c>state.money){toast('資金が不足しています');return}
- connectRoadPlan760(plan);
- state.money-=c;roadStart=null;hovered=false;syncRoadProgress();toast(plan.metres+'mの道路を整備')
-}
-
- else {if(!currentLayout)return;const p=currentLayout;lotW=p.w;lotD=p.d;x=mapLotCenter(x,p.w);z=mapLotCenter(z,p.d);const c=cost(selected,p.w,p.d,currentFloors,p);if(!free(x,z,p.w,p.d)){toast('他の敷地や道路と重なっています');return}if(c>state.money){toast('資金が不足しています');return}const b=boundsOf(p);if(selected==='parkingLot'&&!parkingSpots(p).length){toast('駐車区画を指定してください');return}if(!natureType(selected)&&!b){toast('建物のマスを指定してください');return}const {autoPlace760,...record}=p;const built=addLot(selected,x,z,p.w,p.d,false,currentZone,b?.w||0,b?.d||0,currentFloors,record,currentExterior757,true,currentAuto758);state.money-=c;if(built.job758)hovered=false;toast(d[0]+(built.job758?'の工事を開始':'を配置した'))}
+ let d=defs[selected];if(d[6]==='road')return;
+ {if(!currentLayout)return;const p=currentLayout;lotW=p.w;lotD=p.d;x=mapLotCenter(x,p.w);z=mapLotCenter(z,p.d);const c=cost(selected,p.w,p.d,currentFloors,p);if(!free(x,z,p.w,p.d)){toast('他の敷地や道路と重なっています');return}if(c>state.money){toast('資金が不足しています');return}const b=boundsOf(p);if(selected==='parkingLot'&&!parkingSpots(p).length){toast('駐車区画を指定してください');return}if(!natureType(selected)&&!b){toast('建物のマスを指定してください');return}const {autoPlace760,...record}=p;const built=addLot(selected,x,z,p.w,p.d,false,currentZone,b?.w||0,b?.d||0,currentFloors,record,currentExterior757,true,currentAuto758);state.money-=c;if(built.job758)hovered=false;toast(d[0]+(built.job758?'の工事を開始':'を配置した'))}
 
  refreshZones();updateUI();}
 function inspectRoad(r){inspectedLot=null;$('#inspectActions').hidden=true;$('#inspect').hidden=false;$('#inspectname').textContent='道路';const direction=r.outDx===1?'東':r.outDx===-1?'西':r.outDz===1?'南':'北';$('#inspectdata').innerHTML='道路幅 '+roadWidth(r).toFixed(2)+'m<br>全 '+laneCount(r)+'車線<br>車線幅 '+laneWidth(r).toFixed(2)+'m<br>'+(r.oneWay?'一方通行（'+direction+'向き）':'対面通行')}
@@ -7204,7 +7280,7 @@ function syncMapMode748(){
  const on=mode==='orbit'&&(rotate?touchMapRotate:moveMode);
  button.classList.toggle('active',on);button.setAttribute('aria-pressed',String(on));
 }
-function setMode(m){if(m==='street'&&relocatingLot752)cancelPlacement();mode=m;moveMode=false;touchMapRotate=false;if(m==='orbit'){az=0;elev=TOP_VIEW751;}$('#orbit').classList.toggle('active',m==='orbit');$('#street').classList.toggle('active',m==='street');$('#pan').classList.remove('active');$('#streetcontrols').hidden=m!=='street';if(m==='street'){restorePlacementView();const clear=chooseStreet661(Math.round(target.x),Math.round(target.z)+5);streetPos.set(clear.x,1.8,clear.z);heading=Math.PI;elev=.78;selected=null;roadStart=null;currentLayout=null;hovered=false;ghost.visible=false;showCatalog()}syncMapMode748();}
+function setMode(m){if(m==='street'&&relocatingLot752)cancelPlacement();mode=m;moveMode=false;touchMapRotate=false;if(m==='orbit'){az=0;elev=TOP_VIEW751;}$('#orbit').classList.toggle('active',m==='orbit');$('#street').classList.toggle('active',m==='street');$('#pan').classList.remove('active');$('#streetcontrols').hidden=m!=='street';if(m==='street'){restorePlacementView();const clear=chooseStreet661(Math.round(target.x),Math.round(target.z)+5);streetPos.set(clear.x,1.8,clear.z);heading=Math.PI;elev=.78;selected=null;resetRoadDraft766();currentLayout=null;hovered=false;ghost.visible=false;showCatalog()}syncMapMode748();}
 $('#orbit').onclick=()=>setMode('orbit');$('#street').onclick=()=>setMode('street');$('#pan').onclick=()=>{const fromStreet=mode==='street';if(mode!=='orbit')setMode('orbit');if(touchMapUI&&touchExplore748()){if(!fromStreet)touchMapRotate=!touchMapRotate;}else moveMode=!moveMode;syncMapMode748();if(placingRoad())syncRoadProgress();if(placingLot())updatePlacementUI()};$('#plus').onclick=()=>dist=clamp(dist*.7,18,22000);$('#minus').onclick=()=>dist=clamp(dist*1.4,18,22000);$('#home').onclick=()=>{setMode('orbit');target.set(0,0,0);dist=240;elev=TOP_VIEW751;az=0;};$('#sun').onclick=()=>{state.minute=state.night?480:1200;refreshClock751(true);save();};$('#rain').onclick=()=>{state.rain=!state.rain;lighting();updateUI()};function lighting(){
  const night=state.night,rain=state.rain;
  scene.background.set(night?0x243142:rain?0x8798a3:0xaec4d1);scene.fog.color.copy(scene.background);
@@ -7232,18 +7308,26 @@ canvas.addEventListener('pointerdown',e=>{
    const grabbed=v&&hovered&&Math.abs(v.x-hover.x)<=currentLayout.w/2&&Math.abs(v.z-hover.z)<=currentLayout.d/2;
    gesture={kind:'lot',dx:grabbed?hover.x-v.x:0,dz:grabbed?hover.z-v.z:0,grabbed};
   }
+  else if(placingVehicleRoad766()&&!moveMode&&e.button!==2){
+   if(!roadStart)gesture={kind:'roadPick766',down:v};
+   else if(v&&Math.hypot(v.x-roadStart.x,v.z-roadStart.z)<=Math.max(4,roadWidth(roadSettings)/2+.8)){
+    gesture={kind:'roadDraw766',down:v,oldEnd:roadEnd766,oldReady:roadEndReady766,axis:null};
+   }else gesture={kind:'roadMiss766'};
+  }
   else if(selected&&defs[selected]?.[6]==='road'&&!moveMode&&e.button!==2){gesture={kind:'road'};if(v){hover.copy(v);hovered=true}}
   else gesture={kind:'camera',panTouch:e.pointerType==='touch'&&touchExplore748()&&!touchMapRotate};
- }else{touchMoved=true;if(gesture?.kind==='road'&&anchorBefore){hover.set(anchorBefore.x,0,anchorBefore.z);hovered=anchorBefore.visible;if(placingLot())updatePlacementUI()}gesture={kind:'multi'};const a=[...pointers.values()];last={d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};}
+ }else{touchMoved=true;if(gesture?.kind==='roadDraw766'){roadEnd766=gesture.oldEnd;roadEndReady766=gesture.oldReady;roadPreviewKey='';}if(gesture?.kind==='road'&&anchorBefore){hover.set(anchorBefore.x,0,anchorBefore.z);hovered=anchorBefore.visible;if(placingLot())updatePlacementUI()}gesture={kind:'multi'};const a=[...pointers.values()];last={d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};}
 });
 canvas.addEventListener('pointermove',e=>{
  let p=pointers.get(e.pointerId);if(!p){if(!placingLot()){const v=mapPoint(e);if(v){hover.copy(v);hovered=true}}return}
  let dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
- const firstDrag=!touchMoved&&Math.hypot(p.x-p.ox,p.y-p.oy)>(gesture?.kind==='lot'?p.slop:4);
+ const firstDrag=!touchMoved&&Math.hypot(p.x-p.ox,p.y-p.oy)>(['lot','roadPick766','roadDraw766'].includes(gesture?.kind)?p.slop:4);
  if(firstDrag){touchMoved=true;if(gesture?.panTouch){dx=p.x-p.ox;dy=p.y-p.oy;}}
  if(pointers.size>=2){const a=[...pointers.values()],distance=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),cx=(a[0].x+a[1].x)/2,cy=(a[0].y+a[1].y)/2;if(last){moveCameraGround(last.x,last.y,cx,cy,dist*last.d/Math.max(8,distance))}last={d:distance,x:cx,y:cy};gesture={kind:'multi'};return}
  if(gesture?.kind==='multi')return;
  if(gesture?.kind==='lot'){if(touchMoved){const v=mapPoint(e);if(v)dragPlacementAnchor755(v.x+gesture.dx,v.z+gesture.dz);}return}
+ if(gesture?.kind==='roadDraw766'){if(touchMoved){const v=mapPoint(e);if(v){roadEndReady766=false;dragRoad766(v,gesture);}}return}
+ if(gesture?.kind==='roadPick766'||gesture?.kind==='roadMiss766')return;
  if(gesture?.kind==='road'){const v=mapPoint(e);if(v){hover.copy(v);hovered=true}return}
  if(touchMoved){if(mode==='street'){heading-=dx*.008;elev=clamp(elev+dy*.006,.25,1.35)}else if(gesture?.panTouch&&!moveMode){dragMap748(e.clientX-dx,e.clientY-dy,e.clientX,e.clientY);}
   else if(moveMode||e.buttons===2){moveCameraGround(e.clientX-dx,e.clientY-dy,e.clientX,e.clientY,dist)}else{az-=dx*.006;elev=TOP_VIEW751;}}
@@ -7273,12 +7357,17 @@ canvas.addEventListener('pointerup',e=>{
  if(pointers.size===1&&gesture?.kind!=='multi'&&mode==='orbit'){
    const v=mapPoint(e);
    if(gesture?.kind==='lot'&&v){if(touchMoved)dragPlacementAnchor755(v.x+gesture.dx,v.z+gesture.dz);else if(!gesture.grabbed)setPlacementAnchor(v.x,v.z);}
+   else if(gesture?.kind==='roadPick766'){
+    if(!touchMoved&&gesture.down){roadPick766=touchRoadAnchor766(gesture.down);roadPreviewKey='';refreshRoadPreview();}
+   }else if(gesture?.kind==='roadDraw766'){
+    if(touchMoved&&v){dragRoad766(v,gesture);roadEndReady766=!!gesture.axis;roadPreviewKey='';refreshRoadPreview();}
+   }else if(gesture?.kind==='roadMiss766'){if(!touchMoved)toast('黄色の始点からドラッグしてください');}
    else if(!placingLot()&&!touchMoved&&!moveMode&&v&&e.button!==2){hover.copy(v);hovered=true;place(v.x,v.z)}
  }
  pointers.delete(e.pointerId);if(!pointers.size){gesture=null;last=null;anchorBefore=null}
-});for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{pointers.delete(e.pointerId);if(!pointers.size){gesture=null;last=null;anchorBefore=null}});
+});for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(pointers.has(e.pointerId)&&gesture?.kind==='roadDraw766'){roadEnd766=gesture.oldEnd;roadEndReady766=gesture.oldReady;roadPreviewKey='';}pointers.delete(e.pointerId);if(!pointers.size){gesture=null;last=null;anchorBefore=null}});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('wheel',e=>{e.preventDefault();dist=clamp(dist*Math.exp(e.deltaY*.001),18,22000)},{passive:false});
-addEventListener('keydown',e=>{if(!planner.hidden){if(e.key==='Escape')closePlanner();return}if(['INPUT','TEXTAREA'].includes(document.activeElement.tagName))return;let k={w:'up',a:'left',s:'down',d:'right',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(k){if(placingLot()&&!moveMode&&e.key.startsWith('Arrow')){nudgePlacement(k==='left'?-1:k==='right'?1:0,k==='up'?-1:k==='down'?1:0)}else keys.add(k);e.preventDefault()}if(e.key==='Escape'){if(!planner.hidden)closePlanner();else cancelPlacement()}if(e.key==='Enter'&&placingLot()&&planner.hidden)confirmPlacement()});addEventListener('keyup',e=>{let k={w:'up',a:'left',s:'down',d:'right',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(k)keys.delete(k)});
+addEventListener('keydown',e=>{if(!planner.hidden){if(e.key==='Escape')closePlanner();return}if(['INPUT','TEXTAREA'].includes(document.activeElement.tagName))return;let k={w:'up',a:'left',s:'down',d:'right',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(k){if(placingLot()&&!moveMode&&e.key.startsWith('Arrow')){nudgePlacement(k==='left'?-1:k==='right'?1:0,k==='up'?-1:k==='down'?1:0)}else keys.add(k);e.preventDefault()}if(e.key==='Escape'){if(!planner.hidden)closePlanner();else cancelPlacement()}if(e.key==='Enter'&&planner.hidden){if(placingLot())confirmPlacement();else if(placingVehicleRoad766())roadAction766()}});addEventListener('keyup',e=>{let k={w:'up',a:'left',s:'down',d:'right',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(k)keys.delete(k)});
 const scaleLabel=document.createElement('div');scaleLabel.id='scale';scaleLabel.textContent='20 × 20 km / 400km²';$('#game').append(scaleLabel);
 const cars=[],rimMat=mat(0x939b9f,.38,.65),headlamp=mat(0xe7e8d9,.13,.24);
 // Metre-scaled fleet. Each silhouette has its own body, greenhouse and bumpers;

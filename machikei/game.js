@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,snapCenter} from './layout.js';
+import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,snapCenter} from './layout.js?v=51';
 import {HDRLoader} from './vendor/HDRLoader.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {EffectComposer} from './vendor/postprocessing/EffectComposer.js';
@@ -204,9 +204,14 @@ function buildGridLot(o){
  const isNature=defs[o.type][6]==='nature',c=useCounts(p),b=boundsOf(p),rects=rectangles(p,'B'),edges=perimeter(p),glazed=['office','tower'].includes(o.type),home=o.type==='house';
  // A continuous base is the parcel; all four land uses cover the exact grid area.
  bx(g,gravelmat,0,.012,0,p.w,.10,p.d,false);
- for(const kind of ['G','P','S'])for(const r of rectangles(p,kind)){
- const x=r.x+r.w/2-p.w/2,z=r.z+r.d/2-p.d/2,material=kind==='G'?(o.type==='field'?fieldMats[n%5]:grassy):kind==='P'?asphalt:concrete;
+ for(const kind of ['G','P','F','S'])for(const r of rectangles(p,kind)){
+ const x=r.x+r.w/2-p.w/2,z=r.z+r.d/2-p.d/2,material=kind==='G'?grassy:kind==='P'?asphalt:kind==='F'?fieldMats[1]:concrete;
  bx(g,material,x,.10,z,r.w,.10,r.d,false);
+ if(kind==='F'){
+   // Soil occupies every painted metre; crop rows remain completely inside the farm cells.
+   const crop=fieldMats[0];
+   for(let row=.5;row<r.w;row+=1)bx(g,crop,r.x+row-p.w/2,.23,z,.42,.20,Math.max(.22,r.d-.20),false);
+ }
  if(kind==='G'&&o.type!=='field'&&r.w>=4&&r.d>=4){
   const step=o.type==='park'||o.type==='tree'?6:10;
   for(let xx=2;xx<=r.w-2;xx+=step)for(let zz=2;zz<=r.d-2;zz+=step)tree(g,r.x+xx-p.w/2,r.z+zz-p.d/2,.43+(n%3)*.04);
@@ -341,12 +346,29 @@ function updateRoadSettings(){roadSettings={lanes:clamp(Math.round(+$('#lanes').
 $('#lanes').oninput=$('#lanew').oninput=$('#sidewalk').oninput=updateRoadSettings;$('#cancelroad').onclick=()=>cancelPlacement();
 // v5 plot editor: a persistent 1m mask, separate from map camera and from placement confirmation.
 let currentLayout=null,currentFloors=1,currentZone=0,draftLayout=null,draftFloors=1,draftZone=0,editingLot=null,inspectedLot=null,initialPlan=false;
-let planBrush='B',paintMode='rect',planHistory=[],gridZoom=1,gridDrag=null;
+let planBrush='B',paintMode='rect',planHistory=[],gridZoom=1,gridDrag=null;const gridPointers=new Map();
 const planner=$('#planner'),planCanvas=$('#planGrid'),planViewport=$('#planGridViewport'),planCtx=planCanvas.getContext('2d');
 const planTextureCanvas=document.createElement('canvas'),planTexture=new T.CanvasTexture(planTextureCanvas);planTexture.colorSpace=T.SRGBColorSpace;planTexture.magFilter=T.NearestFilter;planTexture.minFilter=T.NearestFilter;planTexture.generateMipmaps=false;
 const planOverlay=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:planTexture,transparent:true,opacity:.78,depthWrite:false,depthTest:false,side:T.DoubleSide,toneMapped:false}));planOverlay.rotation.x=-Math.PI/2;planOverlay.visible=false;planOverlay.renderOrder=1000;scene.add(planOverlay);
 const planOutline=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1,.04,1)),new T.LineBasicMaterial({color:0xf1f7ed,depthTest:false,transparent:true,opacity:1}));planOutline.renderOrder=1002;planOutline.visible=false;scene.add(planOutline);
+// Placement guides are real-world metre lines, not a screen-space grid.
+const placementGrid=new T.Group();
+function worldGuide(step,color,opacity){
+ const span=300,half=span/2,vertices=[];
+ for(let i=-half;i<=half;i+=step){vertices.push(i,0,-half,i,0,half,-half,0,i,half,0,i)}
+ const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+ const lines=new T.LineSegments(geo,new T.LineBasicMaterial({color,transparent:true,opacity,depthTest:false,depthWrite:false,toneMapped:false}));lines.renderOrder=990+step;lines.frustumCulled=false;placementGrid.add(lines);return lines;
+}
+const metreGuide=worldGuide(1,0xedf8f3,.24),fiveGuide=worldGuide(5,0xf4fff5,.58);placementGrid.visible=false;placementGrid.frustumCulled=false;scene.add(placementGrid);
+let placementView=null;
+function updateWorldGrid(){
+ placementGrid.visible=placingLot()&&planner.hidden;if(!placementGrid.visible)return;
+ placementGrid.position.set(Math.round(target.x/5)*5,.32,Math.round(target.z/5)*5);metreGuide.visible=dist<220;
+ fiveGuide.visible=dist<1500;
+}
+function restorePlacementView(){if(placementView){az=placementView.az;elev=placementView.elev;placementView=null}}
 const natureType=t=>defs[t]?.[6]==='nature';
+const defaultUse=t=>t==='field'?'F':natureType(t)?'G':'B';
 const floorMax=t=>t==='house'?3:['apartment','mansion','office','tower'].includes(t)?60:4;
 const placingLot=()=>!!(selected&&selected!=='delete'&&defs[selected]?.[6]!=='road'&&currentLayout&&mode==='orbit');
 function planUndoPush(p=draftLayout){if(!p)return;let last=planHistory.at(-1);if(last&&last.w===p.w&&last.d===p.d&&last.cells===p.cells)return;planHistory.push({...p});if(planHistory.length>30)planHistory.shift()}
@@ -370,28 +392,32 @@ function drawPlan(){
  $('#planCapacity').textContent=c.P?'駐車区画 '+parkingSpots(p).length+'台（2.5 × 5m）':'';
  $('#planCost').textContent=editingLot?'配置変更':moneyFmt(cost(t,p.w,p.d));
  $('#planUndo').disabled=!planHistory.length;$('#planApply').disabled=!natureType(t)&&c.B===0;
- $('#planMessage').textContent=$('#planApply').disabled?'建物のマスを1つ以上指定してください。':paintMode==='pan'?'ドラッグで図面を移動。塗るには色か範囲を選択。':'色を選んでタップ・ドラッグ。1マス＝1m²。';
+ $('#planMessage').textContent=$('#planApply').disabled?'建物のマスを1つ以上指定してください。':paintMode==='pan'?'ドラッグで図面を移動。塗るには色か範囲を選択。':'タップ・ドラッグで塗る。2本指で拡大・移動。';
 }
 function setDraft(p,record=true){if(record)planUndoPush();draftLayout=p;$('#width').value=p.w;$('#depth').value=p.d;drawPlan()}
-function resizeDraft(){if(!draftLayout||editingLot)return;const w=clamp(Math.round(Number($('#width').value)||draftLayout.w),1,60),d=clamp(Math.round(Number($('#depth').value)||draftLayout.d),1,60);if(w!==draftLayout.w||d!==draftLayout.d)setDraft(resizeLayout(draftLayout,w,d,natureType(selected)?'G':'B'));else{$('#width').value=w;$('#depth').value=d;drawPlan()}}
+function resizeDraft(){if(!draftLayout||editingLot)return;const w=clamp(Math.round(Number($('#width').value)||draftLayout.w),1,60),d=clamp(Math.round(Number($('#depth').value)||draftLayout.d),1,60);if(w!==draftLayout.w||d!==draftLayout.d)setDraft(resizeLayout(draftLayout,w,d,defaultUse(selected)));else{$('#width').value=w;$('#depth').value=d;drawPlan()}}
 function openPlanner(edit=null,initial=false){
  initialPlan=initial;editingLot=edit;const t=edit?.type||selected;if(!t||t==='delete'||defs[t][6]==='road')return;
- if(edit){const w=Math.round(edit.w),d=Math.round(edit.d);if(validLayout(edit.layout,w,d))draftLayout={...edit.layout};else{draftLayout=createLayout(w,d,'G');if(!natureType(t)){let bw=clamp(Math.round(edit.bw||edit.w*.7),1,w),bd=clamp(Math.round(edit.bd||edit.d*.69),1,d),x=Math.floor((w-bw)/2),z=Math.floor((d-bd)/2);draftLayout=paintRect(draftLayout,{x,z},{x:x+bw-1,z:z+bd-1},'B')}}draftFloors=edit.floors||defaultFloors[t]||1;draftZone=edit.zone||defs[t][7]||1}
+ if(edit){const w=Math.round(edit.w),d=Math.round(edit.d);if(validLayout(edit.layout,w,d))draftLayout={...edit.layout};else{draftLayout=createLayout(w,d,t==='field'?'F':'G');if(!natureType(t)){let bw=clamp(Math.round(edit.bw||edit.w*.7),1,w),bd=clamp(Math.round(edit.bd||edit.d*.69),1,d),x=Math.floor((w-bw)/2),z=Math.floor((d-bd)/2);draftLayout=paintRect(draftLayout,{x,z},{x:x+bw-1,z:z+bd-1},'B')}}draftFloors=edit.floors||defaultFloors[t]||1;draftZone=edit.zone||defs[t][7]||1}
  else{draftLayout={...currentLayout};draftFloors=currentFloors;draftZone=currentZone||defs[t][7]||1}
- planBrush=natureType(t)?'G':'B';paintMode='rect';gridZoom=1;planHistory=[];gridDrag=null;
+ planBrush=defaultUse(t);paintMode='rect';gridZoom=1;planHistory=[];gridDrag=null;gridPointers.clear();
  $('#planTitle').textContent=(edit?'再設計：':'敷地設計：')+defs[t][0];$('#planSubtitle').textContent='1マス＝1m × 1m ・ 外周まで建設可能';
  $('#width').value=draftLayout.w;$('#depth').value=draftLayout.d;$('#width').disabled=$('#depth').disabled=!!edit;
  $('#floors').value=draftFloors;$('#floors').max=floorMax(t);$('#floorWrap').hidden=natureType(t);$('#zoneedit').hidden=!defs[t][7];$('#zonesize').value=draftZone;
  $('#planApply').textContent=edit?'変更を確定':'配置へ進む';planner.hidden=false;refreshPaintButtons();drawPlan();planViewport.scrollLeft=0;planViewport.scrollTop=0;requestAnimationFrame(()=>{if(!planner.hidden)drawPlan()});
 }
-function closePlanner(){const cancel=initialPlan;initialPlan=false;planner.hidden=true;editingLot=null;draftLayout=null;gridDrag=null;if(cancel)cancelPlacement();else showCatalog()}
+function closePlanner(){const cancel=initialPlan;initialPlan=false;planner.hidden=true;editingLot=null;draftLayout=null;gridDrag=null;gridPointers.clear();if(cancel)cancelPlacement();else showCatalog()}
 function updatePreviewTexture(){
  if(!currentLayout)return;const p=currentLayout,k=6;planTextureCanvas.width=p.w*k;planTextureCanvas.height=p.d*k;const ctx=planTextureCanvas.getContext('2d');
  for(let z=0;z<p.d;z++)for(let x=0;x<p.w;x++){ctx.fillStyle=USES[p.cells[z*p.w+x]].world;ctx.fillRect(x*k,z*k,k,k)}
  ctx.strokeStyle='rgba(14,32,34,.62)';ctx.lineWidth=1;ctx.beginPath();for(let x=0;x<=p.w;x++){ctx.moveTo(x*k,0);ctx.lineTo(x*k,p.d*k)}for(let z=0;z<=p.d;z++){ctx.moveTo(0,z*k);ctx.lineTo(p.w*k,z*k)}ctx.stroke();planTexture.needsUpdate=true;
 }
-function setPlacementAnchor(x,z){if(!placingLot())return;hover.set(snapCenter(x,currentLayout.w),0,snapCenter(z,currentLayout.d));hovered=true;updatePlacementUI()}
-function configurePlacementCamera(){setMode('orbit');moveMode=false;$('#pan').classList.remove('active');dist=Math.min(dist,Math.max(85,Math.max(currentLayout.w,currentLayout.d)*5.4));hovered=false;$('#hint').textContent='敷地を指で移動 → ここに建設';}
+function setPlacementAnchor(x,z){if(!placingLot())return;const nx=snapCenter(x,currentLayout.w),nz=snapCenter(z,currentLayout.d);if(hovered&&hover.x===nx&&hover.z===nz)return;hover.set(nx,0,nz);hovered=true;updatePlacementUI()}
+function configurePlacementCamera(){
+ if(!placementView)placementView={az,elev};setMode('orbit');moveMode=false;$('#pan').classList.remove('active');
+ az=0;elev=1.535;dist=Math.min(dist,Math.max(50,Math.max(currentLayout.w,currentLayout.d)*3.4));hovered=false;
+ $('#hint').textContent='1マス1m ・ 敷地をドラッグ';
+}
 function commitPlanner(){
  if(!draftLayout)return;
  if(!editingLot)resizeDraft();
@@ -399,31 +425,51 @@ function commitPlanner(){
  draftFloors=clamp(Math.round(+$('#floors').value||defaultFloors[t]||1),1,floorMax(t));draftZone=clamp(Math.round(+$('#zonesize').value||defs[t][7]||1),1,400);
  if(editingLot){const o=editingLot,old=lotMeshes.get(o.id);lotGroup.remove(old);const b=boundsOf(draftLayout);o.layout={...draftLayout};o.bw=b?.w||0;o.bd=b?.d||0;o.floors=draftFloors;if(defs[t][7])o.zone=draftZone;buildLot(o);planner.hidden=true;editingLot=null;draftLayout=null;refreshZones();updateUI();inspect(o);toast('敷地の配置を更新した');return}
  currentLayout={...draftLayout};lotW=currentLayout.w;lotD=currentLayout.d;currentFloors=draftFloors;currentZone=draftZone;zoneSize=currentZone;
- planner.hidden=true;initialPlan=false;draftLayout=null;updatePreviewTexture();if(!hovered)configurePlacementCamera();else setPlacementAnchor(hover.x,hover.z);showCatalog();updatePlacementUI();
+ planner.hidden=true;initialPlan=false;draftLayout=null;gridPointers.clear();gridDrag=null;updatePreviewTexture();if(!hovered){configurePlacementCamera();setPlacementAnchor(target.x,target.z)}else setPlacementAnchor(hover.x,hover.z);showCatalog();updatePlacementUI();
 }
 function updatePlacementUI(){
- let active=placingLot();$('#game').classList.toggle('placing',active);if(!active){planOverlay.visible=false;planOutline.visible=false;return}
+ let active=placingLot();$('#game').classList.toggle('placing',active);if(!active){planOverlay.visible=false;planOutline.visible=false;placementGrid.visible=false;return}
  const p=currentLayout,c=useCounts(p),price=cost(selected,p.w,p.d);lotW=p.w;lotD=p.d;
  $('#area').textContent=p.w+'×'+p.d+'m ・ '+fmt(p.w*p.d)+'m² / 建物 '+fmt(c.B)+'m² / '+moneyFmt(price);
  let valid=hovered&&free(hover.x,hover.z,p.w,p.d)&&state.money>=price&&(natureType(selected)||c.B>0);
- const status=$('#placeStatus');status.textContent=!hovered?'設置したい位置に指を置き、そのままドラッグ':!free(hover.x,hover.z,p.w,p.d)?'道路・他の敷地と重複：赤枠を移動':state.money<price?'資金不足':moveMode?'地図移動中：移動ボタンでもどる':'設置可能 ・ ここに建設で確定';status.classList.toggle('invalid',hovered&&!valid);
- $('#placeConfirm').disabled=!valid;
+ const status=$('#placeStatus');status.textContent=!hovered?'地図の1mグリッドをタップ・ドラッグ':!free(hover.x,hover.z,p.w,p.d)?'道路・他の敷地と重複：赤枠を移動':state.money<price?'資金不足':moveMode?'地図移動中：移動ボタンでもどる':'設置可能 ・ 矢印で1m調整';status.classList.toggle('invalid',hovered&&!valid);
+ $('#placeConfirm').disabled=!valid;for(const id of ['#nudgeLeft','#nudgeRight','#nudgeUp','#nudgeDown'])$(id).disabled=!hovered;updateWorldGrid();
  planOverlay.visible=planOutline.visible=hovered;planOverlay.position.set(hover.x,.30,hover.z);planOverlay.scale.set(p.w,p.d,1);planOverlay.material.color.set(valid?0xffffff:0xffa49a);
  planOutline.position.set(hover.x,.35,hover.z);planOutline.scale.set(p.w,1,p.d);planOutline.material.color.set(valid?0xf0ffe7:0xff4545);planOverlay.material.opacity=valid?.78:.85;
 }
 function confirmPlacement(){if(!placingLot()||!hovered){toast('先に敷地の位置を選んでください');return}place(hover.x,hover.z);updatePlacementUI()}
-function rotatePlacement(){if(!placingLot())return;currentLayout=rotateLayout(currentLayout);lotW=currentLayout.w;lotD=currentLayout.d;updatePreviewTexture();if(hovered)setPlacementAnchor(hover.x,hover.z);updatePlacementUI()}
+function nudgePlacement(dx,dz){if(!placingLot()||!hovered)return;setPlacementAnchor(hover.x+dx,hover.z+dz)}
+ for(const [id,x,z] of [['#nudgeLeft',-1,0],['#nudgeRight',1,0],['#nudgeUp',0,-1],['#nudgeDown',0,1]])$(id).onclick=()=>nudgePlacement(x,z);
+ function rotatePlacement(){if(!placingLot())return;currentLayout=rotateLayout(currentLayout);lotW=currentLayout.w;lotD=currentLayout.d;updatePreviewTexture();if(hovered)setPlacementAnchor(hover.x,hover.z);updatePlacementUI()}
 function beginConstruction(id){
  selected=id;roadStart=null;zoneMode=null;refreshZones();const def=defs[id];moveMode=false;$('#pan').classList.remove('active');hovered=false;
- if(def[6]==='road'){currentLayout=null;roadSettings={lanes:id==='avenue'?4:2,laneW:3.25,side:id==='avenue'?2:2.75};$('#lanes').value=roadSettings.lanes;$('#lanew').value=roadSettings.laneW;$('#sidewalk').value=roadSettings.side;updateRoadSettings();if(mode!=='orbit')setMode('orbit');toast('道路の始点と終点をタップ');showCatalog();return}
- currentLayout=createLayout(def[4],def[5],natureType(id)?'G':'B');currentFloors=defaultFloors[id]||1;currentZone=def[7]||0;lotW=currentLayout.w;lotD=currentLayout.d;zoneSize=currentZone;configurePlacementCamera();updatePreviewTexture();showCatalog();openPlanner(null,true);
+ if(def[6]==='road'){restorePlacementView();currentLayout=null;roadSettings={lanes:id==='avenue'?4:2,laneW:3.25,side:id==='avenue'?2:2.75};$('#lanes').value=roadSettings.lanes;$('#lanew').value=roadSettings.laneW;$('#sidewalk').value=roadSettings.side;updateRoadSettings();if(mode!=='orbit')setMode('orbit');toast('道路の始点と終点をタップ');showCatalog();return}
+ currentLayout=createLayout(def[4],def[5],defaultUse(id));currentFloors=defaultFloors[id]||1;currentZone=def[7]||0;lotW=currentLayout.w;lotD=currentLayout.d;zoneSize=currentZone;configurePlacementCamera();updatePreviewTexture();showCatalog();openPlanner(null,true);
 }
-function cancelPlacement(){selected=null;currentLayout=null;hovered=false;roadStart=null;ghost.visible=false;planOverlay.visible=planOutline.visible=false;moveMode=false;$('#pan').classList.remove('active');showCatalog()}
+function cancelPlacement(){restorePlacementView();selected=null;currentLayout=null;hovered=false;roadStart=null;ghost.visible=false;planOverlay.visible=planOutline.visible=false;moveMode=false;$('#pan').classList.remove('active');showCatalog()}
 function gridCell(e){const r=planCanvas.getBoundingClientRect();return {x:clamp(Math.floor((e.clientX-r.left)/r.width*draftLayout.w),0,draftLayout.w-1),z:clamp(Math.floor((e.clientY-r.top)/r.height*draftLayout.d),0,draftLayout.d-1)}}
-planCanvas.addEventListener('pointerdown',e=>{if(!draftLayout||gridDrag)return;e.preventDefault();planCanvas.setPointerCapture(e.pointerId);if(paintMode==='pan'){gridDrag={id:e.pointerId,pan:true,x:e.clientX,y:e.clientY,l:planViewport.scrollLeft,t:planViewport.scrollTop};return}
- const a=gridCell(e);planUndoPush();gridDrag={id:e.pointerId,base:{...draftLayout},a,last:a};draftLayout=paintRect(draftLayout,a,a,planBrush);drawPlan()});
-planCanvas.addEventListener('pointermove',e=>{if(!gridDrag||gridDrag.id!==e.pointerId)return;e.preventDefault();if(gridDrag.pan){planViewport.scrollLeft=gridDrag.l-(e.clientX-gridDrag.x);planViewport.scrollTop=gridDrag.t-(e.clientY-gridDrag.y);return}const cell=gridCell(e);if(cell.x===gridDrag.last.x&&cell.z===gridDrag.last.z)return;draftLayout=paintMode==='rect'?paintRect(gridDrag.base,gridDrag.a,cell,planBrush):paintLine(draftLayout,gridDrag.last,cell,planBrush);gridDrag.last=cell;drawPlan()});
-for(const ev of ['pointerup','pointercancel','lostpointercapture'])planCanvas.addEventListener(ev,e=>{if(gridDrag?.id===e.pointerId)gridDrag=null});
+function gridPair(){const [a,b]=[...gridPointers.values()];return {cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,d:Math.max(8,Math.hypot(a.x-b.x,a.y-b.y))}}
+planCanvas.addEventListener('pointerdown',e=>{
+ if(!draftLayout)return;e.preventDefault();planCanvas.setPointerCapture(e.pointerId);gridPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(gridPointers.size>1){
+   if(gridDrag?.base){draftLayout=gridDrag.base;planHistory.length=gridDrag.historyStart;drawPlan()}
+   gridDrag={multi:true,pair:gridPair()};return
+ }
+ if(paintMode==='pan'){gridDrag={id:e.pointerId,pan:true,x:e.clientX,y:e.clientY,l:planViewport.scrollLeft,t:planViewport.scrollTop};return}
+ const a=gridCell(e),historyStart=planHistory.length;planUndoPush();gridDrag={id:e.pointerId,base:{...draftLayout},historyStart,a,last:a};draftLayout=paintRect(draftLayout,a,a,planBrush);drawPlan()
+});
+planCanvas.addEventListener('pointermove',e=>{
+ if(!gridDrag||!gridPointers.has(e.pointerId))return;e.preventDefault();gridPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(gridPointers.size>=2){
+   const old=gridDrag.pair||gridPair(),next=gridPair(),r=planCanvas.getBoundingClientRect(),ux=(old.cx-r.left)/r.width,uz=(old.cy-r.top)/r.height;
+   gridZoom=clamp(gridZoom*next.d/old.d,1,5);drawPlan();const nr=planCanvas.getBoundingClientRect();
+   planViewport.scrollLeft+=nr.left+ux*nr.width-next.cx;planViewport.scrollTop+=nr.top+uz*nr.height-next.cy;gridDrag={multi:true,pair:next};return
+ }
+ if(gridDrag.multi||gridDrag.id!==e.pointerId)return;
+ if(gridDrag.pan){planViewport.scrollLeft=gridDrag.l-(e.clientX-gridDrag.x);planViewport.scrollTop=gridDrag.t-(e.clientY-gridDrag.y);return}
+ const cell=gridCell(e);if(cell.x===gridDrag.last.x&&cell.z===gridDrag.last.z)return;draftLayout=paintMode==='rect'?paintRect(gridDrag.base,gridDrag.a,cell,planBrush):paintLine(draftLayout,gridDrag.last,cell,planBrush);gridDrag.last=cell;drawPlan()
+});
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])planCanvas.addEventListener(ev,e=>{gridPointers.delete(e.pointerId);if(!gridPointers.size)gridDrag=null;else if(gridPointers.size>=2&&gridDrag?.multi)gridDrag.pair=gridPair()});
 $$('[data-use]').forEach(b=>b.onclick=()=>{if(b.disabled)return;planBrush=b.dataset.use;if(paintMode==='pan')paintMode='rect';refreshPaintButtons();drawPlan()});
 for(const [id,m] of [['#rectPaint','rect'],['#brushPaint','brush'],['#gridPan','pan']])$(id).onclick=()=>{paintMode=m;refreshPaintButtons();drawPlan()};
 $('#gridPlus').onclick=()=>{gridZoom=Math.min(5,gridZoom*1.4);drawPlan()};$('#gridMinus').onclick=()=>{gridZoom=Math.max(1,gridZoom/1.4);drawPlan()};
@@ -442,7 +488,7 @@ function place(x,z){if(selected==='delete'){let o=state.lots.find(o=>Math.abs(x-
  else {if(!currentLayout)return;const p=currentLayout;lotW=p.w;lotD=p.d;x=snapCenter(x,p.w);z=snapCenter(z,p.d);const c=cost(selected,p.w,p.d);if(!free(x,z,p.w,p.d)){toast('他の敷地や道路と重なっています');return}if(c>state.money){toast('資金が不足しています');return}const b=boundsOf(p);if(!natureType(selected)&&!b){toast('建物のマスを指定してください');return}addLot(selected,x,z,p.w,p.d,false,currentZone,b?.w||0,b?.d||0,currentFloors,{...p});state.money-=c;toast(d[0]+'を建設した')}
 
  refreshZones();updateUI();}
-function inspect(o){inspectedLot=o;$('#editlot').hidden=false;$('#inspect').hidden=false;$('#inspectname').textContent=defs[o.type][0];let c=validLayout(o.layout,o.w,o.d)?useCounts(o.layout):null;let txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>敷地面積 '+fmt(o.w*o.d)+'m²<br>'+(c?'建築面積 '+fmt(c.B)+'m² / '+(o.floors||defaultFloors[o.type]||1)+'階<br>緑地 '+fmt(c.G)+'m²<br>駐車場 '+fmt(c.P)+'m²（'+parkingSpots(o.layout).length+'台）<br>舗装 '+fmt(c.S)+'m²<br>':(defaultFloors[o.type]?'建物 '+(o.bw||Math.round(o.w*.7))+'m × '+(o.bd||Math.round(o.d*.69))+'m / '+(o.floors||defaultFloors[o.type])+'階<br>':''))+'道路接続 '+(closeRoad(o)?'あり':'なし');if(defs[o.type][7])txt+='<br>指定区域 '+o.zone+'km²<br>実際の割当 '+(assignments.get(defs[o.type][8])?.counts[o.id]||0)+'km²';else if(defs[o.type][6]==='home'||defs[o.type][6]==='business'){for(let [k,[v]] of Object.entries(services))txt+='<br>'+v+'：'+(coverageFor(o,k)?'供給・管轄内':'未整備')}$('#inspectdata').innerHTML=txt}
+function inspect(o){inspectedLot=o;$('#editlot').hidden=false;$('#inspect').hidden=false;$('#inspectname').textContent=defs[o.type][0];let c=validLayout(o.layout,o.w,o.d)?useCounts(o.layout):null;let txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>敷地面積 '+fmt(o.w*o.d)+'m²<br>'+(c?'建築面積 '+fmt(c.B)+'m² / '+(o.floors||defaultFloors[o.type]||1)+'階<br>緑地 '+fmt(c.G)+'m²<br>駐車場 '+fmt(c.P)+'m²（'+parkingSpots(o.layout).length+'台）<br>農地 '+fmt(c.F)+'m²<br>舗装 '+fmt(c.S)+'m²<br>':(defaultFloors[o.type]?'建物 '+(o.bw||Math.round(o.w*.7))+'m × '+(o.bd||Math.round(o.d*.69))+'m / '+(o.floors||defaultFloors[o.type])+'階<br>':''))+'道路接続 '+(closeRoad(o)?'あり':'なし');if(defs[o.type][7])txt+='<br>指定区域 '+o.zone+'km²<br>実際の割当 '+(assignments.get(defs[o.type][8])?.counts[o.id]||0)+'km²';else if(defs[o.type][6]==='home'||defs[o.type][6]==='business'){for(let [k,[v]] of Object.entries(services))txt+='<br>'+v+'：'+(coverageFor(o,k)?'供給・管轄内':'未整備')}$('#inspectdata').innerHTML=txt}
 const modal=$('#modal'),modalSec=modal.querySelector('section'),helpMarkup=modalSec.innerHTML;function bindModal(){if(window.machiInstall&&$('#installapp'))$('#installapp').hidden=false;modalSec.querySelector('.close').onclick=()=>modal.hidden=true;let start=$('#start');if(start)start.onclick=()=>modal.hidden=true;let reset=$('#reset');if(reset)reset.onclick=()=>{if(confirm('今の街を消して、最初から始めますか？')){localStorage.removeItem(SAVE);location.reload()}}}
 function renderFinance(){let m=metrics();modalSec.innerHTML='<button class="close">×</button><h2>都市財政</h2><p>第 '+state.date+' 日　人口 '+fmt(m.pop)+'人 / 雇用 '+fmt(m.jobs)+'人</p><div style="display:grid;grid-template-columns:1fr auto;gap:8px"><span>住民税</span><b>'+moneyFmt(m.resident*state.taxRate)+'</b><span>固定資産税</span><b>'+moneyFmt(m.asset*state.taxRate)+'</b><span>事業所税</span><b>'+moneyFmt(m.business*state.taxRate)+'</b><span>施設・道路維持費</span><b>−'+moneyFmt(m.maintenance)+'</b><span>日次純収支</span><b style="color:#cbefa1">'+moneyFmt(m.net)+'</b></div><p>税率倍率 <input id="tax" type="range" min="0.5" max="1.5" step=".05" value="'+state.taxRate+'"> <b id="taxval">'+Math.round(state.taxRate*100)+'%</b></p><p>ゲーム内の税収は1日ごとに入ります。現実の税制を簡略化した値です。</p><button id="collect">翌日へ進む</button>';bindModal();$('#tax').oninput=e=>{state.taxRate=+e.target.value;$('#taxval').textContent=Math.round(state.taxRate*100)+'%';save()};$('#tax').onchange=renderFinance;$('#collect').onclick=()=>{tickDay();renderFinance()};modal.hidden=false}
 function tickDay(){let m=metrics();state.money+=m.net;state.date++;updateUI();if(placingLot())updatePlacementUI();toast('日次収支 '+moneyFmt(m.net))}
@@ -459,8 +505,8 @@ function quality(on,manual=false){
 }
 qualityButton.onclick=()=>quality(!qualityEnabled,true);quality(innerWidth>=740);
 function resize(){let w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(composer)composer.setSize(w,h);if(!planner.hidden)drawPlan()}addEventListener('resize',resize);resize();
-function setMode(m){mode=m;moveMode=false;$('#orbit').classList.toggle('active',m==='orbit');$('#street').classList.toggle('active',m==='street');$('#pan').classList.remove('active');$('#streetcontrols').hidden=m!=='street';if(m==='street'){streetPos.set(Math.round(target.x),1.8,Math.round(target.z)+5);heading=Math.PI;elev=.78;selected=null;currentLayout=null;hovered=false;ghost.visible=false;showCatalog()}$('#hint').textContent=m==='street'?'ドラッグで見回す · 矢印で歩く':'ドラッグで回転 · ピンチで拡大';}
-$('#orbit').onclick=()=>setMode('orbit');$('#street').onclick=()=>setMode('street');$('#pan').onclick=()=>{if(mode!=='orbit')setMode('orbit');moveMode=!moveMode;$('#pan').classList.toggle('active',moveMode);$('#hint').textContent=moveMode?'ドラッグで地図移動':placingLot()?'敷地を指で移動 → ここに建設':'ドラッグで回転 · ピンチで拡大';if(placingLot())updatePlacementUI()};$('#plus').onclick=()=>dist=clamp(dist*.7,18,22000);$('#minus').onclick=()=>dist=clamp(dist*1.4,18,22000);$('#home').onclick=()=>{setMode('orbit');target.set(0,0,0);dist=240;elev=.75;az=.78};$('#sun').onclick=()=>{state.night=!state.night;lighting();updateUI()};$('#rain').onclick=()=>{state.rain=!state.rain;lighting();updateUI()};function lighting(){let night=state.night;scene.background.set(night?0x1c2a3d:state.rain?0x8e9ca3:0xb1c9d4);scene.fog.color.copy(scene.background);hemi.intensity=night?.32:state.rain?1.08:.86;sun.intensity=night?.20:state.rain?.48:2.95;scene.environmentIntensity=night?.25:state.rain?.50:.72;skyUniforms.night.value=night?1:0;skyUniforms.rain.value=state.rain?1:0;renderer.shadowMap.needsUpdate=true;sun.color.set(night?0x90b3ff:0xfff1d3);windowmat.emissive.set(night?0xd6ae64:0);windowmat.emissiveIntensity=night?.65:0;glass.emissive.set(night?0x9bc9e0:0);glass.emissiveIntensity=night?.6:0;asphalt.roughness=state.rain?.28:.92;$('#sun').textContent=night?'☾':'☀';$('#rain').textContent=state.rain?'雨':'晴'}lighting();
+function setMode(m){mode=m;moveMode=false;$('#orbit').classList.toggle('active',m==='orbit');$('#street').classList.toggle('active',m==='street');$('#pan').classList.remove('active');$('#streetcontrols').hidden=m!=='street';if(m==='street'){restorePlacementView();streetPos.set(Math.round(target.x),1.8,Math.round(target.z)+5);heading=Math.PI;elev=.78;selected=null;currentLayout=null;hovered=false;ghost.visible=false;showCatalog()}$('#hint').textContent=m==='street'?'ドラッグで見回す · 矢印で歩く':'ドラッグで回転 · ピンチで拡大';}
+$('#orbit').onclick=()=>setMode('orbit');$('#street').onclick=()=>setMode('street');$('#pan').onclick=()=>{if(mode!=='orbit')setMode('orbit');moveMode=!moveMode;$('#pan').classList.toggle('active',moveMode);$('#hint').textContent=moveMode?'ドラッグで地図移動':placingLot()?'敷地を指で移動 → ここに建設':'ドラッグで回転 · ピンチで拡大';if(placingLot())updatePlacementUI()};$('#plus').onclick=()=>dist=clamp(dist*.7,18,22000);$('#minus').onclick=()=>dist=clamp(dist*1.4,18,22000);$('#home').onclick=()=>{setMode('orbit');target.set(0,0,0);dist=240;elev=placingLot()?1.535:.75;az=placingLot()?0:.78};$('#sun').onclick=()=>{state.night=!state.night;lighting();updateUI()};$('#rain').onclick=()=>{state.rain=!state.rain;lighting();updateUI()};function lighting(){let night=state.night;scene.background.set(night?0x1c2a3d:state.rain?0x8e9ca3:0xb1c9d4);scene.fog.color.copy(scene.background);hemi.intensity=night?.32:state.rain?1.08:.86;sun.intensity=night?.20:state.rain?.48:2.95;scene.environmentIntensity=night?.25:state.rain?.50:.72;skyUniforms.night.value=night?1:0;skyUniforms.rain.value=state.rain?1:0;renderer.shadowMap.needsUpdate=true;sun.color.set(night?0x90b3ff:0xfff1d3);windowmat.emissive.set(night?0xd6ae64:0);windowmat.emissiveIntensity=night?.65:0;glass.emissive.set(night?0x9bc9e0:0);glass.emissiveIntensity=night?.6:0;asphalt.roughness=state.rain?.28:.92;$('#sun').textContent=night?'☾':'☀';$('#rain').textContent=state.rain?'雨':'晴'}lighting();
 let keys=new Set();for(let b of $$('[data-walk]')){b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(b.dataset.walk)};b.onpointerup=b.onpointercancel=()=>keys.delete(b.dataset.walk)}
 const canvas=$('#world'),ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),pt=new T.Vector3();function groundAt(cx,cy){let r=canvas.getBoundingClientRect();ray.setFromCamera(new T.Vector2((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1),camera);return ray.ray.intersectPlane(plane,pt)?pt.clone():null}
 
@@ -477,12 +523,17 @@ canvas.addEventListener('pointerdown',e=>{
 canvas.addEventListener('pointermove',e=>{
  let p=pointers.get(e.pointerId);if(!p){if(!placingLot()){const v=mapPoint(e);if(v){hover.copy(v);hovered=true}}return}
  const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;if(Math.hypot(p.x-p.ox,p.y-p.oy)>4)touchMoved=true;
- if(pointers.size>=2){const a=[...pointers.values()],distance=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),cx=(a[0].x+a[1].x)/2,cy=(a[0].y+a[1].y)/2;if(last){dist=clamp(dist*last.d/Math.max(8,distance),18,22000);panCamera(cx-last.x,cy-last.y)}last={d:distance,x:cx,y:cy};gesture={kind:'multi'};return}
+ if(pointers.size>=2){const a=[...pointers.values()],distance=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),cx=(a[0].x+a[1].x)/2,cy=(a[0].y+a[1].y)/2;if(last){moveCameraGround(last.x,last.y,cx,cy,dist*last.d/Math.max(8,distance))}last={d:distance,x:cx,y:cy};gesture={kind:'multi'};return}
  if(gesture?.kind==='multi')return;
  if(gesture?.kind==='lot'){const v=mapPoint(e);if(v)setPlacementAnchor(v.x+gesture.dx,v.z+gesture.dz);return}
  if(gesture?.kind==='road'){const v=mapPoint(e);if(v){hover.copy(v);hovered=true}return}
- if(touchMoved){if(mode==='street'){heading-=dx*.008;elev=clamp(elev+dy*.006,.25,1.35)}else if(moveMode||e.buttons===2){panCamera(dx,dy)}else{az-=dx*.006;elev=clamp(elev+dy*.005,.3,1.53)}}
+ if(touchMoved){if(mode==='street'){heading-=dx*.008;elev=clamp(elev+dy*.006,.25,1.35)}else if(moveMode||e.buttons===2){moveCameraGround(e.clientX-dx,e.clientY-dy,e.clientX,e.clientY,dist)}else{az-=dx*.006;elev=clamp(elev+dy*.005,.3,1.53)}}
 });
+function moveCameraGround(x0,y0,x1,y1,newDist){
+ if(mode!=='orbit'){dist=clamp(newDist,18,22000);return}
+ cam();const before=groundAt(x0,y0);dist=clamp(newDist,18,22000);cam();const after=groundAt(x1,y1);
+ if(before&&after){target.x=clamp(target.x+before.x-after.x,-B,B);target.z=clamp(target.z+before.z-after.z,-B,B);cam()}
+}
 function panCamera(dx,dy){let scale=dist*.0016;target.x=clamp(target.x+(-Math.cos(az)*dx-Math.sin(az)*dy)*scale,-B,B);target.z=clamp(target.z+(Math.sin(az)*dx-Math.cos(az)*dy)*scale,-B,B)}
 
 canvas.addEventListener('pointerup',e=>{
@@ -492,9 +543,9 @@ canvas.addEventListener('pointerup',e=>{
    else if(!placingLot()&&!touchMoved&&!moveMode&&v&&e.button!==2){hover.copy(v);hovered=true;place(v.x,v.z)}
  }
  pointers.delete(e.pointerId);if(!pointers.size){gesture=null;last=null;anchorBefore=null}
-});canvas.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);if(!pointers.size){gesture=null;last=null;anchorBefore=null}});
+});for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{pointers.delete(e.pointerId);if(!pointers.size){gesture=null;last=null;anchorBefore=null}});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('wheel',e=>{e.preventDefault();dist=clamp(dist*Math.exp(e.deltaY*.001),18,22000)},{passive:false});
-addEventListener('keydown',e=>{if(!planner.hidden){if(e.key==='Escape')closePlanner();return}if(['INPUT','TEXTAREA'].includes(document.activeElement.tagName))return;let k={w:'up',a:'left',s:'down',d:'right',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(k){keys.add(k);e.preventDefault()}if(e.key==='Escape'){if(!planner.hidden)closePlanner();else cancelPlacement()}if(e.key==='Enter'&&placingLot()&&planner.hidden)confirmPlacement()});addEventListener('keyup',e=>{let k={w:'up',a:'left',s:'down',d:'right',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(k)keys.delete(k)});
+addEventListener('keydown',e=>{if(!planner.hidden){if(e.key==='Escape')closePlanner();return}if(['INPUT','TEXTAREA'].includes(document.activeElement.tagName))return;let k={w:'up',a:'left',s:'down',d:'right',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(k){if(placingLot()&&!moveMode&&e.key.startsWith('Arrow')){nudgePlacement(k==='left'?-1:k==='right'?1:0,k==='up'?-1:k==='down'?1:0)}else keys.add(k);e.preventDefault()}if(e.key==='Escape'){if(!planner.hidden)closePlanner();else cancelPlacement()}if(e.key==='Enter'&&placingLot()&&planner.hidden)confirmPlacement()});addEventListener('keyup',e=>{let k={w:'up',a:'left',s:'down',d:'right',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(k)keys.delete(k)});
 const scaleLabel=document.createElement('div');scaleLabel.id='scale';scaleLabel.textContent='20 × 20 km / 400km²';$('#game').append(scaleLabel);
 const cars=[];const carMats=[0xc7cecf,0x343e46,0xa74f42,0x5d8398,0xe2e1d7,0x505753,0x777c8c].map(c=>new T.MeshPhysicalMaterial({color:c,metalness:.50,roughness:.24,clearcoat:1,clearcoatRoughness:.11,envMapIntensity:1.2}));const wheelMat=mat(0x252728,.94),rimMat=mat(0x939b9f,.38,.65),headlamp=mat(0xe7e8d9,.13,.24),tailLamp=mat(0xa02d2b,.28,.12),carGlass=new T.MeshPhysicalMaterial({color:0x344b58,roughness:.14,metalness:.32,clearcoat:1,envMapIntensity:1.2});
 function carShell(sections){let p=[],idx=[];for(let [z,w,low,hi] of sections){const r=w/2;for(let [x,y] of [[-.85,low],[-1,low+.15],[-.97,hi-.12],[-.75,hi],[.75,hi],[.97,hi-.12],[1,low+.15],[.85,low]])p.push(x*r,y,z)}for(let q=0;q<sections.length-1;q++)for(let i=0;i<8;i++){let a=q*8+i,b=q*8+(i+1)%8,c=(q+1)*8+(i+1)%8,d=(q+1)*8+i;idx.push(a,b,d,b,c,d)}for(let i=1;i<7;i++){idx.push(0,i+1,i);let a=(sections.length-1)*8;idx.push(a,a+i,a+i+1)}let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(idx);g.computeVertexNormals();return g}
@@ -548,5 +599,5 @@ let time=performance.now(),dayTime=0,frame=0;function animate(t){requestAnimatio
  for(let c of cars)moveTraffic(c,dt);for(let p of people)moveTraffic(p,dt,true);for(let a of animals){let u=t*.00025+a.phase;let x=a.x+Math.sin(u)*12,z=a.z+Math.cos(u*.8)*10;a.g.position.set(x,.12,z);a.g.rotation.y=u+Math.PI/2;a.g.visible=dist<900&&Math.hypot(x-target.x,z-target.z)<650}for(let b of birds){let u=t*.0003+b.i*.56;b.g.position.set(Math.cos(u)*100+b.i*9,20+Math.sin(u*1.8)*5+b.i*.5,Math.sin(u)*130);b.g.rotation.y=-u;b.left.rotation.z=Math.sin(t*.014+b.i)*.6;b.right.rotation.z=-b.left.rotation.z;b.g.visible=dist<1200}
  ghost.visible=!!selected&&defs[selected]?.[6]==='road'&&hovered&&mode==='orbit';if(ghost.visible){let r=defs[selected][6]==='road',x=r?snap(hover.x):Math.round(hover.x),z=r?snap(hover.z):Math.round(hover.z),w=r?roadWidth(roadSettings):lotW,d=r?roadWidth(roadSettings):lotD;if(r&&roadStart){w=Math.abs(x-roadStart.x)+12;d=Math.abs(z-roadStart.z)+12;x=(x+roadStart.x)/2;z=(z+roadStart.z)/2}ghost.position.set(x,.27,z);ghost.scale.set(w,.16,d);ghost.material.color.set(free(x,z,w,d,r)?0xb7e986:0xf17767)}
  rainLines.visible=state.rain;if(state.rain){let p=mode==='street'?streetPos:target;for(let i=0;i<900;i++){let offset=i*6;let x=p.x+Math.sin(i*17.23)*170,z=p.z+Math.cos(i*11.13)*170,y=((i*2.79-t*.045)%115+115)%115;rainArr[offset]=x;rainArr[offset+1]=y;rainArr[offset+2]=z;rainArr[offset+3]=x+.35;rainArr[offset+4]=y-2;rainArr[offset+5]=z+.2}rainG.attributes.position.needsUpdate=true}
- streamMat.normalMap.offset.x=(t*.000007)%1;streamMat.normalMap.offset.y=(t*.000011)%1;if(frame%30===0)scaleLabel.textContent='20 × 20 km｜表示幅 約 '+(dist<1400?Math.round(dist*1.35)+' m':(dist*1.35/1000).toFixed(1)+' km');cam();if(frame%4===0)renderer.shadowMap.needsUpdate=true;if(qualityEnabled&&composer&&dist<1200){try{composer.render();aoWarmup++;if(aoWarmup>80){slowFrames=dt>.043?slowFrames+1:Math.max(0,slowFrames-2);if(slowFrames>50)quality(false);}}catch(e){quality(false);renderer.setRenderTarget(null);renderer.render(scene,camera)}}else renderer.render(scene,camera);if(frame++===1)$('#loading').hidden=true}
+ streamMat.normalMap.offset.x=(t*.000007)%1;streamMat.normalMap.offset.y=(t*.000011)%1;if(frame%30===0)scaleLabel.textContent='20 × 20 km｜表示幅 約 '+(dist<1400?Math.round(dist*1.35)+' m':(dist*1.35/1000).toFixed(1)+' km');updateWorldGrid();cam();if(frame%4===0)renderer.shadowMap.needsUpdate=true;if(qualityEnabled&&composer&&dist<1200){try{composer.render();aoWarmup++;if(aoWarmup>80){slowFrames=dt>.043?slowFrames+1:Math.max(0,slowFrames-2);if(slowFrames>50)quality(false);}}catch(e){quality(false);renderer.setRenderTarget(null);renderer.render(scene,camera)}}else renderer.render(scene,camera);if(frame++===1)$('#loading').hidden=true}
 refreshZones();showCatalog();updateUI();bindModal();requestAnimationFrame(animate);

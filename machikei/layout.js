@@ -1,8 +1,8 @@
 // Every cell represents exactly one square metre; row zero is the north edge.
-export const USES={B:{name:'建物',color:'#c99e67',world:'#e3b576'},G:{name:'緑地',color:'#6eae75',world:'#79d58c'},P:{name:'駐車場',color:'#728794',world:'#8ab5d3'},S:{name:'舗装・通路',color:'#c3c7c7',world:'#d2d9d9'}};
+export const USES={B:{name:'建物',color:'#c99e67',world:'#e3b576'},G:{name:'緑地',color:'#6eae75',world:'#79d58c'},P:{name:'駐車場',color:'#728794',world:'#8ab5d3'},F:{name:'農地',color:'#aa7949',world:'#c9985c'},S:{name:'舗装・通路',color:'#c3c7c7',world:'#d2d9d9'}};
 export function createLayout(w,d,fill='B'){w=Math.max(1,Math.round(w));d=Math.max(1,Math.round(d));return {w,d,cells:fill.repeat(w*d)}}
-export function validLayout(p,w=p?.w,d=p?.d){return !!p&&p.w===w&&p.d===d&&Number.isInteger(w)&&Number.isInteger(d)&&w>0&&d>0&&typeof p.cells==='string'&&p.cells.length===w*d&&!/[^BGPS]/.test(p.cells)}
-export function useCounts(p){const c={B:0,G:0,P:0,S:0};for(const v of p.cells)c[v]++;return c}
+export function validLayout(p,w=p?.w,d=p?.d){return !!p&&p.w===w&&p.d===d&&Number.isInteger(w)&&Number.isInteger(d)&&w>0&&d>0&&typeof p.cells==='string'&&p.cells.length===w*d&&!/[^BGPFS]/.test(p.cells)}
+export function useCounts(p){const c={B:0,G:0,P:0,F:0,S:0};for(const v of p.cells)c[v]++;return c}
 export function boundsOf(p,value='B'){let minX=p.w,minZ=p.d,maxX=-1,maxZ=-1,count=0;for(let z=0;z<p.d;z++)for(let x=0;x<p.w;x++)if(p.cells[z*p.w+x]===value){minX=Math.min(minX,x);minZ=Math.min(minZ,z);maxX=Math.max(maxX,x);maxZ=Math.max(maxZ,z);count++}return count?{x:minX,z:minZ,w:maxX-minX+1,d:maxZ-minZ+1,count,rectangular:count===(maxX-minX+1)*(maxZ-minZ+1)}:null}
 export function resizeLayout(p,w,d,fill='B'){const c=Array(w*d).fill(fill);for(let z=0;z<Math.min(d,p.d);z++)for(let x=0;x<Math.min(w,p.w);x++)c[z*w+x]=p.cells[z*p.w+x];return {w,d,cells:c.join('')}}
 export function rotateLayout(p){const c=Array(p.w*p.d);for(let z=0;z<p.d;z++)for(let x=0;x<p.w;x++)c[x*p.d+(p.d-1-z)]=p.cells[z*p.w+x];return {w:p.d,d:p.w,cells:c.join('')}}

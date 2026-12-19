@@ -41,7 +41,7 @@ export function lotAccess(lot,layout,roads,spots){
   for(const start of (walk?[origin]:from))if(!paths.has(start.i)){
    paths.set(start.i,null);roots.set(start.i,start);queue.push(start.i);
   }
-  for(let j=0;j<queue.length;j++)for(const n of around(queue[j]))if(pass(n)&&!paths.has(n)){paths.set(n,queue[j]);roots.set(n,origin);queue.push(n);}
+  for(let j=0;j<queue.length;j++)for(const n of around(queue[j]))if(pass(n)&&!paths.has(n)){paths.set(n,queue[j]);roots.set(n,roots.get(queue[j]));queue.push(n);}
   const pathTo=i=>{const out=[];for(let n=i;n!=null;n=paths.get(n))out.push(world(n));return out.reverse();};
   return {queue,origin,paths,roots,pathTo};
  };
@@ -57,14 +57,33 @@ export function lotAccess(lot,layout,roads,spots){
   if(facade)walk={road:facade.r,curb:facade.curb,local:[world(facade.i)]};
  }
  const bays=[];
- if(driving)for(let i=0;i<spots.length;i++){
+ for(let i=0;i<spots.length;i++){
   const s=spots[i],pos=point(ox+s.x,oz+s.z,.16),axis=s.angle?{x:1,z:0}:{x:0,z:1};
   const ends=[-1,1].flatMap(dir=>{
    const near={x:s.x+axis.x*dir*3,z:s.z+axis.z*dir*3},x=Math.floor(near.x),z=Math.floor(near.z),n=z*w+x;
-   return x>=0&&z>=0&&x<w&&z<d&&driving.paths.has(n)?[{n,dir}]:[];
+   return x>=0&&z>=0&&x<w&&z<d&&driving?.paths.has(n)?[{n,dir}]:[];
   });
-  const chosen=ends[0];if(!chosen)continue;
-  const {r,curb}=driving.roots.get(chosen.n),local=compact([...driving.pathTo(chosen.n),point(pos.x+axis.x*chosen.dir*2.5,pos.z+axis.z*chosen.dir*2.5,.17),pos]);
+  // Direct entry must face the actual road footprint at the short end of the bay.
+  // A road alongside the bay, or across a gap, cannot serve that opening.
+  const half=(axis.x?(s.w??5):(s.d??5))/2;
+  let direct=null;
+  for(const dir of [-1,1]){
+   const gate=point(pos.x+axis.x*dir*half,pos.z+axis.z*dir*half,.17);
+   const boundary=axis.x?ox+(dir>0?w:0):oz+(dir>0?d:0);
+   if(Math.abs((axis.x?gate.x:gate.z)-boundary)>.01)continue;
+   for(const r of nearby){
+    const span=axis.x?r.parkingRoadW:r.parkingRoadD,crossSpan=axis.x?r.parkingRoadD:r.parkingRoadW;
+    if(!(span>0&&crossSpan>0))continue;
+    const cross=axis.x?gate.z:gate.x,crossCenter=axis.x?r.z:r.x;
+    if(Math.abs(cross-crossCenter)>crossSpan/2)continue;
+    const edge=(axis.x?r.x:r.z)-dir*span/2;
+    const gap=dir*(edge-boundary);
+    if(gap<-.01||gap>.51||direct&&gap>=direct.gap)continue;
+    direct={r,gap,curb:point(gate.x+axis.x*dir*(gap+.45),gate.z+axis.z*dir*(gap+.45),.24),local:[gate,pos]};
+   }
+  }
+  const chosen=ends[0];if(!direct&&!chosen)continue;
+  const {r,curb}=direct||driving.roots.get(chosen.n),local=direct?.local||compact([...driving.pathTo(chosen.n),point(pos.x+axis.x*chosen.dir*2.5,pos.z+axis.z*chosen.dir*2.5,.17),pos]);
   const pedestrian=local.slice().reverse().map(p=>({...p,y:.22}));
   bays.push({id:lot.id+':'+i,road:r,curb,pos,local,pedestrian,angle:s.angle||0});
  }

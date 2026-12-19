@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.js';
 import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,snapCenter} from './layout.js?v=51';
 import {parkingLayout, lotPeople, simulateLots, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_MAX_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageLayout, rotateGarage, garageRampCell, garageCapacity} from './lot-activity.js?v=55';
+import {lotBounds,maxFreeLot,reframeLot} from './lot-fit.js?v=57';
 import {HDRLoader} from './vendor/HDRLoader.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {EffectComposer} from './vendor/postprocessing/EffectComposer.js';
@@ -504,12 +505,12 @@ const natureType=t=>['nature','parking'].includes(defs[t]?.[6]);
 const defaultUse=t=>t==='parkingLot'?'P':t==='field'?'F':natureType(t)?'G':'B';
 const floorMax=t=>t==='parkingGarage'?GARAGE_MAX_FLOORS:t==='house'?3:['apartment','mansion','office','tower'].includes(t)?60:4;
 const placingLot=()=>!!(selected&&selected!=='delete'&&defs[selected]?.[6]!=='road'&&currentLayout&&mode==='orbit');
-function planUndoPush(p=draftLayout){if(!p)return;let last=planHistory.at(-1);if(last&&last.w===p.w&&last.d===p.d&&last.cells===p.cells)return;planHistory.push({...p});if(planHistory.length>30)planHistory.shift()}
+function planUndoPush(p=draftLayout){if(!p)return;let last=planHistory.at(-1);if(last&&last.w===p.w&&last.d===p.d&&last.cells===p.cells&&last.originX===p.originX&&last.originZ===p.originZ)return;planHistory.push({...p});if(planHistory.length>30)planHistory.shift()}
 function refreshPaintButtons(){
  for(const b of $$('[data-use]')){let kind=b.dataset.use;b.classList.toggle('active',kind===planBrush);b.disabled=kind==='B'&&natureType(editingLot?.type||selected)}
  $('#rectPaint').classList.toggle('active',paintMode==='rect');$('#brushPaint').classList.toggle('active',paintMode==='brush');$('#gridPan').classList.toggle('active',paintMode==='pan');planCanvas.style.cursor=paintMode==='pan'?'grab':'crosshair';
 }
-function planDimLimits(id){const t=editingLot?.type||selected;return id==='floors'?[t==='parkingGarage'?GARAGE_MIN_FLOORS:1,floorMax(t)]:id==='zonesize'?[1,400]:[t==='parkingGarage'?GARAGE_MIN_SIZE:1,60]}
+function planDimLimits(id){const t=editingLot?.type||selected;return id==='floors'?[t==='parkingGarage'?GARAGE_MIN_FLOORS:1,floorMax(t)]:id==='zonesize'?[1,400]:[t==='parkingGarage'?GARAGE_MIN_SIZE:1,Math.max(60,(id==='width'?editingLot?.w:editingLot?.d)||0)]}
 function syncDimSteppers(){
  for(const id of ['width','depth','floors','zonesize']){const field=$('#'+id),[min,max]=planDimLimits(id),v=+field.value;
  $('#'+id+'Minus').disabled=field.disabled||v<=min;$('#'+id+'Plus').disabled=field.disabled||v>=max;}
@@ -534,21 +535,47 @@ function drawPlan(){
  $('#planArea').textContent=fmt(p.w*p.d)+' m²';$('#planBuildArea').textContent=isGarage?'茶色：スロープ':'建築面積 '+fmt(c.B)+' m²';
  for(const k of Object.keys(c))$('#count'+k).textContent=fmt(c[k])+'m²';
  $('#planCapacity').textContent=isGarage?levels+'階 × '+parkingSpots(p).length+'台 = '+garageCapacity(p,levels)+'台（スロープ除く）':c.P||t==='parkingLot'?'駐車区画 '+parkingSpots(p).length+'台（2.5 × 5m）':'';
- const extra=isGarage&&editingLot?Math.max(0,cost(t,p.w,p.d,levels)-cost(t,p.w,p.d,editingLot.floors)):0;
+ const extra=editingLot?editCost(t,p,levels):0, blocked=editingLot&&!free(p.originX+p.w/2,p.originZ+p.d/2,p.w,p.d,false,editingLot);
  $('#planCost').textContent=editingLot?(extra?'増築 '+moneyFmt(extra):'配置変更'):moneyFmt(cost(t,p.w,p.d,levels));
- $('#planUndo').disabled=!planHistory.length;$('#planApply').disabled=isGarage?extra>state.money:t==='parkingLot'?!parkingSpots(p).length:!natureType(t)&&c.B===0;
- $('#planMessage').textContent=isGarage?(extra>state.money?'増築の資金が不足しています。':'駐車枠・通路・スロープは敷地寸法に合わせて自動配置。') : $('#planApply').disabled?(t==='parkingLot'?'2.5 × 5m以上の駐車区画を指定してください。':'建物のマスを1つ以上指定してください。'):paintMode==='pan'?'ドラッグで図面を移動。塗るには色か範囲を選択。':'タップ・ドラッグで塗る。2本指で拡大・移動。';
+ $('#planUndo').disabled=!planHistory.length;$('#planApply').disabled=!!blocked||extra>state.money||(t==='parkingLot'?!parkingSpots(p).length:!natureType(t)&&c.B===0);
+ $('#planMessage').textContent=blocked?'道路・隣の敷地と重なっています。寸法を小さくしてください。':extra>state.money?'拡張・増築の資金が不足しています。':isGarage?'駐車枠・通路・スロープは敷地寸法に合わせて自動配置。':$('#planApply').disabled?(t==='parkingLot'?'2.5 × 5m以上の駐車区画を指定してください。':'建物のマスを1つ以上指定してください。'):paintMode==='pan'?'ドラッグで図面を移動。塗るには色か範囲を選択。':'タップ・ドラッグで塗る。2本指で拡大・移動。';
 }
-function setDraft(p,record=true){if(record)planUndoPush();draftLayout=p;$('#width').value=p.w;$('#depth').value=p.d;drawPlan()}
-function resizeDraft(){if(!draftLayout||editingLot)return;const [min]=planDimLimits('width'),w=clamp(Math.round(Number($('#width').value)||draftLayout.w),min,60),d=clamp(Math.round(Number($('#depth').value)||draftLayout.d),min,60);if(w!==draftLayout.w||d!==draftLayout.d)setDraft(selected==='parkingGarage'?garageLayout(w,d,draftLayout.garageTurn):resizeLayout(draftLayout,w,d,selected==='parkingLot'?'S':defaultUse(selected)));else{$('#width').value=w;$('#depth').value=d;drawPlan()}}
+function setDraft(p,record=true){if(record)planUndoPush();if(editingLot&&p.originX==null)p={...p,originX:draftLayout.originX,originZ:draftLayout.originZ};draftLayout=p;$('#width').value=p.w;$('#depth').value=p.d;drawPlan()}
+function editCost(type,p,floors){const o=editingLot;return Math.max(0,cost(type,p.w,p.d,type==='parkingGarage'?floors:undefined)-cost(type,o.w,o.d,type==='parkingGarage'?o.floors:undefined))}
+const expansionFill=t=>t==='field'?'F':defs[t]?.[6]==='nature'?'G':'S';
+function resizedParcel(p,q,t,fill){
+ const w=Math.round(q.right-q.left),d=Math.round(q.bottom-q.top);
+ const layout=t==='parkingGarage'?garageLayout(w,d,p.garageTurn):reframeLot(p,p.originX,p.originZ,q.left,q.top,w,d,fill);
+ return {...layout,originX:q.left,originZ:q.top};
+}
+function fitParcel(p,t,ignore=null){
+ const s={left:p.originX,right:p.originX+p.w,top:p.originZ,bottom:p.originZ+p.d};
+ const obstacles=state.lots.filter(o=>o!==ignore).map(o=>lotBounds(o.x,o.z,o.w,o.d));
+ for(const r of roads.values()){
+  if(Math.abs(r.x-p.originX)>p.w+115||Math.abs(r.z-p.originZ)>p.d+115)continue;
+  const q=roadBounds(r);obstacles.push(lotBounds(q.x,q.z,q.w,q.d));
+ }
+ const q=maxFreeLot(s,obstacles,Math.max(60,p.w,ignore?.w||0),Math.max(60,p.d,ignore?.d||0),B);
+ if(!q){toast('先に重なりを解消してください');return null}
+ if(q.right-q.left===p.w&&q.bottom-q.top===p.d){toast('この位置ではこれ以上広げられません');return null}
+ return resizedParcel(p,q,t,ignore?expansionFill(t):t==='parkingLot'?'S':defaultUse(t));
+}
+function resizeDraft(){
+ if(!draftLayout)return;
+ const [min,maxW]=planDimLimits('width'),[,maxD]=planDimLimits('depth'),t=editingLot?.type||selected;
+ const w=clamp(Math.round(Number($('#width').value)||draftLayout.w),min,maxW),d=clamp(Math.round(Number($('#depth').value)||draftLayout.d),min,maxD);
+ if(w===draftLayout.w&&d===draftLayout.d){$('#width').value=w;$('#depth').value=d;drawPlan();return}
+ if(editingLot){const {originX:left,originZ:top}=draftLayout;setDraft(resizedParcel(draftLayout,{left,top,right:left+w,bottom:top+d},t,expansionFill(t)));}
+ else setDraft(t==='parkingGarage'?garageLayout(w,d,draftLayout.garageTurn):resizeLayout(draftLayout,w,d,t==='parkingLot'?'S':defaultUse(t)));
+}
 function openPlanner(edit=null,initial=false){
  initialPlan=initial;editingLot=edit;const t=edit?.type||selected;if(!t||t==='delete'||defs[t][6]==='road')return;
- if(edit){const w=Math.round(edit.w),d=Math.round(edit.d);if(validLayout(edit.layout,w,d))draftLayout={...edit.layout};else{draftLayout=createLayout(w,d,t==='field'?'F':'G');if(!natureType(t)){let bw=clamp(Math.round(edit.bw||edit.w*.7),1,w),bd=clamp(Math.round(edit.bd||edit.d*.69),1,d),x=Math.floor((w-bw)/2),z=Math.floor((d-bd)/2);draftLayout=paintRect(draftLayout,{x,z},{x:x+bw-1,z:z+bd-1},'B')}}draftFloors=edit.floors||defaultFloors[t]||1;draftZone=edit.zone||defs[t][7]||1}
+ if(edit){const w=Math.round(edit.w),d=Math.round(edit.d);if(validLayout(edit.layout,w,d))draftLayout={...edit.layout};else{draftLayout=createLayout(w,d,t==='field'?'F':'G');if(!natureType(t)){let bw=clamp(Math.round(edit.bw||edit.w*.7),1,w),bd=clamp(Math.round(edit.bd||edit.d*.69),1,d),x=Math.floor((w-bw)/2),z=Math.floor((d-bd)/2);draftLayout=paintRect(draftLayout,{x,z},{x:x+bw-1,z:z+bd-1},'B')}}draftLayout.originX=edit.x-edit.w/2;draftLayout.originZ=edit.z-edit.d/2;draftFloors=edit.floors||defaultFloors[t]||1;draftZone=edit.zone||defs[t][7]||1}
  else{draftLayout={...currentLayout};draftFloors=currentFloors;draftZone=currentZone||defs[t][7]||1}
  planBrush=defaultUse(t);paintMode='rect';gridZoom=1;planHistory=[];gridDrag=null;gridPointers.clear();
- $('#planTitle').textContent=(edit?'再設計：':'敷地設計：')+defs[t][0];$('#planSubtitle').textContent='1マス＝1m × 1m ・ 外周まで建設可能';
+ $('#planTitle').textContent=(edit?'再設計：':'敷地設計：')+defs[t][0];$('#planSubtitle').textContent=edit?'1マス＝1m × 1m ・ 寸法変更は右／下へ':'1マス＝1m × 1m ・ 外周まで建設可能';
  const isGarage=t==='parkingGarage';$('#paintTools').hidden=isGarage;$('#rectPaint').hidden=$('#brushPaint').hidden=$('#planFill').hidden=$('#planUndo').hidden=isGarage;if(isGarage)paintMode='pan';
- $('#width').min=$('#depth').min=planDimLimits('width')[0];$('#width').value=draftLayout.w;$('#depth').value=draftLayout.d;$('#width').disabled=$('#depth').disabled=!!edit;
+ $('#width').min=$('#depth').min=planDimLimits('width')[0];$('#width').value=draftLayout.w;$('#depth').value=draftLayout.d;$('#width').max=planDimLimits('width')[1];$('#depth').max=planDimLimits('depth')[1];$('#width').disabled=$('#depth').disabled=false;$('#planMaxFit').hidden=!edit;
  $('#floors').value=draftFloors;$('#floors').max=floorMax(t);$('#floors').min=planDimLimits('floors')[0];$('#floorWrap').hidden=natureType(t)&&!isGarage;$('#zoneedit').hidden=!defs[t][7];$('#zonesize').value=draftZone;
  $('#planApply').textContent=edit?'変更を確定':'配置へ進む';planner.hidden=false;refreshPaintButtons();drawPlan();planViewport.scrollLeft=0;planViewport.scrollTop=0;requestAnimationFrame(()=>{if(!planner.hidden)drawPlan()});
 }
@@ -566,10 +593,10 @@ function configurePlacementCamera(){
 }
 function commitPlanner(){
  if(!draftLayout)return;
- if(!editingLot)resizeDraft();
+ resizeDraft();
  const t=editingLot?.type||selected;if(t==='parkingLot'&&!parkingSpots(draftLayout).length){toast('駐車区画を指定してください');return}if(!natureType(t)&&!useCounts(draftLayout).B){toast('建物のマスを指定してください');return}
  draftFloors=clamp(Math.round(+$('#floors').value||defaultFloors[t]||1),planDimLimits('floors')[0],floorMax(t));draftZone=clamp(Math.round(+$('#zonesize').value||defs[t][7]||1),1,400);
- if(editingLot){const o=editingLot,old=lotMeshes.get(o.id);if(t==='parkingGarage'){const extra=Math.max(0,cost(t,o.w,o.d,draftFloors)-cost(t,o.w,o.d,o.floors));if(extra>state.money){toast('増築の資金が不足しています');return}state.money-=extra;}lotGroup.remove(old);const b=boundsOf(draftLayout);o.layout={...draftLayout};o.bw=b?.w||0;o.bd=b?.d||0;o.floors=draftFloors;if(defs[t][7])o.zone=draftZone;buildLot(o);planner.hidden=true;editingLot=null;draftLayout=null;refreshZones();updateUI();inspect(o);toast('敷地の配置を更新した');return}
+ if(editingLot){const o=editingLot,old=lotMeshes.get(o.id);const {originX,originZ,...layout}=draftLayout,x=originX+layout.w/2,z=originZ+layout.d/2;const extra=editCost(t,layout,draftFloors);if(!free(x,z,layout.w,layout.d,false,o)){toast('道路や隣の敷地と重なっています');return}if(extra>state.money){toast('拡張の資金が不足しています');return}state.money-=extra;lotGroup.remove(old);const b=boundsOf(layout);Object.assign(o,{x,z,w:layout.w,d:layout.d,layout});o.bw=b?.w||0;o.bd=b?.d||0;o.floors=draftFloors;if(defs[t][7])o.zone=draftZone;buildLot(o);planner.hidden=true;editingLot=null;draftLayout=null;refreshZones();updateUI();inspect(o);toast('敷地の配置を更新した');return}
  currentLayout={...draftLayout};lotW=currentLayout.w;lotD=currentLayout.d;currentFloors=draftFloors;currentZone=draftZone;zoneSize=currentZone;
  planner.hidden=true;initialPlan=false;draftLayout=null;gridPointers.clear();gridDrag=null;updatePreviewTexture();if(!hovered){configurePlacementCamera();setPlacementAnchor(target.x,target.z)}else setPlacementAnchor(hover.x,hover.z);showCatalog();updatePlacementUI();
 }
@@ -579,7 +606,7 @@ function updatePlacementUI(){
  $('#area').textContent=p.w+'×'+p.d+'m ・ '+fmt(p.w*p.d)+'m² / '+(selected==='parkingGarage'?currentFloors+'階・'+garageCapacity(p,currentFloors)+'台':'建物 '+fmt(c.B)+'m²')+' / '+moneyFmt(price);
  let valid=hovered&&free(hover.x,hover.z,p.w,p.d)&&state.money>=price&&(selected==='parkingLot'?parkingSpots(p).length>0:natureType(selected)||c.B>0);
  const status=$('#placeStatus');status.textContent=!hovered?'地図の1mグリッドをタップ・ドラッグ':!free(hover.x,hover.z,p.w,p.d)?'道路・他の敷地と重複：赤枠を移動':state.money<price?'資金不足':moveMode?'地図移動中：移動ボタンでもどる':'設置可能 ・ 矢印で1m調整';status.classList.toggle('invalid',hovered&&!valid);
- $('#placeConfirm').disabled=!valid;for(const id of ['#nudgeLeft','#nudgeRight','#nudgeUp','#nudgeDown'])$(id).disabled=!hovered;updateWorldGrid();
+ $('#placeMaxFit').disabled=!hovered;$('#placeConfirm').disabled=!valid;for(const id of ['#nudgeLeft','#nudgeRight','#nudgeUp','#nudgeDown'])$(id).disabled=!hovered;updateWorldGrid();
  planOverlay.visible=planOutline.visible=hovered;planOverlay.position.set(hover.x,.30,hover.z);planOverlay.scale.set(p.w,p.d,1);planOverlay.material.color.set(valid?0xffffff:0xffa49a);
  planOutline.position.set(hover.x,.35,hover.z);planOutline.scale.set(p.w,1,p.d);planOutline.material.color.set(valid?0xf0ffe7:0xff4545);planOverlay.material.opacity=valid?.78:.85;
 }
@@ -621,11 +648,13 @@ for(const [id,m] of [['#rectPaint','rect'],['#brushPaint','brush'],['#gridPan','
 $('#gridPlus').onclick=()=>{gridZoom=Math.min(5,gridZoom*1.4);drawPlan()};$('#gridMinus').onclick=()=>{gridZoom=Math.max(1,gridZoom/1.4);drawPlan()};
 $('#planUndo').onclick=()=>{if(planHistory.length)setDraft(planHistory.pop(),false)};$('#planFill').onclick=()=>setDraft(createLayout(draftLayout.w,draftLayout.d,planBrush));
 $('#width').onchange=$('#depth').onchange=resizeDraft;for(const id of ['floors','zonesize'])$('#'+id).onchange=()=>{const [min,max]=planDimLimits(id);$('#'+id).value=clamp(Math.round(+$('#'+id).value||min),min,max);drawPlan()};
+$('#planMaxFit').onclick=()=>{if(editingLot&&draftLayout){const fitted=fitParcel(draftLayout,editingLot.type,editingLot);if(fitted)setDraft(fitted)}};
+$('#placeMaxFit').onclick=()=>{if(!placingLot()||!hovered)return;const fitted=fitParcel({...currentLayout,originX:hover.x-currentLayout.w/2,originZ:hover.z-currentLayout.d/2},selected);if(!fitted)return;const {originX,originZ,...layout}=fitted;currentLayout=layout;updatePreviewTexture();setPlacementAnchor(originX+layout.w/2,originZ+layout.d/2);updatePlacementUI()};
 $('#planClose').onclick=closePlanner;$('#planApply').onclick=commitPlanner;$('#planEdit').onclick=()=>openPlanner();$('#placeConfirm').onclick=confirmPlacement;$('#editlot').onclick=()=>{if(inspectedLot)openPlanner(inspectedLot)};
 
 function cost(type,w,d,floors=defaultFloors[type]||1){let def=defs[type];return Math.round(def[3]*(w*d)/(def[4]*def[5])*(type==='parkingGarage'?garageFloors(floors)/3:1)/1000)*1000}
 function intersects(x,z,w,d,o){return Math.abs(x-o.x)<(w+o.w)/2-.1&&Math.abs(z-o.z)<(d+o.d)/2-.1}
-function free(x,z,w,d,road=false){if(Math.abs(x)+w/2>B||Math.abs(z)+d/2>B)return false;for(let o of state.lots)if(intersects(x,z,w,d,o))return false;if(!road)for(let r of roads.values())if(intersects(x,z,w,d,roadBounds(r)))return false;return true}
+function free(x,z,w,d,road=false,ignore=null){if(Math.abs(x)+w/2>B||Math.abs(z)+d/2>B)return false;for(let o of state.lots)if(o!==ignore&&intersects(x,z,w,d,o))return false;if(!road)for(let r of roads.values())if(intersects(x,z,w,d,roadBounds(r)))return false;return true}
 function roadPath(a,b){let p=[];let x=a.x,z=a.z;const dx=Math.sign(b.x-x)*STEP,dz=Math.sign(b.z-z)*STEP;let limit=0;p.push({x,z});while(x!==b.x&&limit++<1700){x+=dx;p.push({x,z})}while(z!==b.z&&limit++<1700){z+=dz;p.push({x,z})}return p}
 function roadPlan(a,b){
  const path=roadPath(a,b),planned=new Set(path.map(v=>key(v.x,v.z))),has=(x,z)=>roads.has(key(x,z))||planned.has(key(x,z));

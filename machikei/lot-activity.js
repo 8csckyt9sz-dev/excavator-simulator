@@ -1,4 +1,4 @@
-import {createLayout,paintRect,rotateLayout,parkingSpots} from './layout.js?v=750';
+import {createLayout,paintRect,rotateLayout,parkingSpots} from './layout.js?v=751';
 
 // Leave a drive aisle and an open entry strip in the standard independent parking lot.
 export function parkingLayout(w,d){
@@ -149,7 +149,7 @@ export function visitsForDay(lots,rows,connect,day){
 }
 
 export const GARAGE_MIN_SIZE=22, GARAGE_MIN_FLOORS=2, GARAGE_MAX_FLOORS=8, GARAGE_RAMP_W=6, GARAGE_FLOOR_H=3.2;
-export const garageFloors=value=>Math.max(GARAGE_MIN_FLOORS,Math.min(GARAGE_MAX_FLOORS,Math.round(Number(value)||GARAGE_MIN_FLOORS)));
+export const garageFloors=value=>Math.max(GARAGE_MIN_FLOORS,Math.min(Number.MAX_SAFE_INTEGER,Math.round(Number(value)||GARAGE_MIN_FLOORS)));
 export function garageLayout(w,d,turn=0){
  turn=((turn%4)+4)%4;
  const sideways=turn%2===1, width=sideways?d:w, depth=sideways?w:d;

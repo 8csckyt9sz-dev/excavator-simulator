@@ -1,4 +1,4 @@
-import {withBayMarks} from './layout.js?v=750';
+import {withBayMarks} from './layout.js?v=751';
 // Boundaries are parcel edges on a 1 m grid relative to the current footprint.
 export const lotBounds=(x,z,w,d)=>({left:x-w/2,right:x+w/2,top:z-d/2,bottom:z+d/2});
 const EPS=.1, spans=(a,b,c,d)=>a<d-EPS&&b>c+EPS;
@@ -35,4 +35,34 @@ export function reframeLot(layout,oldLeft,oldTop,newLeft,newTop,w,d,fill){
   if(xx>=0&&xx<w&&zz>=0&&zz<d)cells[zz*w+xx]=layout.cells[z*layout.w+x];
  }
  const next={...layout,w,d,cells:cells.join('')};return Array.isArray(layout.bayMarks)?withBayMarks(next,layout.bayMarks.map(b=>({...b,x:b.x+dx,z:b.z+dz}))):next;
+}
+
+export function constrainedFreeLot(seed,obstacles,worldLimit,cellBudget) {
+ const keys=['left','right','top','bottom'],bounds=[-worldLimit,worldLimit,-worldLimit,worldLimit];
+ const valid=r=>r.left>=-worldLimit&&r.top>=-worldLimit&&r.right<=worldLimit&&r.bottom<=worldLimit&&
+  (r.right-r.left)*(r.bottom-r.top)<=cellBudget&&
+  !obstacles.some(o=>spans(r.left,r.right,o.left,o.right)&&spans(r.top,r.bottom,o.top,o.bottom));
+ if(!valid(seed))return null;
+ const orders=k=>k.length?k.flatMap((n,i)=>orders(k.filter((_,j)=>i!==j)).map(r=>[n,...r])):[[]];
+ let best={...seed},area=(seed.right-seed.left)*(seed.bottom-seed.top),drift=0;
+ for(const order of orders([0,1,2,3])){
+  const r={...seed};
+  for(const i of order){
+   const key=keys[i],origin=r[key],sign=i%2?1:-1;
+   let lo=0,hi=Math.floor(Math.abs(bounds[i]-origin));
+   while(lo<hi){
+    const j=Math.ceil((lo+hi)/2);r[key]=origin+sign*j;
+    if(valid(r))lo=j;else hi=j-1;
+   }
+   r[key]=origin+sign*lo;
+  }
+  const a=(r.right-r.left)*(r.bottom-r.top);
+  const shift=(r.right+r.left-seed.right-seed.left)**2+(r.top+r.bottom-seed.top-seed.bottom)**2;
+  // Nearly equal areas: prefer a practical shape close to the base ratio,
+  // not a kilometre-long strip caused by using the last few data cells.
+  const sw=seed.right-seed.left,sd=seed.bottom-seed.top,aspect=(w,d)=>Math.abs(Math.log((w/d)/(sw/sd)));
+  const ar=aspect(r.right-r.left,r.bottom-r.top),old=aspect(best.right-best.left,best.bottom-best.top);
+  if(a>area*1.012||a>=area*.988&&(ar<old-.025||Math.abs(ar-old)<.025&&(a>area||a===area&&shift<drift))){best=r;area=a;drift=shift;}
+ }
+ return best;
 }

@@ -44,24 +44,32 @@ function seatsFor(homes,schools,choices) {
  return {home:a.map((e,i)=>homes[i].children-e.cap),school:b.map((e,j)=>schools[j].seats-e.cap),commuters};
 }
 
-export function assessNeeds({lots,roads,step=12,maxWalk=MAX_SCHOOL_WALK,walkLinks=null}) {
+export function assessNeeds({lots,roads,step=12,maxWalk=MAX_SCHOOL_WALK,walkLinks=null,roadLinks=null}) {
  const rmap=new Map(roads.map(r=>[key(r.x,r.z),r]));
  // Traffic direction does not block pedestrians. Actual connected cells,
  // not straight-line radii across a gap, determine school access.
  const walks=new Map(),widest=Math.max(maxWalk,...Object.values(education759).map(t=>t.walk));
  function distanceFrom(anchor){
   if(walks.has(anchor))return walks.get(anchor);
-  const seen=new Map(),q=[];
-  function push(data){let i=q.length;q.push(data);while(i>0){const j=(i-1)>>1;if(q[j][1]<=data[1])break;q[i]=q[j];i=j;}q[i]=data;}
-  function pop(){const item=q[0],v=q.pop();if(!q.length)return item;let i=0;while(i*2+1<q.length){let k=i*2+1;if(k+1<q.length&&q[k+1][1]<q[k][1])k++;if(q[k][1]>=v[1])break;q[i]=q[k];i=k;}q[i]=v;return item;}
-  if(rmap.has(anchor)){seen.set(anchor,0);push([anchor,0]);}
-  while(q.length){
-   const [k,d]=pop(),p=rmap.get(k);if(seen.get(k)!==d)continue;
-   const adjacent=p.walkOnly?[]:dirs.map(([dx,dz])=>key(p.x+dx*step,p.z+dz*step));
+  const seen=new Map(),heap=[];
+  function push(p){
+   let i=heap.length;heap.push(p);
+   while(i>0){const at=(i-1)>>1;if(heap[at][0]<=p[0])break;heap[i]=heap[at];i=at;}
+   heap[i]=p;
+  }
+  function pop(){
+   const first=heap[0],end=heap.pop();
+   if(heap.length){let at=0;while(at*2+1<heap.length){let i=at*2+1;if(i+1<heap.length&&heap[i+1][0]<heap[i][0])i++;if(heap[i][0]>=end[0])break;heap[at]=heap[i];at=i;}heap[at]=end;}
+   return first;
+  }
+  if(rmap.has(anchor)){seen.set(anchor,0);push([0,anchor]);}
+  while(heap.length){
+   const [at,k]=pop(),p=rmap.get(k);if(at!==seen.get(k))continue;
+   const adjacent=p.walkOnly?[]:roadLinks?(roadLinks.get(k)||[]).map(([r])=>key(r.x,r.z)):dirs.map(([dx,dz])=>key(p.x+dx*step,p.z+dz*step));
    for(const nk of [...adjacent,...(walkLinks?.get(k)||[])]){
-    const n=rmap.get(nk);if(!n||n.walkOnly&&adjacent.includes(nk))continue;
-    const nd=d+Math.hypot(p.x-n.x,p.z-n.z);
-    if(nd<=widest&&nd<(seen.get(nk)??Infinity)){seen.set(nk,nd);push([nk,nd]);}
+    const q=rmap.get(nk);if(!q)continue;
+    const d=at+Math.hypot(q.x-p.x,q.z-p.z);
+    if(d<=widest&&d<(seen.get(nk)??Infinity)){seen.set(nk,d);push([d,nk]);}
    }
   }
   walks.set(anchor,seen);return seen;

@@ -1,14 +1,15 @@
-import {fitParkingLayout} from './parking-fit.js?v=760';
-import {WALK_STEP,walkSnap,walkBounds,walkGraph,planWalk,maxTwoLanes,arcadeBays} from './walkways.js?v=759';
+import {roadMetre,legacyRoadEdges,indexRoadEdges,driveRoadEdge,currentRoadArms,roadCollisionBox,planRoadMetres} from './road-metre.js?v=761';
+import {fitParkingLayout} from './parking-fit.js?v=761';
+import {WALK_STEP,walkSnap,walkBounds,walkGraph,planWalk,maxTwoLanes,arcadeBays} from './walkways.js?v=761';
 import {advanceClock,atNight,clockLabel,cityPhase,workCanDepart,workCanLeave,normalizeMinute,CLOCK_SPEEDS} from './city-time.js?v=751';
-import {assessNeeds,schoolPlaces759,education759,MAX_SCHOOL_WALK} from './resident-needs.js?v=759';
+import {assessNeeds,schoolPlaces759,education759,MAX_SCHOOL_WALK} from './resident-needs.js?v=761';
 import * as T from './vendor/three.module.js';
 import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,snapCenter,bayAtCell,selectBay,addParkingBay,removeParkingBay} from './layout.js?v=760';
 import {parkingLayout,fitSurfaceParking,rotateSurfaceParking,parkingAreaBreakdown,streetBudget,lotPeople,readActivity,migrateActivity,nextActivity,saveActivity,visitsForDay, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageLayout, rotateGarage, garageRampCell, garageCapacity} from './lot-activity.js?v=760';
-import {lotAccess,tripPaths,walkingRoute,routeLength,parkedCommute} from './town-trips.js?v=760';
+import {lotAccess,tripPaths,walkingRoute,routeLength,parkedCommute} from './town-trips.js?v=761';
 import {HOME_FLOORS,housingType,multiHome,unitBasedApartment,APARTMENT_DEFAULT_ROOMS,MAX_APARTMENT_ROOMS,cleanRooms,apartmentEnvelope} from './housing-types.js?v=759';
 import {canGrow,firstFloors,buildingJob,siteProgress,constructionPhase,chooseExterior,considerGrowth} from './site-growth.js?v=759';
-import {UNDERGROUND_WIDTH,UNDERGROUND_LENGTH,MIN_PARKING_DEPTH,MAX_PARKING_DEPTH,DEFAULT_PARKING_DEPTH,parkingDepth,parkingBasements,undergroundSpaces,undergroundGate,undergroundAccess} from './underground-parking.js?v=760';
+import {UNDERGROUND_WIDTH,UNDERGROUND_LENGTH,MIN_PARKING_DEPTH,MAX_PARKING_DEPTH,DEFAULT_PARKING_DEPTH,parkingDepth,parkingBasements,undergroundSpaces,undergroundGate,undergroundAccess} from './underground-parking.js?v=761';
 import {garageGroundPlan,garageParking,garageActiveFloors,RAMP_LANE,DECK_LANE,RAMP_LANDING} from './garage-routes.js?v=754';
 import {assignResidentParking,parkingCandidates,BAY_MAX_WALK} from './parking-use.js?v=760';
 import {lotBounds,constrainedFreeLot,reframeLot} from './lot-fit.js?v=760';
@@ -1115,7 +1116,28 @@ function clipWoods650(x,z,hw,hd){
 }
 
 const roadGroup=new T.Group(),lotGroup=new T.Group(),zoneGroup=new T.Group(),markGroup=new T.Group();scene.add(roadGroup,lotGroup,zoneGroup,markGroup);
-const roadMeshes=new Map(),lotMeshes=new Map(),roads=new Map();let nextid=1;const key=(x,z)=>x+','+z;const snap=n=>Math.round(n/STEP)*STEP;const rkey=(x,z)=>key(snap(x),snap(z));
+const roadMeshes=new Map(),lotMeshes=new Map(),roads=new Map();
+let roadIndex760=null,roadIndexSize760=-1,roadIndexSource760=null;
+function roadEdges760(){return Array.isArray(state.roadEdges760)?state.roadEdges760:legacyRoadEdges(roads,STEP,roadWidth);}
+function roadGraph760(){
+ const source=state.roadEdges760;
+ if(roadIndex760&&roadIndexSize760===roads.size&&source===roadIndexSource760)return roadIndex760;
+ roadIndexSize760=roads.size;roadIndexSource760=source;return roadIndex760=indexRoadEdges(roadEdges760(),roads);
+}
+const roadNeighbours760=r=>roadGraph760().links.get(key(r.x,r.z))||[];
+const roadArms760=r=>currentRoadArms(r,roadNeighbours760(r),roadWidth(r));
+function pickRoad760(x,z){
+ let best=null,dist=Infinity;
+ for(const r of roads.values()){
+  if(Math.abs(x-r.x)>28||Math.abs(z-r.z)>28)continue;
+  const footprints=r.meter760?roadArms760(r):[roadBounds(r)];
+  for(const b of footprints)if(Math.abs(x-b.x)<=b.w*.5+.03&&Math.abs(z-b.z)<=b.d*.5+.03){
+   const d=Math.hypot(x-r.x,z-r.z);
+   if(d<dist){dist=d;best=r;}
+  }
+ }
+ return best;
+}let nextid=1;const key=(x,z)=>x+','+z;const snap=n=>Math.round(n/STEP)*STEP;const rkey=(x,z)=>key(snap(x),snap(z));
 const walkMap759=new Map(),walkLayer759=new T.Group(),arcadeLayer759=new T.Group();
 state.walkways=(Array.isArray(state.walkways)?state.walkways:[]).filter(t=>t&&(t.axis==='x'||t.axis==='z')&&Number.isFinite(t.x)&&Number.isFinite(t.z)&&walkSnap(t.x)===t.x&&walkSnap(t.z)===t.z);
 for(const t of state.walkways)walkMap759.set(key(t.x,t.z),t);
@@ -5341,6 +5363,7 @@ function laneCount(r){return r.lanes||(r.type==='avenue'?4:2)}
 function laneWidth(r){return r.laneW||ROAD_LANE_W}
 function roadWidth(r){return laneCount(r)*laneWidth(r)+2*(r.side??(r.type==='avenue'?2:ROAD_SIDE))}
 function roadBounds(r,has=(x,z)=>roads.has(key(x,z))){
+ if(r.meter760)return roadCollisionBox(roadArms760(r),r,roadWidth(r));
  let ns=has(r.x,r.z-STEP)||has(r.x,r.z+STEP),ew=has(r.x-STEP,r.z)||has(r.x+STEP,r.z);
  if(!ns&&!ew){ns=!!r.outDz;ew=!ns}
  const rw=roadWidth(r);return {x:r.x,z:r.z,w:ns?Math.max(rw,ew?STEP:0):STEP,d:ew?Math.max(rw,ns?STEP:0):STEP}
@@ -5353,9 +5376,9 @@ function roadSettingsForCell(path,i,settings,reverse=false){
  let flowIn=reverse?{x:-outgoing.x,z:-outgoing.z}:incoming,flowOut=reverse?{x:-incoming.x,z:-incoming.z}:outgoing;
  return {lanes:settings.lanes,laneW:ROAD_LANE_W,side:ROAD_SIDE,oneWay:!!settings.oneWay,inDx:flowIn.x,inDz:flowIn.z,outDx:flowOut.x,outDz:flowOut.z}
 }
-function canDrive(a,b){
- if(!a||!b||a.walkOnly||b.walkOnly)return false;const dx=Math.sign(b.x-a.x),dz=Math.sign(b.z-a.z);
- if(Math.abs(a.x-b.x)+Math.abs(a.z-b.z)!==STEP)return false;
+function canDrive(a,b){return driveRoadEdge(roadGraph760(),a,b,canDriveLegacy760);}
+function canDriveLegacy760(a,b){
+ const dx=Math.sign(b.x-a.x),dz=Math.sign(b.z-a.z);
  if(a.oneWay&&dx===-a.inDx&&dz===-a.inDz)return false;
  if(b.oneWay&&dx===-b.outDx&&dz===-b.outDz)return false;
  return true;
@@ -5673,6 +5696,13 @@ function refreshSignals670(dt){
 // independent pivots. No data, hit testing, road shapes or shaders change.
 const roadBatchSpan713=5*STEP,roadBatch713=new Map(),dirtyRoadBatch713=new Map(),
  cellPack713=new T.Matrix4(),sourcePack713=new T.Matrix4(),workPack713=new T.Matrix4(),pinPack713=new T.Matrix4();
+const bucketRoadNodes760=new Map();
+function registerRoadVisual760(x,z,remove=false){
+ const name=Math.floor(x/roadBatchSpan713)+'|'+Math.floor(z/roadBatchSpan713),k=key(x,z);
+ if(remove){const bucket=bucketRoadNodes760.get(name);bucket?.delete(k);if(bucket&&!bucket.size)bucketRoadNodes760.delete(name);return;}
+ if(!bucketRoadNodes760.has(name))bucketRoadNodes760.set(name,new Map());
+ bucketRoadNodes760.get(name).set(k,[x,z]);
+}
 function dirtyRoadVisual713(x,z){
  const i=Math.floor(x/roadBatchSpan713),j=Math.floor(z/roadBatchSpan713),name=i+'|'+j;
  if(dirtyRoadBatch713.has(name))return;
@@ -5688,7 +5718,7 @@ function dirtyRoadVisual713(x,z){
 function packStreetBatch713(name,i,j){
  const x=i*roadBatchSpan713,z=j*roadBatchSpan713,buckets=new Map(),parts=[],group=new T.Group();
  group.position.set(x,0,z);group.name='street-batch:'+name;
- for(let sx=x;sx<x+roadBatchSpan713;sx+=STEP)for(let sz=z;sz<z+roadBatchSpan713;sz+=STEP){
+ for(const [sx,sz] of bucketRoadNodes760.get(name)?.values()||[]){
   const road=roadMeshes.get(key(sx,sz));if(!road)continue;
   for(const m of road.children){
    if(!m.isMesh||!m.visible||m.material?.transparent||Array.isArray(m.material)||m.isSkinnedMesh||m.renderOrder!==0||m.instanceColor||m.material?.wireframe||m.userData?.noRoadBatch)continue;
@@ -5724,7 +5754,9 @@ function flushRoadVisual713(limit=2){
   if(--limit<1)break;
  }
 }
-function roadVisual(r){dirtyRoadVisual713(r.x,r.z);let k=key(r.x,r.z);let old=roadMeshes.get(k);if(old){roadGroup.remove(old);lamps.delete(old);}junctionSignals670.delete(k);let g=new T.Group();g.position.set(r.x,0,r.z);let n=roads.has(key(r.x,r.z-STEP)),s=roads.has(key(r.x,r.z+STEP)),e=roads.has(key(r.x+STEP,r.z)),w=roads.has(key(r.x-STEP,r.z));if(!n&&!s&&!e&&!w){if(r.outDz)n=s=true;else e=w=true}let ns=n||s,ew=e||w,lanes=laneCount(r),lw=laneWidth(r),rw=roadWidth(r),aw=lanes*lw;let sw=(rw-aw)/2;
+function roadVisual(r){
+ registerRoadVisual760(r.x,r.z);dirtyRoadVisual713(r.x,r.z);
+ if(r.meter760)return metricVisual760(r);let k=key(r.x,r.z);let old=roadMeshes.get(k);if(old){roadGroup.remove(old);lamps.delete(old);}junctionSignals670.delete(k);let g=new T.Group();g.position.set(r.x,0,r.z);let n=roads.has(key(r.x,r.z-STEP)),s=roads.has(key(r.x,r.z+STEP)),e=roads.has(key(r.x+STEP,r.z)),w=roads.has(key(r.x-STEP,r.z));if(!n&&!s&&!e&&!w){if(r.outDz)n=s=true;else e=w=true}let ns=n||s,ew=e||w,lanes=laneCount(r),lw=laneWidth(r),rw=roadWidth(r),aw=lanes*lw;let sw=(rw-aw)/2;
 
  const strip=(alongX)=>{
   const span=ns&&ew?Math.max(0,(STEP-aw)/2):STEP;
@@ -5780,7 +5812,64 @@ function roadVisual(r){dirtyRoadVisual713(r.x,r.z);let k=key(r.x,r.z);let old=ro
   }
  }
  clipWoods650(r.x,r.z,Math.max(STEP,rw)/2,Math.max(STEP,rw)/2);for(let a of ambientTrees){if(Math.abs(a.x-r.x)<rw/2+2&&Math.abs(a.z-r.z)<rw/2+2)a.t.visible=false}
- batch(g);roadGroup.add(g);roadMeshes.set(k,g);renderer.shadowMap.needsUpdate=true;}
+ clearLegacyJunctionMouth761(g,r); batch(g);roadGroup.add(g);roadMeshes.set(k,g);renderer.shadowMap.needsUpdate=true;}
+// Half of each metred link is drawn from each end. Old 10/12m tiles are retained as-is.
+// An older sidewalk used to remain drawn across a newly connected T.
+function clearLegacyJunctionMouth761(g,r){
+ const links=roadNeighbours760(r),legacy=links.filter(([,e])=>e[2]==null),newer=links.filter(([,e])=>e[2]!=null);
+ for(const [peer,e] of newer){
+  const along=peer.x!==r.x;
+  const sideWidths=legacy.filter(([p])=>(p.x!==r.x)!==along).map(([p,b])=>b[3]||roadWidth(p));
+  if(!sideWidths.length)continue;
+  const edge=Math.max(...sideWidths)/2,sg=Math.sign(along?peer.x-r.x:peer.z-r.z),width=Math.max(2.8,e[3]-2*(r.side??ROAD_SIDE));
+  const reach=Math.min(Math.hypot(peer.x-r.x,peer.z-r.z),edge+.33),mid=(reach-.12)*sg/2;
+  bx(g,asphalt,along?mid:0,.222,along?0:mid,along?reach+.12:width,.049,along?width:reach+.12,false);
+  if(reach>=edge-.12)for(let x=-width/2+.48;x<width/2-.22;x+=.84)
+   bx(g,roadPaint,along?sg*(edge-.68):x,.251,along?x:sg*(edge-.68),along?1.01:.40,.012,along?.40:1.01,false);
+ }
+}
+function metricVisual760(r){
+ const k=key(r.x,r.z),old=roadMeshes.get(k);if(old){old.removeFromParent();lamps.delete(old);}
+ junctionSignals670.delete(k);
+ const g=new T.Group();g.position.set(r.x,0,r.z);
+ const arms=roadArms760(r),junction=arms.some(a=>a.axis==='x')&&arms.some(a=>a.axis==='z');
+ const reach=axis=>arms.filter(a=>a.axis===axis).reduce((n,a)=>Math.max(n,a.width*.5),0);
+ const armL=axis=>arms.filter(a=>a.axis===axis).reduce((n,a)=>n+a.len,0);
+ const baseSide=(r.side??ROAD_SIDE),paintAt=(along,at,y,offset,len,wide,material)=>{
+  if(len<=.03)return;
+  return bx(g,material,along?at:offset,y,along?offset:at,along?len:wide,.021,along?wide:len,false);
+ };
+ for(const a of arms){
+  const along=a.axis==='x',len=a.len,mid=a.sign*len*.5,w=a.width;
+  const side=Math.min(w*.21,baseSide),asph=w-2*side,lw=laneWidth(r),lanes=Math.max(1,Math.round(asph/lw));
+  bx(g,asphalt,a.x-r.x,.075,a.z-r.z,a.w,.119,a.d,false);
+  const keep=Math.min(len,reach(along?'z':'x'));
+  const outLength=len-keep,outMid=a.sign*(keep+outLength*.5);
+  if(outLength>.035){
+   if(side>=.44)for(const sign of [-1,1])streetShoulder(g,along,outMid,outLength,sign,asph,side,junction);
+   else for(const sign of [-1,1])paintAt(along,outMid,.16,sign*(asph/2+side/2),outLength,side,concrete);
+   for(let i=0;i<=lanes;i++){
+    const edge=i===0||i===lanes,center=lanes%2===0&&i===lanes/2&&!r.oneWay,p=-asph/2+i*asph/lanes;
+    const mark=edge||center?outLength:Math.min(3.4,outLength*.73);
+    paintAt(along,outMid,.15,p,mark,.105,center?roadYellow:roadPaint);
+   }
+  }
+  if(junction&&len>=reach(along?'z':'x')+1.75){
+   const at=a.sign*(reach(along?'z':'x')+.82);
+   for(let z=-asph/2+.45;z<asph/2;z+=1.05)paintAt(along,at,.176,z,1.3,.44,roadPaint);
+  }
+ }
+ if(junction){
+  const w=Math.max(3,Math.min(armL('x'),reach('z')*2)),d=Math.max(3,Math.min(armL('z'),reach('x')*2));
+  bx(g,asphalt,0,.077,0,w,.115,d,false);
+ }
+ if(!junction&&arms.some(a=>a.len>=4)&&((Math.abs(r.x*13+r.z*17)%37)<6)){
+  const along=arms[0].axis==='x',w=roadWidth(r);
+  pole(g,along?0:w/2-.38,along?w/2-.38:0,!along);
+ }
+ for(const a of arms)clipWoods650(a.x,a.z,a.w/2,a.d/2);
+ clearLegacyJunctionMouth761(g,r); batch(g);roadGroup.add(g);roadMeshes.set(k,g);renderer.shadowMap.needsUpdate=true;
+}
 function addRoad(x,z,type='road',seed=false,settings={}){x=snap(x);z=snap(z);let k=key(x,z);if(roads.has(k))return false;let r={x,z,type,...settings};roads.set(k,r);state.roads.push(r);if(seed)return true;state.counts.road=(state.counts.road||0)+1;roadVisual(r);for(const [a,b] of [[STEP,0],[-STEP,0],[0,STEP],[0,-STEP]]){let p=roads.get(key(x+a,z+b));if(p)roadVisual(p)}return true}
 function addLot(type,x,z,w,d,seed=false,zone,bw,bd,floors,layout,design='',staging=false,auto=false){
  if(type==='cityHall'){w=bw=30;d=bd=40;floors=5;layout=createLayout(30,40,'B');}
@@ -5817,7 +5906,7 @@ function syncRoadProgress(plan,footBlocked=false){
   p.textContent=moveMode?'地図移動中':!roadStart?'① 歩道の始点をタップ':!plan?'② 終点をタップ':footBlocked?'最大2列、または他の敷地と重なっています':plan.length?'② 終点をタップで確定 ・ '+plan.length*WALK_STEP+'m':'新しく敷けるマスなし';return;
  }
  const progress=$('#roadGridStatus');if(!progress)return;
- progress.textContent=moveMode?'地図移動中':!roadStart?'① 始点のマスをタップ':!plan?'② 終点のマスをタップ':!plan.length?'② 終点を選び直す（新設なし）':!canBuildRoad(plan)?'② 終点を選び直す（敷地と重複）':'② 終点をタップで確定 ・ '+plan.length*STEP+'m';
+ progress.textContent=moveMode?'地図移動中':!roadStart?'① 始点のマスをタップ':!plan?'② 終点のマスをタップ':!plan.length?'② 終点を選び直す（新設なし）':!canBuildRoad(plan)?'② 終点を選び直す（敷地と重複）':'② 終点をタップで確定 ・ '+(plan.metres??plan.length*STEP)+'m';
 }
 
 const previewRoadMat=new T.MeshBasicMaterial({color:0xb7e986,transparent:true,opacity:.46,depthWrite:false});const previewRoadBad=new T.MeshBasicMaterial({color:0xf17767,transparent:true,opacity:.52,depthWrite:false});let roadPreviewKey='';
@@ -5827,7 +5916,7 @@ function refreshRoadPreview(){
  if(roadOriginPin.visible)roadOriginPin.position.set(roadStart.x,.44,roadStart.z);
  roadTargetPin.visible=active;
  roadPreview.visible=active;ghost.visible=false;if(!active){if(roadPreviewKey)roadPreviewKey='';return}
- const mapSnap=selected==='walkway'?walkSnap:snap;
+ const mapSnap=selected==='walkway'?walkSnap:roadMetre;
  let end={x:mapSnap(hover.x),z:mapSnap(hover.z)};const start=roadStart||end;
  const foot=selected==='walkway'?planWalk(start,end,walkMap759):null;
  if(foot)end=foot.end;
@@ -5860,7 +5949,7 @@ function computeNetwork(){
 function roadConnection(o){
  let best=null,dd=Infinity;
  for(const r of roads.values()){
-  const w=roadWidth(r)/2,dx=Math.max(0,Math.abs(r.x-o.x)-o.w/2-w),dz=Math.max(0,Math.abs(r.z-o.z)-o.d/2-w),d=Math.hypot(dx,dz);
+  const b=roadBounds(r),dx=Math.max(0,Math.abs(b.x-o.x)-o.w/2-b.w/2),dz=Math.max(0,Math.abs(b.z-o.z)-o.d/2-b.d/2),d=Math.hypot(dx,dz);
   if(d<=14&&d<dd){dd=d;best=roadComponents.get(key(r.x,r.z))??null;}
  }
  for(const t of walkMap759.values()){
@@ -5931,7 +6020,7 @@ function updateRoadSettings(){
  for(const [id,active] of [['#twoWay',!one],['#oneWay',one]]){$(id).classList.toggle('active',active);$(id).setAttribute('aria-pressed',String(active))}
  $('#roadReverse').hidden=!one;$('#roadReverse').textContent=roadSettings.reverse?'終点 → 始点':'始点 → 終点';
  $('#roadtotal').textContent='道路幅 '+roadWidth(roadSettings).toFixed(2).replace(/0$/,'').replace(/\.$/,'')+'m';
- $('#roadDetail').textContent=(one?'一方 '+roadSettings.lanes+'車線':'片側 '+roadSettings.lanes/2+'車線')+'｜1車線3m・両側の歩道等2mずつ';
+ $('#roadDetail').textContent=(one?'一方 '+roadSettings.lanes+'車線':'片側 '+roadSettings.lanes/2+'車線')+'｜1m単位で設置 ・ 1車線3m';
 }
 $('#laneMinus').onclick=()=>{roadSettings.lanes-=roadSettings.oneWay?1:2;updateRoadSettings()};$('#lanePlus').onclick=()=>{roadSettings.lanes+=roadSettings.oneWay?1:2;updateRoadSettings()};
 $('#twoWay').onclick=()=>{roadSettings.oneWay=false;roadSettings.reverse=false;updateRoadSettings()};$('#oneWay').onclick=()=>{roadSettings.oneWay=true;updateRoadSettings()};
@@ -5950,7 +6039,7 @@ const placementGrid=new T.Group();
 function worldGuide(step,offset,half,color,opacity,dimRoadLines=false){
  const vertices=[];
  for(let i=-half+offset;i<=half;i+=step){
-  if(dimRoadLines&&(i-STEP/2)%STEP===0)continue;
+  if(dimRoadLines&&i%5===0)continue;
   vertices.push(i,0,-half,i,0,half,-half,0,i,half,0,i);
  }
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
@@ -5958,13 +6047,13 @@ function worldGuide(step,offset,half,color,opacity,dimRoadLines=false){
  lines.renderOrder=990+step;lines.frustumCulled=false;placementGrid.add(lines);return lines;
 }
 const metreGuide=worldGuide(1,0,13*STEP,0xedf8f3,.24,true),
- roadCellGuide759=worldGuide(STEP,STEP/2,60*STEP,0xb6e8f0,.58);
+ roadCellGuide759=worldGuide(5,0,120*5,0xb6e8f0,.50);
 placementGrid.visible=false;scene.add(placementGrid);
 let placementView=null;
 function updateWorldGrid(){
  placementGrid.visible=planner.hidden&&(placingRoad()||placingLot()&&hovered);
  if(!placementGrid.visible)return;
- placementGrid.position.set(snap(target.x),.32,snap(target.z));
+ placementGrid.position.set(Math.round(target.x/5)*5,.32,Math.round(target.z/5)*5);
  metreGuide.material.opacity=.24*clamp((245-dist)/65,0,1);metreGuide.visible=metreGuide.material.opacity>.005;
  roadCellGuide759.material.opacity=.58*clamp((1650-dist)/350,0,1);roadCellGuide759.visible=roadCellGuide759.material.opacity>.005;
 }
@@ -6302,7 +6391,7 @@ function solveParking760(p,site){
   let worker=null;
   const useLocal=()=>{worker?.terminate();resolve(fitParkingLayout(p,site));};
   try{
-   worker=new Worker(new URL('./parking-fit-worker.js?v=760',import.meta.url),{type:'module'});
+   worker=new Worker(new URL('./parking-fit-worker.js?v=761',import.meta.url),{type:'module'});
    worker.onmessage=e=>{worker.terminate();resolve(e.data);};
    worker.onerror=useLocal;
    worker.postMessage({layout:p,site});
@@ -6361,11 +6450,38 @@ $('#planClose').onclick=closePlanner;$('#planApply').onclick=commitPlanner;$('#p
 function cost(type,w,d,floors=defaultFloors[type]||1,layout=null){let def=defs[type];return Math.round(def[3]*(w*d)/(def[4]*def[5])*(type==='parkingUnderground'?(parkingBasements(layout?.undergroundDepth760)+1)/4:type==='parkingGarage'?garageFloors(floors)/3:1)/1000)*1000}
 function intersects(x,z,w,d,o){return Math.abs(x-o.x)<(w+o.w)/2-.1&&Math.abs(z-o.z)<(d+o.d)/2-.1}
 function free(x,z,w,d,road=false,ignore=null){for(const t of walkMap759.values())if(intersects(x,z,w,d,walkBounds(t)))return false;if(Math.abs(x)+w/2>B||Math.abs(z)+d/2>B)return false;for(let o of state.lots)if(o!==ignore&&intersects(x,z,w,d,o))return false;if(!road)for(let r of roads.values())if(intersects(x,z,w,d,roadBounds(r)))return false;return true}
-function roadPath(a,b){let p=[];let x=a.x,z=a.z;const dx=Math.sign(b.x-x)*STEP,dz=Math.sign(b.z-z)*STEP;let limit=0;p.push({x,z});while(x!==b.x&&limit++<1700){x+=dx;p.push({x,z})}while(z!==b.z&&limit++<1700){z+=dz;p.push({x,z})}return p}
 function roadPlan(a,b){
- const path=roadPath(a,b),planned=new Set(path.map(v=>key(v.x,v.z))),has=(x,z)=>roads.has(key(x,z))||planned.has(key(x,z));
- const cells=path.map((v,i)=>({...v,...roadSettingsForCell(path,i,roadSettings,roadSettings.reverse),type:'road'})).filter(v=>!roads.has(key(v.x,v.z)));
- return cells.map(v=>({v,bounds:roadBounds(v,has)}))
+ const flow=roadSettings.oneWay?(roadSettings.reverse?-1:1):0;
+ const plan=planRoadMetres(a,b,roads,roadEdges760(),roadWidth(roadSettings),flow);
+ const preview=plan.parts.map(bounds=>({bounds}));
+ return Object.assign(preview,plan);
+}
+function connectRoadPlan760(plan){
+ const old=roads;
+ for(const p of plan.nodes){
+  const k=key(p.x,p.z);if(old.has(k))continue;
+  const fit=p.base||roadSettings,edge=plan.added.find(e=>e[0]===k||e[1]===k);
+  const other=edge?.[0]===k?edge[1]:edge?.[0],coords=other?.split(',').map(Number);
+  const turn=edge?.[2]?(edge[0]===k?edge[2]:-edge[2]):1,dx=coords?Math.sign(coords[0]-p.x)*turn:0,dz=coords?Math.sign(coords[1]-p.z)*turn:0;
+  const r={x:p.x,z:p.z,type:'road',meter760:true,lanes:fit.lanes||laneCount(fit),laneW:fit.laneW||laneWidth(fit),side:fit.side??ROAD_SIDE,
+   oneWay:!!fit.oneWay,inDx:fit.inDx??dx,inDz:fit.inDz??dz,outDx:fit.outDx??dx,outDz:fit.outDz??dz};
+  old.set(k,r);state.roads.push(r);
+ }
+ state.roadEdges760=plan.edges;
+ state.counts.road=(state.counts.road||0)+Math.max(1,Math.ceil(plan.metres/10));
+ for(const k of plan.changed){const r=old.get(k);if(r)roadVisual(r);}
+}
+function removeRoadMetre760(r){
+ const k=key(r.x,r.z),neighbors=adjacent(r),edges=roadEdges760();
+ state.roadEdges760=edges.filter(e=>e[0]!==k&&e[1]!==k);
+ registerRoadVisual760(r.x,r.z,true);dirtyRoadVisual713(r.x,r.z);roads.delete(k);
+ const mesh=roadMeshes.get(k);if(mesh){mesh.removeFromParent();lamps.delete(mesh);}
+ roadMeshes.delete(k);junctionSignals670.delete(k);state.roads=state.roads.filter(v=>v!==r);
+ for(const n of neighbors){
+  // A metred cap is no longer part of a street when all its links disappear.
+  if(n.meter760&&!adjacent(n).length){const p=key(n.x,n.z),m=roadMeshes.get(p);registerRoadVisual760(n.x,n.z,true);dirtyRoadVisual713(n.x,n.z);m?.removeFromParent();lamps.delete(m);roadMeshes.delete(p);junctionSignals670.delete(p);roads.delete(p);state.roads=state.roads.filter(v=>v!==n);}
+  else roadVisual(n);
+ }
 }
 function canBuildWalk759(tiles){
  return maxTwoLanes(tiles,walkMap759)&&tiles.every(t=>free(t.x,t.z,WALK_STEP,WALK_STEP));
@@ -6381,21 +6497,21 @@ function placeWalk759(x,z){
  state.money-=price;roadStart=null;roadPreviewKey='';hovered=false;
  reorientWalkShops759(plan);syncRoadProgress();refreshZones();updateUI();toast(plan.length*WALK_STEP+'mの歩道を整備');
 }
-function canBuildRoad(plan){return plan.every(({bounds:r})=>free(r.x,r.z,r.w,r.d,true))}
+function canBuildRoad(plan){return !plan.blocked&&plan.every(({bounds:r})=>free(r.x,r.z,r.w,r.d,true))}
 function place(x,z){if(relocatingLot752)return;
  if(selected==='walkway'){placeWalk759(x,z);return;}
  const wk=key(walkSnap(x),walkSnap(z)),walk=walkMap759.get(wk);
  if(walk&&!selected){inspectWalk759(walk);return;}
- if(walk&&selected==='delete'){walkMap759.delete(wk);state.walkways=state.walkways.filter(t=>key(t.x,t.z)!==wk);reorientWalkShops759([walk]);refreshZones();updateUI();toast('歩道を撤去した');return;}if(selected==='delete'){let o=state.lots.find(o=>Math.abs(x-o.x)<=o.w/2&&Math.abs(z-o.z)<=o.d/2);if(o){forgetLotVisual717(lotMeshes.get(o.id));lotGroup.remove(lotMeshes.get(o.id));lotMeshes.delete(o.id);state.lots=state.lots.filter(v=>v!==o);if(state.lotVisitors)delete state.lotVisitors[o.id];if(state.arrivals)delete state.arrivals[o.id];toast('撤去した')}else{let k=rkey(x,z),r=roads.get(k);if(r){dirtyRoadVisual713(r.x,r.z);roads.delete(k);roadGroup.remove(roadMeshes.get(k));lamps.delete(roadMeshes.get(k));roadMeshes.delete(k);state.roads=state.roads.filter(v=>v!==r);for(let [a,b] of [[STEP,0],[-STEP,0],[0,STEP],[0,-STEP]]){let o=roads.get(key(r.x+a,r.z+b));if(o)roadVisual(o)}toast('道路を撤去した')}}refreshZones();updateUI();return}
- if(!selected){let o=state.lots.find(o=>Math.abs(x-o.x)<=o.w/2&&Math.abs(z-o.z)<=o.d/2);if(o)inspect(o);else{let r=roads.get(rkey(x,z));if(r)inspectRoad(r)}return}
+ if(walk&&selected==='delete'){walkMap759.delete(wk);state.walkways=state.walkways.filter(t=>key(t.x,t.z)!==wk);reorientWalkShops759([walk]);refreshZones();updateUI();toast('歩道を撤去した');return;}if(selected==='delete'){let o=state.lots.find(o=>Math.abs(x-o.x)<=o.w/2&&Math.abs(z-o.z)<=o.d/2);if(o){forgetLotVisual717(lotMeshes.get(o.id));lotGroup.remove(lotMeshes.get(o.id));lotMeshes.delete(o.id);state.lots=state.lots.filter(v=>v!==o);if(state.lotVisitors)delete state.lotVisitors[o.id];if(state.arrivals)delete state.arrivals[o.id];toast('撤去した')}else{const r=pickRoad760(x,z);if(r){removeRoadMetre760(r);toast('道路を撤去した')}}refreshZones();updateUI();return}
+ if(!selected){let o=state.lots.find(o=>Math.abs(x-o.x)<=o.w/2&&Math.abs(z-o.z)<=o.d/2);if(o)inspect(o);else{const r=pickRoad760(x,z);if(r)inspectRoad(r)}return}
  let d=defs[selected];if(d[6]==='road'){
- let b={x:snap(x),z:snap(z)};if(!roadStart){roadStart=b;roadPreviewKey='';syncRoadProgress();return}
- updateRoadSettings();const plan=roadPlan(roadStart,b),rw=roadWidth(roadSettings),c=Math.round(plan.length*defs.road[3]*rw/10);
+ let b={x:roadMetre(x),z:roadMetre(z)};if(!roadStart){roadStart=b;roadPreviewKey='';syncRoadProgress();return}
+ updateRoadSettings();const plan=roadPlan(roadStart,b),rw=roadWidth(roadSettings),c=Math.round(plan.metres/10*defs.road[3]*rw/10);
  if(!plan.length){toast('新しく敷けるマスがありません');return}
- if(!canBuildRoad(plan)){toast('敷地と道路が重なっています');return}
+ if(!canBuildRoad(plan)){toast('敷地・歩道・並行する道路と重なっています');return}
  if(c>state.money){toast('資金が不足しています');return}
- for(const {v} of plan){const {x,z,type,...settings}=v;addRoad(x,z,'road',false,settings)}
- state.money-=c;roadStart=null;hovered=false;syncRoadProgress();toast(plan.length*STEP+'mの道路を整備')
+ connectRoadPlan760(plan);
+ state.money-=c;roadStart=null;hovered=false;syncRoadProgress();toast(plan.metres+'mの道路を整備')
 }
 
  else {if(!currentLayout)return;const p=currentLayout;lotW=p.w;lotD=p.d;x=snapCenter(x,p.w);z=snapCenter(z,p.d);const c=cost(selected,p.w,p.d,currentFloors,p);if(!free(x,z,p.w,p.d)){toast('他の敷地や道路と重なっています');return}if(c>state.money){toast('資金が不足しています');return}const b=boundsOf(p);if(selected==='parkingLot'&&!parkingSpots(p).length){toast('駐車区画を指定してください');return}if(!natureType(selected)&&!b){toast('建物のマスを指定してください');return}const {autoPlace760,...record}=p;const built=addLot(selected,x,z,p.w,p.d,false,currentZone,b?.w||0,b?.d||0,currentFloors,record,currentExterior757,true,currentAuto758);state.money-=c;if(built.job758)hovered=false;toast(d[0]+(built.job758?'の工事を開始':'を配置した'))}
@@ -6431,7 +6547,7 @@ function citizenReport747(){
    jobConnected:component!=null,road:gate?key(gate.x,gate.z):null,access,
    seats:schoolPlaces759(o.type,d.floorArea)};
  });
- return assessNeeds({lots:card,roads:rs,step:STEP,walkLinks:walkNetwork759.links});
+ return assessNeeds({lots:card,roads:rs,step:STEP,walkLinks:walkNetwork759.links,roadLinks:roadGraph760().links});
 }
 function renderResidents747(){
  const r=citizenReport747();
@@ -6880,7 +6996,7 @@ function chooseStreet661(x,z,preferRoad=false){
   if(n>51&&!preferRoad&&streetClear661(x,z))break;
   const positions=[], near=adjacent(r), offset=roadWidth(r)*.5-.65;
   for(const a of near){
-   const tx=(a.x-r.x)/STEP,tz=(a.z-r.z)/STEP;
+   const d=Math.max(1,Math.hypot(a.x-r.x,a.z-r.z)),tx=(a.x-r.x)/d,tz=(a.z-r.z)/d;
    for(const k of [-1,1]){
     const p={x:r.x+tx*3.7-k*tz*offset,z:r.z+tz*3.7+k*tx*offset};
     if(streetClear661(p.x,p.z))positions.push(p);
@@ -7226,7 +7342,7 @@ function car(i,addToScene=true){
 }
 
 // Parking occupancy is now represented by visiting vehicles, not pre-placed props.
-function adjacent(r){return [[STEP,0],[-STEP,0],[0,STEP],[0,-STEP]].map(([x,z])=>roads.get(key(r.x+x,r.z+z))).filter(Boolean)}
+function adjacent(r){return roadNeighbours760(r).map(([other])=>other)}
 function pickNext(a,prev,walk=false){
  const neighbors=adjacent(a).filter(b=>walk||canDrive(a,b)),options=neighbors.filter(r=>r!==prev),pool=options.length?options:neighbors;
  if(!pool.length)return null;
@@ -7626,8 +7742,7 @@ function refreshAccessVisual732(access){
   if(!walk||!validLayout(p,o.w,o.d)||!walk.local.length)continue;
   if(['parking','nature'].includes(defs[o.type][6]))continue;
   const curb=walk.curb,end=walk.local[0],r=walk.road;
-  const ns=roads.has(key(r.x,r.z-STEP))||roads.has(key(r.x,r.z+STEP)),
-        ew=roads.has(key(r.x-STEP,r.z))||roads.has(key(r.x+STEP,r.z));
+  const linked=roadNeighbours760(r),ns=linked.some(([a])=>a.z!==r.z),ew=linked.some(([a])=>a.x!==r.x);
   if(ns===ew)continue;
   // A route anchor may already be in the swale: tie the visual strip
   // to the last 9 cm of the actual paved sidewalk, not to that anchor.
@@ -7829,7 +7944,7 @@ function refreshPrivacyFences759(access){
 
 function refreshTripWorld(){
  tripWorldDirty=false;for(const t of townTrips)removeTrip(t);
- tripRoads=new Map([...roads].map(([k,r])=>{const b=roadBounds(r);return [k,{...r,edge:roadWidth(r),parkingRoadW:b.w,parkingRoadD:b.d}];}));
+ tripRoads=new Map([...roads].map(([k,r])=>{const b=roadBounds(r);return [k,{...r,edge:roadWidth(r),parkingRoadXP760:b.x,parkingRoadZP760:b.z,parkingRoadW:b.w,parkingRoadD:b.d}];}));
  for(const [k,t] of walkMap759)tripRoads.set(k,{...t,edge:WALK_STEP,walkOnly:true});
  for(const [k,n] of tripRoads)n.pedJoints759=walkNetwork759.joints.get(k);
  const streets=[...tripRoads.values()];routeDay660=-1;

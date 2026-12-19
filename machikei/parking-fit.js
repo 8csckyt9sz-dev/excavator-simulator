@@ -17,9 +17,10 @@ function frontages(w,d,at){
   if(r.walkOnly||!Number.isFinite(r.x)||!Number.isFinite(r.z))continue;
   const rw=r.parkingRoadW??r.w,rd=r.parkingRoadD??r.d;if(!(rw>0&&rd>0))continue;
   sides.forEach(([dx,dz],k)=>{
-   const boundary=dx?ox+(dx>0?w:0):oz+(dz>0?d:0),center=dx?r.x:r.z,sign=dx||dz;
+   const rx=r.parkingRoadXP760??r.x,rz=r.parkingRoadZP760??r.z;
+   const boundary=dx?ox+(dx>0?w:0):oz+(dz>0?d:0),center=dx?rx:rz,sign=dx||dz;
    const gap=sign*(center-boundary)-(dx?rw:rd)/2;if(gap<-.01||gap>GAP)return;
-   const along=(dx?r.z:r.x)-(dx?oz:ox),h=(dx?rd:rw)/2;
+   const along=(dx?rz:rx)-(dx?oz:ox),h=(dx?rd:rw)/2;
    for(let u=Math.max(0,Math.ceil(along-h-EPS));u<Math.min(edges[k].length,Math.floor(along+h+EPS));u++)
     if(!edges[k][u]||gap<edges[k][u].gap)edges[k][u]={r,gap:Math.max(0,gap)};
   });

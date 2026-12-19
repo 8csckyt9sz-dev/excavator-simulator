@@ -18,19 +18,21 @@ export function maxTwoLanes(additions,tiles){
 }
 export function walkGraph(tiles,roads,roadBounds,step,clear=()=>true){
  const links=new Map([...tiles.keys()].map(k=>[k,[]])), connectors=[], joints=new Map();
+ const buckets=new Map(),span=24;
+ const bin=(x,z)=>walkKey(Math.floor(x/span),Math.floor(z/span));
+ for(const [k,r] of roads){const id=bin(r.x,r.z);if(!buckets.has(id))buckets.set(id,[]);buckets.get(id).push([k,r,roadBounds(r)]);}
  const link=(a,b)=>{if(!links.has(a))links.set(a,[]);links.get(a).push(b);};
  const joint=(a,b,pts)=>{if(!joints.has(a))joints.set(a,new Map());joints.get(a).set(b,pts);};
  for(const [k,t] of tiles){
   for(const [dx,dz] of offsets){const n=walkKey(t.x+dx,t.z+dz);if(tiles.has(n))link(k,n);}
-  const xx=Math.round(t.x/step)*step,zz=Math.round(t.z/step)*step;
-  for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){
-   const rk=walkKey(xx+i*step,zz+j*step),r=roads.get(rk);if(!r)continue;
-   const b=roadBounds(r), ox=H+b.w/2-Math.abs(t.x-r.x),oz=H+b.d/2-Math.abs(t.z-r.z);
+  const xx=Math.floor(t.x/span),zz=Math.floor(t.z/span);
+  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)for(const [rk,r,b] of buckets.get(walkKey(xx+i,zz+j))||[]){
+   const ox=H+b.w/2-Math.abs(t.x-b.x),oz=H+b.d/2-Math.abs(t.z-b.z);
    const across=ox>=.6&&oz<=.10?'z':oz>=.6&&ox<=.10?'x':null;if(!across)continue;
    const along=across==='x'?'z':'x',m=across==='x'?'w':'d',n=along==='x'?'w':'d';
-   const a=t[across]+Math.sign(r[across]-t[across])*H,c=r[across]+Math.sign(t[across]-r[across])*b[m]/2,gap=Math.abs(a-c);
+   const a=t[across]+Math.sign(b[across]-t[across])*H,c=b[across]+Math.sign(t[across]-b[across])*b[m]/2,gap=Math.abs(a-c);
    if(gap>=WALK_STEP-.02)continue;
-   const lower=Math.max(t[along]-H,r[along]-b[n]/2),upper=Math.min(t[along]+H,r[along]+b[n]/2),mid=(lower+upper)/2,width=Math.max(.4,Math.min(2.4,upper-lower-.08));
+   const lower=Math.max(t[along]-H,b[along]-b[n]/2),upper=Math.min(t[along]+H,b[along]+b[n]/2),mid=(lower+upper)/2,width=Math.max(.4,Math.min(2.4,upper-lower-.08));
    const p={x:0,z:0,y:.24,[across]:a,[along]:mid},q={...p,[across]:c};
    if(gap>.115){const bridge={x:0,z:0,w:across==='x'?gap:width,d:across==='z'?gap:width,[across]:(a+c)/2,[along]:mid};if(!clear(bridge))continue;connectors.push(bridge);}
    link(k,rk);link(rk,k);joint(k,rk,[q,p]);joint(rk,k,[p,q]);

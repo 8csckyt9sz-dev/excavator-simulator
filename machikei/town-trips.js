@@ -1,4 +1,4 @@
-import {autoParkingRoutes} from './parking-fit.js?v=760';
+import {autoParkingRoutes} from './parking-fit.js?v=761';
 const DELTAS=[[1,0],[-1,0],[0,1],[0,-1]];
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const point=(x,z,y=.19)=>({x,z,y});
@@ -90,8 +90,9 @@ export function lotAccess(lot,layout,roads,spots){
      if(r.walkOnly)continue;
      const span=dx?r.parkingRoadW:r.parkingRoadD,crossSpan=dx?r.parkingRoadD:r.parkingRoadW;
      if(!(span>0&&crossSpan>0))continue;
-     if(Math.abs((dx?gate.z-r.z:gate.x-r.x))>crossSpan/2)continue;
-     const edge=(dx?r.x:r.z)-(dx||dz)*span/2,gap=(dx||dz)*(edge-boundary);
+     const rx=r.parkingRoadXP760??r.x,rz=r.parkingRoadZP760??r.z;
+     if(Math.abs((dx?gate.z-rz:gate.x-rx))>crossSpan/2)continue;
+     const edge=(dx?rx:rz)-(dx||dz)*span/2,gap=(dx||dz)*(edge-boundary);
      if(gap<-.01||gap>.51||direct&&gap>=direct.gap)continue;
      direct={road:r,gap,curb:point(gate.x+dx*(gap+.45),gate.z+dz*(gap+.45),.24),gate,local:[]};
     }

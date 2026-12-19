@@ -15,7 +15,8 @@ export function undergroundGate(o,roads,clear=()=>true){
    if(r.walkOnly)continue;
    const w=r.w??r.parkingRoadW,d=r.d??r.parkingRoadD;
    if(!(w>0&&d>0))continue;
-   const span=nx?d:w,along=nx?r.z:r.x,toward=nx?r.x:r.z;
+   const rx=r.parkingRoadXP760??r.x,rz=r.parkingRoadZP760??r.z;
+   const span=nx?d:w,along=nx?rz:rx,toward=nx?rx:rz;
    if(Math.abs(cross-along)>span/2+.08)continue;
    const start=toward-(nx||nz)*(nx?w:d)/2,gap=(start-edge)*(nx||nz);
    if(gap<-.11||gap>2.05)continue;

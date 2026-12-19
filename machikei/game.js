@@ -279,20 +279,11 @@ function loadModel(path,ready,fail=()=>{}){
   .then(loader=>loader.load(path,model=>{done();applyAsset(()=>ready(model));},undefined,()=>{done();applyAsset(fail);}))
   .catch(()=>{done();applyAsset(fail);});});
 }
-const MAP_CELL=10, MAP_HALF=MAP_CELL/2;
-const mapCellCenter=n=>Math.floor((n+MAP_HALF)/MAP_CELL)*MAP_CELL;
-const mapLotCenter=(n,size)=>mapCellCenter(n-size/2+MAP_HALF)-MAP_HALF+size/2;
-const streetPoint762=(x,z)=>({x:mapCellCenter(x),z:mapCellCenter(z)});
-// Sidewalks fill one of the two 5m half-lanes within a shared map cell.
-function walkPlan762(start,point){
- const dx=point.x-start.x,dz=point.z-start.z,axis=Math.abs(dx)>=Math.abs(dz)?'x':'z',side=axis==='x'?'z':'x';
- const begin={...start},end={...start},along=axis==='x'?dx:dz;
- const sign=along<0?-1:1;
- begin[axis]=mapCellCenter(start[axis])-sign*2.5;
- end[axis]=mapCellCenter(point[axis])+sign*2.5;
- end[side]=begin[side];
- return planWalk(begin,end,walkMap759);
-}
+const MAP_MAJOR=10, MAP_HALF=5;
+const mapMetre=n=>Math.floor(n+.5);
+const mapLotCenter=(n,size)=>mapMetre(n-size/2)+size/2;
+const streetPoint762=(x,z)=>({x:mapMetre(x),z:mapMetre(z)});
+const walkAnchor765=n=>Math.floor(n)+.5;
 const B=10000, SAVE='machikei-real-v1';
 let state={money:95000000,level:1,xp:0,mission:0,counts:{},lots:[],roads:[],date:1,night:false,rain:false,taxRate:1,version:1};
 let saved=false;try{const s=JSON.parse(localStorage.getItem(SAVE));if(s&&s.version===1){state=s;saved=true}}catch{}
@@ -1188,7 +1179,7 @@ function pickRoad760(x,z){
  return best;
 }let nextid=1;const key=(x,z)=>x+','+z;const snap=n=>Math.round(n/STEP)*STEP;const rkey=(x,z)=>key(snap(x),snap(z));
 const walkMap759=new Map(),walkLayer759=new T.Group(),arcadeLayer759=new T.Group();
-state.walkways=(Array.isArray(state.walkways)?state.walkways:[]).filter(t=>t&&(t.axis==='x'||t.axis==='z')&&Number.isFinite(t.x)&&Number.isFinite(t.z)&&walkSnap(t.x)===t.x&&walkSnap(t.z)===t.z);
+state.walkways=(Array.isArray(state.walkways)?state.walkways:[]).filter(t=>t&&(t.axis==='x'||t.axis==='z')&&Number.isFinite(t.x)&&Number.isFinite(t.z)&&walkAnchor765(t.x)===t.x&&walkAnchor765(t.z)===t.z);
 for(const t of state.walkways)walkMap759.set(key(t.x,t.z),t);
 scene.add(walkLayer759,arcadeLayer759);
 const walkPavement759=mat(0xa1947c,.90),walkBand759=mat(0x786953,.85),arcadeStructure759=mat(0x547776,.65,.15),arcadeGlazing759=new T.MeshPhysicalMaterial({color:0xb9dfdc,transparent:true,opacity:.64,roughness:.35,metalness:.04,side:T.DoubleSide,depthWrite:false});
@@ -6072,8 +6063,8 @@ function refreshRoadPreview(){
  roadPreview.visible=roadPreviewEdge762.visible=active;ghost.visible=false;if(!active){if(roadPreviewKey)roadPreviewKey='';return}
  const footMode=selected==='walkway';
  const cursor=hovered?hover:target;
- let end=footMode?{x:walkSnap(cursor.x),z:walkSnap(cursor.z)}:streetPoint762(cursor.x,cursor.z);const start=roadStart||end;
- const foot=footMode?walkPlan762(start,end):null;
+ let end=footMode?{x:walkAnchor765(cursor.x),z:walkAnchor765(cursor.z)}:streetPoint762(cursor.x,cursor.z);const start=roadStart||end;
+ const foot=footMode?planWalk(start,end,walkMap759):null;
  if(foot)end=foot.end;
  roadTargetPin.position.set(end.x,.44,end.z);
  const cacheKey=JSON.stringify([selected,!!roadStart,start,end,roadSettings,roads.size,walkMap759.size,state.lots.length]);
@@ -6182,7 +6173,7 @@ function updateRoadSettings(){
  for(const [id,active] of [['#twoWay',!one],['#oneWay',one]]){$(id).classList.toggle('active',active);$(id).setAttribute('aria-pressed',String(active))}
  $('#roadReverse').hidden=!one;$('#roadReverse').textContent=roadSettings.reverse?'終点 → 始点':'始点 → 終点';
  $('#roadtotal').textContent='道路幅 '+roadWidth(roadSettings).toFixed(2).replace(/0$/,'').replace(/\.$/,'')+'m';
- $('#roadDetail').textContent=(one?'一方 '+roadSettings.lanes+'車線':'片側 '+roadSettings.lanes/2+'車線')+'｜10mマスで配置 ・ 1車線3m';
+ $('#roadDetail').textContent=(one?'一方 '+roadSettings.lanes+'車線':'片側 '+roadSettings.lanes/2+'車線')+'｜1マス1m ・ 10マスごとに太線 ・ 1車線3m';
 }
 $('#laneMinus').onclick=()=>{roadSettings.lanes-=roadSettings.oneWay?1:2;updateRoadSettings()};$('#lanePlus').onclick=()=>{roadSettings.lanes+=roadSettings.oneWay?1:2;updateRoadSettings()};
 $('#twoWay').onclick=()=>{roadSettings.oneWay=false;roadSettings.reverse=false;updateRoadSettings()};$('#oneWay').onclick=()=>{roadSettings.oneWay=true;updateRoadSettings()};
@@ -6195,20 +6186,39 @@ const planner=$('#planner'),planCanvas=$('#planGrid'),planViewport=$('#planGridV
 const planTextureCanvas=document.createElement('canvas'),planTexture=new T.CanvasTexture(planTextureCanvas);planTexture.colorSpace=T.SRGBColorSpace;planTexture.magFilter=T.NearestFilter;planTexture.minFilter=T.NearestFilter;planTexture.generateMipmaps=false;
 const planOverlay=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:planTexture,transparent:true,opacity:.78,depthWrite:false,depthTest:false,side:T.DoubleSide,toneMapped:false}));planOverlay.rotation.x=-Math.PI/2;planOverlay.visible=false;planOverlay.renderOrder=1000;scene.add(planOverlay);
 const planOutline=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1,.04,1)),new T.LineBasicMaterial({color:0xf1f7ed,depthTest:false,transparent:true,opacity:1}));planOutline.renderOrder=1002;planOutline.visible=false;scene.add(planOutline);
-// Every placement mode uses this same world-space 10m grid.
+// Real positions use one metre. Major lines are visual guides every ten cells.
 const placementGrid=new T.Group();
-const gridLines762=[];
-for(let i=-595;i<=595;i+=MAP_CELL)gridLines762.push(i,0,-600,i,0,600,-600,0,i,600,0,i);
-const gridGeo762=new T.BufferGeometry();gridGeo762.setAttribute('position',new T.Float32BufferAttribute(gridLines762,3));
-const gridGuide762=new T.LineSegments(gridGeo762,new T.LineBasicMaterial({color:0xb6e8f0,transparent:true,opacity:.58,depthTest:false,depthWrite:false,toneMapped:false}));
-gridGuide762.renderOrder=995;gridGuide762.frustumCulled=false;placementGrid.add(gridGuide762);
+function mapGridLines765(step,half,color,skipMajor){
+ const v=[];
+ for(let i=-half;i<=half;i+=step){
+  if(skipMajor&&i%MAP_MAJOR===0)continue;
+  v.push(i,0,-half,i,0,half,-half,0,i,half,0,i);
+ }
+ const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(v,3));
+ const lines=new T.LineSegments(geo,new T.LineBasicMaterial({color,transparent:true,depthTest:false,depthWrite:false,toneMapped:false}));
+ lines.renderOrder=step===1?993:995;lines.frustumCulled=false;placementGrid.add(lines);return lines;
+}
+const metreLines765=mapGridLines765(1,210,0xd2e9ec,true),gridGuide762=mapGridLines765(MAP_MAJOR,600,0xe3f6f4,false);
+const groupGridMat765=new T.MeshBasicMaterial({color:0xe3f6f4,transparent:true,opacity:.30,depthTest:false,depthWrite:false,toneMapped:false,side:T.DoubleSide});
+const groupGridVerts765=[];for(let i=-220;i<=220;i+=MAP_MAJOR){
+ const a=i-.10,b=i+.10,h=220;
+ groupGridVerts765.push(a,0,-h,b,0,-h,b,0,h,a,0,-h,b,0,h,a,0,h,-h,0,a,h,0,a,h,0,b,-h,0,a,h,0,b,-h,0,b);
+}
+const groupGridGeo765=new T.BufferGeometry();
+groupGridGeo765.setAttribute('position',new T.Float32BufferAttribute(groupGridVerts765,3));
+const groupGrid765=new T.Mesh(groupGridGeo765,groupGridMat765);
+groupGrid765.renderOrder=994;groupGrid765.frustumCulled=false;placementGrid.add(groupGrid765);
 placementGrid.visible=false;scene.add(placementGrid);
 let placementView=null;
 function updateWorldGrid(){
  placementGrid.visible=planner.hidden&&(placingRoad()||placingLot()&&hovered);
  if(!placementGrid.visible)return;
- placementGrid.position.set(mapCellCenter(target.x),.32,mapCellCenter(target.z));
- gridGuide762.material.opacity=.58*clamp((1650-dist)/350,0,1);
+ placementGrid.position.set(Math.round(target.x/MAP_MAJOR)*MAP_MAJOR,.32,Math.round(target.z/MAP_MAJOR)*MAP_MAJOR);
+ // Distant fine lines can shimmer below one pixel; leave the 10m lines visible.
+ metreLines765.material.opacity=.28*clamp((380-dist)/180,0,1);
+ metreLines765.visible=metreLines765.material.opacity>.005;
+ groupGridMat765.opacity=.30*clamp((380-dist)/220,0,1);groupGrid765.visible=groupGridMat765.opacity>.005;
+ gridGuide762.material.opacity=.64*clamp((1650-dist)/350,0,1);
 }
 function restorePlacementView(){if(placementView){az=placementView.az;elev=placementView.elev;placementView=null}}
 const natureType=t=>['nature','parking'].includes(defs[t]?.[6]);
@@ -6342,7 +6352,7 @@ function fitParcel(p,t,ignore=null){
   for(const q of roadFootprints762(r))obstacles.push(lotBounds(q.x,q.z,q.w,q.d));
  }
  for(const t of walkMap759.values())obstacles.push(lotBounds(t.x,t.z,WALK_STEP,WALK_STEP));
- const q=constrainedFreeLot(s,obstacles,B,sheetBudget751(p),ignore?1:MAP_CELL);
+ const q=constrainedFreeLot(s,obstacles,B,sheetBudget751(p));
  if(!q){toast('先に重なりを解消してください');return null}
  if(q.right-q.left===p.w&&q.bottom-q.top===p.d){toast('この位置ではこれ以上広げられません');return null}
  return resizedParcel(p,q,t,ignore?expansionFill(t):t==='parkingLot'?'S':defaultUse(t));
@@ -6394,13 +6404,13 @@ function updatePreviewTexture(){
 // Keep a small drag margin around the shared cell boundary.
 function dragPlacementAnchor755(x,z){
  if(!hovered){setPlacementAnchor(x,z);return;}
- setPlacementAnchor(Math.abs(x-hover.x)<MAP_HALF+.35?hover.x:x,Math.abs(z-hover.z)<MAP_HALF+.35?hover.z:z);
+ setPlacementAnchor(Math.abs(x-hover.x)<.64?hover.x:x,Math.abs(z-hover.z)<.64?hover.z:z);
 }
 function setPlacementAnchor(x,z){if(!placingLot())return;const nx=mapLotCenter(x,currentLayout.w),nz=mapLotCenter(z,currentLayout.d);if(hovered&&hover.x===nx&&hover.z===nz)return;hover.set(nx,0,nz);hovered=true;if(parkingTemplate760)queueParkingFit760();updatePlacementUI()}
 function configurePlacementCamera(){
  if(!placementView)placementView={az,elev};setMode('orbit');moveMode=false;$('#pan').classList.remove('active');
  az=0;elev=1.535;dist=Math.min(dist,Math.max(50,Math.max(currentLayout.w,currentLayout.d)*3.4));hovered=false;
- $('#hint').textContent='1マス10m ・ 敷地をドラッグ';
+ $('#hint').textContent='1マス1m ・ 10マスごとに太線';
 }
 function commitPlanner(){
  if(!draftLayout)return;
@@ -6439,7 +6449,7 @@ function updatePlacementUI(){
  $('#area').textContent=moving?defs[moving.type][0]+'の移設 ・ '+p.w+'×'+p.d+'m ・ 費用なし':p.w+'×'+p.d+'m ・ '+fmt(p.w*p.d)+'m² / '+(selected==='parkingUnderground'?'深さ '+parkingDepth(p.undergroundDepth760)+'m・'+undergroundSpaces({layout:p})+'台':selected==='parkingGarage'?currentFloors+'階・'+garageCapacity(p,currentFloors)+'台':'建物 '+fmt(c.B)+'m²')+' / '+moneyFmt(price);
  let valid=overlapFree&&changed&&(!parkingTemplate760||parkingPosition760===hover.x+','+hover.z)&&(moving?state.lots.includes(moving):state.money>=price&&(selected==='parkingLot'?parkingSpots(p).length>0:natureType(selected)||c.B>0));
  const status=$('#placeStatus'),dock=selected==='parkingUnderground'&&hovered?getUndergroundGate760({x:hover.x,z:hover.z,w:p.w,d:p.d,id:moving?.id}):null;
- status.textContent=!hovered?(moving?'地図をタップして移す場所を選ぶ':'地図をタップして建てる場所を選ぶ'):!overlapFree?'道路・他の敷地と重複、またはマップの外です':!changed?'移設先をタップ。確定までは元の場所のままです':state.money<price?'資金不足':moveMode?'地図移動中：移動ボタンでもどる':moving?'移設可能 ・ 確定で敷地ごと移動':parkingTemplate760&&parkingPlacementNotice760?parkingPlacementNotice760:selected==='parkingUnderground'&&!dock?'設置可能・車は入口が道路につながってから利用':'設置可能 ・ 矢印で10m調整';
+ status.textContent=!hovered?(moving?'地図をタップして移す場所を選ぶ':'地図をタップして建てる場所を選ぶ'):!overlapFree?'道路・他の敷地と重複、またはマップの外です':!changed?'移設先をタップ。確定までは元の場所のままです':state.money<price?'資金不足':moveMode?'地図移動中：移動ボタンでもどる':moving?'移設可能 ・ 確定で敷地ごと移動':parkingTemplate760&&parkingPlacementNotice760?parkingPlacementNotice760:selected==='parkingUnderground'&&!dock?'設置可能・車は入口が道路につながってから利用':'設置可能 ・ 矢印で1m調整';
  status.classList.toggle('invalid',hovered&&!overlapFree);
  for(const sel of ['#planEdit','#placeMaxFit','#rotate'])$(sel).hidden=!!moving||['cityHall','parkingUnderground'].includes(selected)&&sel!=='#planEdit';
  $('#placeMaxFit').disabled=!hovered;$('#placeConfirm').disabled=!valid;$('#placeConfirm').textContent=moving?'ここへ移設':'ここに建設';
@@ -6470,7 +6480,7 @@ function commitRelocation752(){
  cancelPlacement();refreshZones();updateUI();inspect(o);toast(defs[o.type][0]+'を移設した');return true;
 }
 function nudgePlacement(dx,dz){if(!placingLot()||!hovered)return;setPlacementAnchor(hover.x+dx,hover.z+dz)}
- for(const [id,x,z] of [['#nudgeLeft',-1,0],['#nudgeRight',1,0],['#nudgeUp',0,-1],['#nudgeDown',0,1]])$(id).onclick=()=>nudgePlacement(x*MAP_CELL,z*MAP_CELL);
+ for(const [id,x,z] of [['#nudgeLeft',-1,0],['#nudgeRight',1,0],['#nudgeUp',0,-1],['#nudgeDown',0,1]])$(id).onclick=()=>nudgePlacement(x,z);
  function rotatePlacement(){if(!placingLot()||relocatingLot752||['cityHall','parkingUnderground'].includes(selected))return;currentLayout=selected==='parkingGarage'?rotateGarage(currentLayout):selected==='parkingLot'?rotateSurfaceParking(currentLayout):rotateLayout(currentLayout);if(parkingTemplate760){parkingTemplate760=rotateLayout(parkingTemplate760);parkingPosition760='';if(hovered)queueParkingFit760();}lotW=currentLayout.w;lotD=currentLayout.d;updatePreviewTexture();if(hovered)setPlacementAnchor(hover.x,hover.z);updatePlacementUI()}
 function beginConstruction(id){
  if(relocatingLot752)cancelPlacement();parkingTemplate760=null;parkingPosition760='';clearTimeout(parkingFitTimer760);currentExterior757=exteriorGroup757(id)?'random':'';currentAuto758=canGrow(id);selected=id;roadStart=null;zoneMode=null;refreshZones();const def=defs[id];moveMode=false;$('#pan').classList.remove('active');hovered=false;
@@ -6617,7 +6627,7 @@ function roadPlan(a,b){
   const arms=currentRoadArms(r,e.map(edge=>[roadGraphPoint762(edge[0]===k?edge[1]:edge[0]),edge]),roadWidth(roadSettings));
   const bend=bendSpec764(arms);
   if(bend)for(const bounds of bendBoxes764(r,bend))preview.push({bounds});
-  if(e.length===1&&(roads.has(k)?r.grid762:!node.base&&r.x%MAP_CELL===0&&r.z%MAP_CELL===0))preview.push({bounds:gridCap762(r,arms[0])});
+  if(e.length===1&&(roads.has(k)?r.grid762:!node.base))preview.push({bounds:gridCap762(r,arms[0])});
  }
  return Object.assign(preview,plan);
 }
@@ -6628,7 +6638,7 @@ function connectRoadPlan760(plan){
   const fit=p.base||roadSettings,edge=plan.added.find(e=>e[0]===k||e[1]===k);
   const other=edge?.[0]===k?edge[1]:edge?.[0],coords=other?.split(',').map(Number);
   const turn=edge?.[2]?(edge[0]===k?edge[2]:-edge[2]):1,dx=coords?Math.sign(coords[0]-p.x)*turn:0,dz=coords?Math.sign(coords[1]-p.z)*turn:0;
-  const r={x:p.x,z:p.z,type:'road',meter760:true,grid762:!p.base&&p.x%MAP_CELL===0&&p.z%MAP_CELL===0,lanes:fit.lanes||laneCount(fit),laneW:fit.laneW||laneWidth(fit),side:fit.side??ROAD_SIDE,
+  const r={x:p.x,z:p.z,type:'road',meter760:true,grid762:!p.base,lanes:fit.lanes||laneCount(fit),laneW:fit.laneW||laneWidth(fit),side:fit.side??ROAD_SIDE,
    oneWay:!!fit.oneWay,inDx:fit.inDx??dx,inDz:fit.inDz??dz,outDx:fit.outDx??dx,outDz:fit.outDz??dz};
   old.set(k,r);state.roads.push(r);
  }
@@ -6652,9 +6662,9 @@ function canBuildWalk759(tiles){
  return maxTwoLanes(tiles,walkMap759)&&tiles.every(t=>free(t.x,t.z,WALK_STEP,WALK_STEP));
 }
 function placeWalk759(x,z){
- const t={x:walkSnap(x),z:walkSnap(z)};
+ const t={x:walkAnchor765(x),z:walkAnchor765(z)};
  if(!roadStart){roadStart=t;roadPreviewKey='';syncRoadProgress();return;}
- const plan=walkPlan762(roadStart,t).additions;
+ const plan=planWalk(roadStart,t,walkMap759).additions;
  if(!plan.length){toast('新しく敷ける歩道がありません');return;}
  if(!canBuildWalk759(plan)){toast(maxTwoLanes(plan,walkMap759)?'歩道が車道や敷地と重なっています':'歩道は並べて最大2列です');return;}
  const price=plan.length*defs.walkway[3];if(state.money<price){toast('資金が不足しています');return;}
@@ -6665,9 +6675,10 @@ function placeWalk759(x,z){
 function canBuildRoad(plan){return !plan.blocked&&plan.every(({bounds:r})=>free(r.x,r.z,r.w,r.d,true))}
 function place(x,z){if(relocatingLot752)return;
  if(selected==='walkway'){placeWalk759(x,z);return;}
- const wk=key(walkSnap(x),walkSnap(z)),walk=walkMap759.get(wk);
+ const wk=key(walkSnap(x),walkSnap(z)),walk=walkMap759.get(wk)||(!selected||selected==='delete'?[...walkMap759.values()].find(t=>Math.abs(t.x-x)<2.5&&Math.abs(t.z-z)<2.5):null);
+ const walkKey765=walk?key(walk.x,walk.z):wk;
  if(walk&&!selected){inspectWalk759(walk);return;}
- if(walk&&selected==='delete'){walkMap759.delete(wk);state.walkways=state.walkways.filter(t=>key(t.x,t.z)!==wk);reorientWalkShops759([walk]);refreshZones();updateUI();toast('歩道を撤去した');return;}if(selected==='delete'){let o=state.lots.find(o=>Math.abs(x-o.x)<=o.w/2&&Math.abs(z-o.z)<=o.d/2);if(o){forgetLotVisual717(lotMeshes.get(o.id));lotGroup.remove(lotMeshes.get(o.id));lotMeshes.delete(o.id);state.lots=state.lots.filter(v=>v!==o);if(state.lotVisitors)delete state.lotVisitors[o.id];if(state.arrivals)delete state.arrivals[o.id];toast('撤去した')}else{const r=pickRoad760(x,z);if(r){removeRoadMetre760(r);toast('道路を撤去した')}}refreshZones();updateUI();return}
+ if(walk&&selected==='delete'){walkMap759.delete(walkKey765);state.walkways=state.walkways.filter(t=>key(t.x,t.z)!==walkKey765);reorientWalkShops759([walk]);refreshZones();updateUI();toast('歩道を撤去した');return;}if(selected==='delete'){let o=state.lots.find(o=>Math.abs(x-o.x)<=o.w/2&&Math.abs(z-o.z)<=o.d/2);if(o){forgetLotVisual717(lotMeshes.get(o.id));lotGroup.remove(lotMeshes.get(o.id));lotMeshes.delete(o.id);state.lots=state.lots.filter(v=>v!==o);if(state.lotVisitors)delete state.lotVisitors[o.id];if(state.arrivals)delete state.arrivals[o.id];toast('撤去した')}else{const r=pickRoad760(x,z);if(r){removeRoadMetre760(r);toast('道路を撤去した')}}refreshZones();updateUI();return}
  if(!selected){let o=state.lots.find(o=>Math.abs(x-o.x)<=o.w/2&&Math.abs(z-o.z)<=o.d/2);if(o)inspect(o);else{const r=pickRoad760(x,z);if(r)inspectRoad(r)}return}
  let d=defs[selected];if(d[6]==='road'){
  let b=streetPoint762(x,z);if(!roadStart){roadStart=b;roadPreviewKey='';syncRoadProgress();return}

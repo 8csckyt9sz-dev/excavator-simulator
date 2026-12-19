@@ -1028,6 +1028,295 @@ function parcelProps(g,o,p){
  }
 }
 
+const plantPanel=[scanned('box_profile_metal_sheet',4,0xc7cdcc,.83,.6),scanned('box_profile_metal_sheet',4,0xa6b5b7,.81,.60),scanned('box_profile_metal_sheet',4,0xbab4a4,.87,.54)];
+const plantRoof=[customMat('japanese-metal-roof',3,0x939eab,.67,.57),customMat('japanese-metal-roof',3,0x697985,.67,.57)];
+const plantSteel=mat(0x5d6d72,.62,.40),plantZinc=mat(0xc4c9c0,.60,.45),plantCap=mat(0xb6c1c3,.73,.32),plantDark=mat(0x354247,.82,.21),
+      plantGuard=mat(0xcba83e,.66,.20),plantStripe=mat(0xa2433c,.77),loadingFloor=mat(0x9c9a90,.91),plantRubber=mat(0x21272a,.96),
+      plantGlass=mat(0x729dab,.29,.28),plantSodium=mat(0xffe9c5,.59),plantWorkLight=mat(0xdee8ee,.57),plantConcrete=mat(0xa6aaab,.90);
+warmWindow(plantGlass,0xbddcfa,.17);
+warmWindow(plantSodium,0xffd399,1.21);
+warmWindow(plantWorkLight,0xd5ecff,1.05);
+surfaceDetail(loadingFloor,'sidewalk');
+const plantSiteSigns={
+ factory:[makeLabel('桜川　精機工場','#405865','#f7f2e6',512),makeLabel('桜川　製造・出荷センター','#435859','#faf0db',512)],
+ contractor:[makeLabel('桜川建設　車両整備庫','#3e515c','#fff1ce',512),makeLabel('桜川建設　機材センター','#424a57','#f5eed8',512)],
+ water:[makeLabel('桜川浄水場','#2f5c61','#f0fbf7',512)],
+ sewage:[makeLabel('桜川水再生センター','#345a62','#e3f4f2',512)],
+ power:[makeLabel('桜川変電所','#50576a','#f3e9cc',512)]
+};
+const plantDockNumbers=Array.from({length:6},(_,i)=>makeLabel(String(i+1).padStart(2,'0'),'#3d555b','#f8eacd',96));
+function plantSign(g,type,x,y,z,w,id){
+ const list=plantSiteSigns[type];if(!list||w<2.45)return;
+ bx(g,plantZinc,x,y,z-.024,w+.10,.51,.076,false);
+ const s=new T.Mesh(new T.PlaneGeometry(w,.435),list[id%list.length]);s.position.set(x,y,z+.019);g.add(s);
+}
+function plantPipe(g,a,b,r,m=plantZinc){
+ const v=new T.Vector3(...a),e=new T.Vector3(...b),delta=e.clone().sub(v);
+ const ob=mesh(cylGeo,m,g,...v.clone().lerp(e,.5).toArray(),r,delta.length(),r,false);
+ ob.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),delta.normalize());return ob;
+}
+function plantFinials(g,x,y,z,width){
+ for(let i=0;i<5;i++){
+  const r=width*.44*(1-.06*i);
+  mesh(cylGeo,plantZinc,g,x,y+i*.151,z,r,.076,r,false);
+ }
+}
+function loadingBay(g,x,y,z,w,h,n){
+ bx(g,plantDark,x,y+h*.5,z-.105,w+.23,h+.20,.18);
+ bx(g,plantPanel[n%3],x,y+h*.49,z-.048,w-.10,h-.09,.072,false);
+ for(let row=.18;row<h-.14;row+=.17)bx(g,plantSteel,x,y+row,z-.001,w-.134,.025,.065,false);
+ for(const sg of [-1,1]){
+  bx(g,plantDark,x+sg*(w*.5+.064),y+h*.47,z+.075,.16,h*.96,.19,false);
+  bx(g,plantRubber,x+sg*(w*.31),y+.21,z+.113,.20,.28,.17,false);
+  mesh(cylGeo,plantGuard,g,x+sg*(w*.53),y+.46,z+.37,.14,.89,.14,false);
+ }
+ bx(g,plantZinc,x,y+h+.18,z+.24,w+.34,.105,.62);
+ bx(g,plantWorkLight,x,y+h+.09,z+.30,.49,.069,.109,false);
+}
+function roofAssembly(g,w,d,H,style){
+ const r=plantRoof[style%2];r.side=T.DoubleSide;
+ if(w>9&&d>9&&style!==1){
+  // Repeated asymmetric monitor roofs. Closed gable faces, individual ridges, glazed vertical monitors.
+  const count=Math.min(5,Math.max(2,Math.round(d/7.6))),pitch=d/count,rise=Math.min(2.35,pitch*.44);
+  for(let i=0;i<count;i++){
+   const z0=-d/2+i*pitch, z1=z0+pitch;
+   polygon(g,[[-w/2,H,z0],[w/2,H,z0],[w/2,H+rise,z1],[-w/2,H+rise,z1]],[[0,0],[w/3,0],[w/3,pitch/3],[0,pitch/3]],r);
+   for(const k of [-1,1]){
+    const x=k*(w/2-.014),q=[[x,H,z0],[x,H,z1],[x,H+rise,z1]];if(k<0)q.reverse();
+    polygon(g,q,[[0,0],[pitch/3,0],[pitch/3,1]],r);
+    plantPipe(g,[x,H,z0],[x,H+rise,z1],.125,plantSteel);
+   }
+   bx(g,plantGlass,0,H+rise*.50,z1-.047,w-.204,rise,.14,false);
+   bx(g,plantZinc,0,H+rise-.035,z1-.033,w,.107,.118,false);
+   bx(g,plantSteel,0,H+.051,z1-.033,w,.106,.120,false);
+   for(let x=-w*.46;x<w*.49;x+=1.74)bx(g,plantSteel,x,H+rise*.51,z1+.033,.089,rise,.084,false);
+  }
+ }else{
+  bx(g,r,0,H+.072,0,w,.144,d);
+  for(const k of [-1,1]){
+   bx(g,plantSteel,k*(w/2-.080),H+.175,0,.14,.25,d);
+   bx(g,plantSteel,0,H+.175,k*(d/2-.076),w,.25,.14);
+  }
+  for(let i=-1;i<=1;i++)bx(g,plantGlass,i*w*.23,H+.16,-d*.07,Math.min(1.22,w*.13),.10,d*.48,false);
+ }
+}
+function exhaustPlant(g,w,d,H,style){
+ if(w<9||d<8)return;
+ const x=w*.33,z=-d*.30,e=style===1?1.7:2.7;
+ bx(g,plantSteel,x,H+.29,z,Math.min(2.7,w*.37),.32,2.05);
+ for(let i=0;i<2;i++){
+  const px=x+(i-.5)*.92,pz=z+.28;
+  mesh(cylGeo,plantCap,g,px,H+1.13+i*.19,pz,.62,1.38+i*.39,.62);
+  mesh(cylGeo,plantDark,g,px,H+1.854+i*.38,pz,.70,.11,.70,false);
+  plantPipe(g,[px,H+.56,pz+.10],[px,H+.56,pz+1.54],.28);
+  plantPipe(g,[px,H+.56,pz+1.54],[px,H+e+.40,pz+1.54],.34);
+  mesh(cylGeo,plantDark,g,px,H+e+.42,pz+1.54,.43,.09,.43,false);
+ }
+}
+function industrialShell(g,o,w,d,h,cx,cz,angle){
+ const s=localBoxGroup(g,cx,cz,angle),isFactory=o.type==='factory',style=isFactory?o.id%3:1,
+       panel=plantPanel[o.id%plantPanel.length],fz=d/2,
+       H=Math.max(3.74,isFactory?h:Math.max(4.2,h)),recess=Math.min(1.13,d*.167),
+       doorH=Math.min(3.68,H*.67);
+ bx(s,plantConcrete,0,.27,0,w,.43,d);
+ bx(s,panel,0,H*.50,-recess*.5,w,H,d-recess);
+ bx(s,panel,0,H-.52,fz-recess/2,w,1.05,recess);
+ const bays=clamp(Math.floor(w/(isFactory?5.3:4.8)),1,6),pitch=w/bays;
+ for(let i=0;i<bays;i++){
+  const x=(i+.5)*pitch-w/2,isOffice=!isFactory&&i===0&&bays>=2,
+       width=Math.min(3.8,pitch*.66), z=fz-recess*.73;
+  bx(s,loadingFloor,x,.29,fz-recess*.55,pitch-.085,.096,recess*.87);
+  bx(s,plantSteel,x-pitch/2+.096,H*.5,fz-recess*.12,.152,H,.166);
+  if(isOffice){
+   bx(s,plantConcrete,x,1.39,z,width,2.12,.083);
+   for(let k=-1;k<=1;k++)win(s,x+k*width*.30,1.79,z+.06,width*.24,1.23,0,(o.id+i+k+4)%5);
+   bx(s,plantWorkLight,x,2.92,fz-.27,.54,.09,.143,false);
+  }else{
+   loadingBay(s,x,.36,z+.008,width,doorH,o.id+i);
+   const text=plantDockNumbers[i];
+   const mark=new T.Mesh(new T.PlaneGeometry(.34,.20),text);mark.position.set(x+width*.39,doorH+.60,z+.029);s.add(mark);
+  }
+ }
+ if(w>5.9)plantSign(s,o.type,-w*.09,H-.53,fz+.028,Math.min(8.1,w*.61),o.id);
+ for(const k of [-1,1]){
+  bx(s,plantSteel,k*(w/2-.047),H*.48,fz-.168,.091,H*.96,.172);
+  bx(s,plantConcrete,k*(w/2+.012),.46,-.07,.09,.64,d-.31,false);
+  for(let z=-d/2+.84;z<d/2-.72;z+=2.83){
+   bx(s,plantSteel,k*(w/2+.024),H*.51,z,.057,H*.855,.064,false);
+   if(Math.round((z+d/2)/2.8)%2===0)win(s,k*(w/2+.063),H*.68,z+.58,Math.min(1.22,d*.14),Math.min(.86,H*.17),k*Math.PI/2,(o.id+2)%5);
+  }
+  bx(s,plantSteel,k*(w/2+.042),H-.109,0,.103,.164,d,false);
+ }
+ for(let x=-w/2+1.20;x<w/2-.66;x+=3.08)win(s,x,H*.61,-d/2-.051,Math.min(1.45,w*.20),.85,Math.PI,o.id%5);
+ roofAssembly(s,w,d,H,style);exhaustPlant(s,w,d,H+(style!==1?.35:0),style);
+ batch(s);return s;
+}
+function pallet(g,x,z){
+ for(let i=-1;i<=1;i++)bx(g,timber,x+i*.31,.28,z,.16,.16,.72,false);
+ for(let i=-2;i<=2;i++)bx(g,timber,x,.389,z+i*.143,1.06,.072,.112,false);
+ for(let i of [-1,1])bx(g,noticeWhite,x+i*.22,.59,z,.40,.337,.62,false);
+ bx(g,plantGuard,x,.777,z,.079,.03,.62,false);
+}
+function container(g,x,z,style){
+ const body=[plantStripe,plantSteel,plantPanel[2]][style%3];
+ bx(g,body,x,1.56,z,2.44,2.56,5.78);bx(g,plantDark,x,.30,z,2.48,.25,5.84);
+ for(const sg of [-1,1]){
+  bx(g,plantDark,x+sg*1.19,2.82,z,.12,.14,5.82,false);
+  for(let k=-4;k<=4;k++)bx(g,body,x+sg*1.235,1.56,z+k*.543,.095,2.35,.146,false);
+  bx(g,plantZinc,x+sg*.49,1.56,z+2.917,.031,2.33,.034,false);
+ }
+}
+function parkedDigger(g,x,z){
+ const s=localBoxGroup(g,x,z,.14), yellowPaint=yellow;
+ for(const sg of [-1,1]){
+  const dx=sg*.85;
+  bx(s,plantRubber,dx,.40,0,.46,.60,2.63);
+  for(const dz of [-.89,-.43,.02,.47,.90]){const o=mesh(cylGeo,plantDark,s,dx+sg*.23,.39,dz,.40,.076,.40,false);o.rotation.z=Math.PI/2;}
+  for(let j=-5;j<=5;j++)bx(s,plantSteel,dx,.708,j*.219,.463,.028,.084,false);
+ }
+ mesh(cylGeo,plantDark,s,0,.76,-.16,1.52,.24,1.52);
+ bx(s,yellowPaint,0,1.06,-.22,2.08,.52,1.94);
+ bx(s,yellowPaint,-.53,1.79,.17,.89,1.03,.98);
+ bx(s,plantDark,-.53,1.94,.675,.74,.72,.045,false);
+ bx(s,plantGlass,-.991,1.93,.18,.042,.71,.75,false);
+ bx(s,plantDark,-.53,2.39,.16,.98,.11,1.045);
+ for(let j=-2;j<=2;j++)bx(s,plantDark,.51+j*.10,1.23,-1.193,.048,.18,.027,false);
+ const a=[.46,1.20,.64],b=[.47,2.86,1.48],c=[.47,1.77,2.03],d=[.47,.63,2.36];
+ beam(s,yellowPaint,a,b,.206);beam(s,yellowPaint,b,c,.194);beam(s,yellowPaint,c,d,.172);
+ plantPipe(s,[.56,1.4,.77],[.56,2.74,1.44],.095,plantZinc);
+ plantPipe(s,[.61,2.66,1.63],[.61,1.86,1.983],.083,plantSteel);
+ bx(s,plantDark,.47,.43,2.43,.72,.43,.68);
+ for(let j=-2;j<=2;j++)bx(s,plantSteel,.47+j*.121,.25,2.77,.047,.153,.20,false);
+ batch(s);
+}
+function stagingApron(g,o,w,d,wB,dB){
+ const angle=streetFacing(o),rot=Math.abs(Math.sin(angle))>.5,
+  W=rot?d:w,D=rot?w:d,B=rot?dB:wB,L=rot?wB:dB,gap=(D-L)/2;
+ if(gap<1.55||W<6)return;
+ const s=localBoxGroup(g,0,0,angle),face=L/2,band=Math.min(gap-.11,6.4);
+ bx(s,loadingFloor,0,.17,face+band*.50,W-.55,.14,band,false);
+ for(let i=-1;i<=1;i++){
+  const x=i*Math.min(3.78,B*.30);
+  for(const k of [-1,1])bx(s,roadPaint,x+k*.97,.25,face+band*.5,.064,.012,band*.80,false);
+ }
+ if(band>3.5){
+  pallet(s,-W*.34,face+band*.52);
+  if(W>14)pallet(s,-W*.34+1.24,face+band*.56);
+ }
+ if(o.type==='contractor'&&W-B>6.6&&D>14){
+  container(s,-W/2+1.57,-L*.18,o.id);
+  parkedDigger(s,W/2-1.62,-L*.18);
+ }
+ batch(s);
+}
+function utilityYard(g,o,w,d,cx,cz,angle){
+ const s=localBoxGroup(g,cx,cz,angle),t=o.type;
+ const slab=.20;
+ bx(s,loadingFloor,0,.119,0,w,.22,d,false);
+ if(t==='power'){
+  const n=Math.min(4,Math.max(1,Math.floor(w/3.5)));
+  for(let i=0;i<n;i++){
+   const x=w*((i+.5)/n-.5),z=0;
+   bx(s,plantConcrete,x,.33,z,w/n*.67,.26,Math.min(d*.67,2.75));
+   bx(s,plantSteel,x,1.18,z,w/n*.55,1.55,Math.min(d*.53,1.78));
+   for(let k=-2;k<=2;k++)bx(s,plantDark,x+k*w/n*.083,1.19,z+.87,.064,1.35,.147,false);
+   for(let k=-1;k<=1;k++){
+    const dx=k*w/n*.13;
+    mesh(cylGeo,plantDark,s,x+dx,2.12,z,.079,.48,.079,false);
+    plantFinials(s,x+dx,2.20,z,.26);
+   }
+  }
+  if(d>=5&&w>=6){
+   for(const k of [-1,1])bx(s,plantSteel,k*w*.35,1.88,-d*.33,.18,3.6,.18);
+   bx(s,plantSteel,0,3.63,-d*.33,w*.74,.115,.19);
+   for(let i=-1;i<=1;i++)plantFinials(s,i*w*.23,3.77,-d*.33,.30);
+  }
+ }else{
+  const n=w>=8?2:1,D=Math.max(1.44,Math.min(w/n*.77,d*.60));
+  for(let i=0;i<n;i++){
+   const x=w*((i+.5)/n-.5),y=1.02;
+   mesh(cylGeo,plantConcrete,s,x,y,0,D,1.65,D);
+   mesh(cylGeo,plantDark,s,x,y+.84,0,D-.23,.112,D-.23,false);
+   mesh(cylGeo,t==='water'?streamMat:ditchmat,s,x,y+.905,0,D-.33,.035,D-.33,false);
+   mesh(cylGeo,plantZinc,s,x,y+.961,0,.29,.17,.29,false);
+   bx(s,plantZinc,x,y+.984,0,D*.88,.107,.162,false);
+   plantPipe(s,[x-D*.15,slab,-D*.49],[x-D*.15,y+.957,-D*.49],.20,plantSteel);
+  }
+ }
+ batch(s);
+}
+function utilityCompound(g,o,w,d,cx,cz,angle){
+ const s=localBoxGroup(g,cx,cz,angle);
+ if(d<5.6||w<5.8){utilityYard(s,o,w,d,0,0,0);return s;}
+ const back=d*.34,lead=d-back,base=plantPanel[(o.id+1)%3],bz=-d/2+back/2;
+ utilityYard(s,o,w,lead,0,-d/2+back+lead/2,0);
+ bx(s,base,0,1.65,bz,w,3.3,back);
+ bx(s,plantSteel,0,3.35,bz,w,.13,back);
+ bx(s,plantConcrete,0,.275,bz,w,.19,back);
+ for(let j=-1;j<=1;j++)if(w>8)win(s,j*w*.28,1.78,bz+back/2+.028,w*.19,1.18,0,(o.id+j+2)%5);
+ plantSign(s,o.type,-w*.015,2.78,bz+back/2+.08,Math.min(w*.58,6.2),o.id);
+ batch(s);return s;
+}
+function plantSideTanks(g,o,w,d,W,D){
+ const angle=streetFacing(o),rot=Math.abs(Math.sin(angle))>.5,
+   width=rot?d:w,depth=rot?w:d,bw=rot?D:W,bd=rot?W:D;
+ const gap=(width-bw)/2;
+ if(gap<3.85||depth<14)return;
+ const s=localBoxGroup(g,0,0,angle),x=-width*.5+gap*.50,r=Math.min(2.78,gap*.77);
+ for(let j=0;j<2;j++){
+  const z=-bd*.30+j*3.77,H=3.25+j*1.11;
+  bx(s,plantConcrete,x,.29,z,r+.58,.24,r+.69);
+  mesh(cylGeo,plantZinc,s,x,H*.5+.42,z,r,H,r);
+  mesh(cylGeo,plantSteel,s,x,H+.46,z,r+.08,.17,r+.08);
+  for(let y=1.05;y<H;y+=.97)mesh(cylGeo,plantCap,s,x,y,z,r+.034,.055,r+.034,false);
+  plantPipe(s,[x,H+.40,z],[x,H+1.00,z],.18);
+  plantPipe(s,[x,H+1.00,z],[x+r*.43,H+1.00,z],.19);
+  plantPipe(s,[x+r*.43,H+1.00,z],[x+r*.43,.56,z],.19);
+  for(const sg of [-1,1])bx(s,plantSteel,x+sg*r*.20,H*.50+.37,z+r*.51,.06,H,.073,false);
+  for(let y=.56;y<H+.40;y+=.34)bx(s,plantSteel,x,y,z+r*.51,r*.40,.054,.06,false);
+ }
+ batch(s);
+}
+function gridIndustry(g,o,p,b,edges,rects,h,angle){
+ const rotated=Math.abs(Math.sin(angle))>.5,w=rotated?b.d:b.w,d=rotated?b.w:b.d,
+       x=b.x+b.w/2-p.w/2,z=b.z+b.d/2-p.d/2,make=o.type==='factory'||o.type==='contractor';
+ if(b.rectangular&&w>=6&&d>=5){
+  if(make)industrialShell(g,o,w-.38,d-.38,h,x,z,angle);else utilityCompound(g,o,w-.42,d-.42,x,z,angle);
+ }else if(make){
+  // Keep L-shaped/painted footprints intact; one continuous body, detailed facing
+  // only on outside edges, and small mechanical roof details inside painted cells.
+  for(const r of rects){
+   const cx=r.x+r.w/2-p.w/2,cz=r.z+r.d/2-p.d/2;
+   bx(g,plantPanel[o.id%3],cx,h*.5,cz,r.w,h,r.d);
+   if(r.w>=5.5&&r.d>=4){const s=localBoxGroup(g,cx,cz,0);roofAssembly(s,r.w-.14,r.d-.14,h,1);exhaustPlant(s,r.w-.24,r.d-.24,h,1);batch(s);}
+  }
+  const f=frontWall(edges,o);
+  for(const e of edges){
+   const along=e.axis==='z',X=along?e.start+e.length/2-p.w/2:e.line-p.w/2,Z=along?e.line-p.d/2:e.start+e.length/2-p.d/2;
+   const facing=along?(e.side===1?0:Math.PI):e.side*Math.PI/2, s=localBoxGroup(g,X,Z,facing);
+   const count=clamp(Math.round(e.length/3.9),1,8),distance=e.length/count;
+   for(let i=0;i<count;i++){
+    const dx=(i+.5)*distance-e.length/2;
+    if(e===f&&distance>=2.3){
+      const wh=Math.min(3.15,h*.58),bw=Math.min(3.12,distance*.64);
+      bx(s,plantDark,dx,.23+wh*.5,.042,bw+.13,wh+.12,.080,false);
+      bx(s,plantPanel[(o.id+i)%3],dx,.23+wh*.49,.087,bw-.067,wh-.10,.033,false);
+      for(let y=.36;y<wh+.12;y+=.18)bx(s,plantSteel,dx,y,.113,bw-.10,.021,.030,false);
+    }
+    else if(distance>=1.45)win(s,dx,h*.62,.019,Math.min(distance*.52,1.55),.81,0,o.id%5);
+   }
+   if(e===f)plantSign(s,o.type,0,h-.61,.046,Math.min(e.length*.68,7.5),o.id);
+   batch(s);
+  }
+ }else{
+  for(const r of rects){
+   const cx=r.x+r.w/2-p.w/2,cz=r.z+r.d/2-p.d/2;
+   if(r.w>=4&&r.d>=3.65)utilityYard(g,o,r.w-.28,r.d-.26,cx,cz,0);
+   else bx(g,plantConcrete,cx,.23,cz,r.w-.035,.15,r.d-.035,false);
+  }
+ }
+}
+
 function buildGridLot(o){
  const p=o.layout,g=new T.Group(),n=o.id%6;g.position.set(o.x,0,o.z);g.userData.id=o.id;
  const isNature=['nature','parking'].includes(defs[o.type][6]),c=useCounts(p),b=boundsOf(p),rects=rectangles(p,'B'),edges=perimeter(p),glazed=['office','tower'].includes(o.type),home=o.type==='house';
@@ -1059,7 +1348,8 @@ function buildGridLot(o){
   const materialName=home?['home-cream','home-grey','home-white','home-wood'][o.id%4]:glazed?(n%2?'office-light':'office-dark'):['apartment','mansion'].includes(o.type)?(n%2?'apartment-modern':'apartment-older'):o.type==='restaurant'?'restaurant':['shop','petshop'].includes(o.type)?'retail':['contractor','factory','power'].includes(o.type)?'industrial':'civic';
   const angle=streetFacing(o), turned=Math.abs(Math.sin(angle))>.5,width=turned?b.d:b.w,depth=turned?b.w:b.d;
   const frontX=b.x+b.w/2-p.w/2,frontZ=b.z+b.d/2-p.d/2;
-  if(b.rectangular&&width>=5&&depth>=4&&retailType(o.type))shopBuilding(g,o,width,depth,h,frontX,frontZ,angle);
+  if(['factory','contractor','water','sewage','power'].includes(o.type))gridIndustry(g,o,p,b,edges,rects,h,angle);
+  else if(b.rectangular&&width>=5&&depth>=4&&retailType(o.type))shopBuilding(g,o,width,depth,h,frontX,frontZ,angle);
   else if(b.rectangular&&width>=8&&depth>=5&&floors<=18&&['apartment','mansion'].includes(o.type))gardenApartment(g,o,width,depth,h,frontX,frontZ,angle,floors);
   else if(b.rectangular&&width>=9&&depth>=9&&glazed){const core=localBoxGroup(g,frontX,frontZ,angle);skylineEnvelope(core,o,width-.19,depth-.19,floors);batch(core);}
   else{
@@ -1123,19 +1413,19 @@ function buildLot(o){if(validLayout(o.layout,o.w,o.d))return buildGridLot(o);let
   }
   batch(court);
  }
- else if(['shop','petshop','restaurant','contractor','factory'].includes(type)){let h=type==='factory'?7:(o.floors||1)*4.2,bd=D,z=-Math.min((d-D)/2,d*.10);const wmat=type==='factory'||type==='contractor'?metalSiding:base;bx(g,wmat,0,h/2+.15,z,W,h,bd);facilityWalls(g,o,W,bd,h,z);
-  if(type==='factory'){facadeWrap(g,'industrial',W,bd,h,0,0,z,false);pitchedRoof(g,W,bd,h,0,n,wmat);for(let i=-1;i<=1;i++){bx(g,metalSiding,i*W*.29,2.0,z+bd/2+.025,W*.23,3.8,.10);bx(g,frameMat,i*W*.29,4.3,z+bd/2+.09,W*.24,.32,.13)}}else{bx(g,asphalt,0,h+.16,z,W+.55,.32,bd+.55);for(let sg of [-1,1]){bx(g,curbmat,sg*(W/2+.1),h+.37,z,.18,.44,bd+.38);bx(g,curbmat,0,h+.37,z+sg*(bd/2+.1),W+.38,.44,.18)}
-   const fw=W*.94,windows=Math.max(3,Math.round(fw/2.6)),frontage=type==='restaurant'?'restaurant':type==='contractor'?'industrial':'retail';facadePlane(g,frontage,fw,Math.min(h-.65,3.7),0,Math.min(h-.65,3.7)/2+.12,z+bd/2+.065,0,Math.max(1,Math.round(fw/8.5)),1,false);for(let i=0;i<=windows;i++)bx(g,frameMat,-fw/2+i*fw/windows,1.55,z+bd/2+.12,.065,2.98,.085,false);bx(g,frameMat,0,3.09,z+bd/2+.12,W*.93,.23,.12);for(let sg of [-1,1])facadePlane(g,type==='contractor'?'industrial':'civic',bd,3.1,sg*(W/2+.012),1.65,z,sg*Math.PI/2,Math.max(1,Math.round(bd/8)),1,false);
-   const band=mat(type==='shop'?0x42785f:type==='petshop'?0x6a8877:type==='restaurant'?0x965944:0x445d70,.58);bx(g,band,0,h-.56,z+bd/2+.12,W,1.04,.20);let o2=new T.Mesh(new T.PlaneGeometry(Math.min(W*.82,12),.87),labelMats[type]);o2.position.set(0,h-.56,z+bd/2+.24);g.add(o2);bx(g,offWhite,0,h-1.12,z+bd/2+.88,W+.3,.14,1.65);
-   for(let sg of [-1,1])bx(g,silver,sg*W*.44,1.45,z+bd/2+1.6,.11,2.85,.11);rooftop(g,W,bd,h,n);
-  }
-  const pz=(d+D)/4,parkingDepth=Math.max(.3,(d-D)/2);bx(g,asphalt,0,.155,pz,w*.93,.09,parkingDepth,false);for(let x=-w*.42;x<w*.45;x+=2.8){bx(g,white,x,.213,pz,.08,.018,d*.26,false);bx(g,curbmat,x+1.4,.24,pz-d*.12,1.3,.17,.16,false)}
-  if(type==='contractor'){bx(g,yellow,w*.26,.92,pz,2.3,1.3,2.6);for(let sg of [-1,1])bx(g,dark,w*.26+sg*1.18,.36,pz,.51,.62,2.85);bx(g,glass,w*.26-.55,1.93,pz,.95,1.1,1.38);beam(g,yellow,[w*.26+.5,1.35,pz-.4],[w*.26+.5,3.2,pz-1.55],.27);beam(g,yellow,[w*.26+.5,3.2,pz-1.55],[w*.26+.5,1.3,pz-2.45],.22);bx(g,dark,w*.26+.5,.98,pz-2.7,.76,.60,.63);bx(g,dark,-w*.23,.65,pz,2.25,1.2,4.2);bx(g,offWhite,-w*.23,1.48,pz-1.0,2.15,1.42,1.7);bx(g,glass,-w*.23,1.75,pz-1.87,1.9,.63,.1)}
+ else if(type==='factory'||type==='contractor'){
+  const angle=streetFacing(o),turned=Math.abs(Math.sin(angle))>.5,floors=o.floors||1;
+  industrialShell(g,o,turned?D:W,turned?W:D,Math.max(type==='factory'?6.5:4.2,floors*4.2),0,0,angle);
+  stagingApron(g,o,w,d,W,D);if(type==='factory')plantSideTanks(g,o,w,d,W,D);
+ }
+ else if(['water','sewage','power'].includes(type)){
+  const angle=streetFacing(o),turned=Math.abs(Math.sin(angle))>.5;
+  utilityCompound(g,o,turned?D:W,turned?W:D,0,0,angle);
  }
  else {let h=type==='fire'?6:(o.floors||defaultFloors[type]||1)*3.4;let sm=serviceMat[defs[type]?.[8]]||base,z=-Math.min((d-D)/2,d*.08),bd=D;
   bx(g,wallMats[5],0,h/2,z,W,h,bd);if(type!=='fire')facadeWrap(g,type==='power'?'industrial':'civic',W,bd,h,0,0,z,false);facilityWalls(g,o,W,bd,h,z);bx(g,asphalt,0,h+.14,z,W+.35,.28,bd+.4);
   if(type==='fire'){for(let i=-1;i<=1;i++){bx(g,frameMat,i*W*.3,2,z+bd/2+.08,W*.25,3.9,.12);bx(g,metalSiding,i*W*.30,2,z+bd/2+.15,W*.23,3.6,.08);bx(g,sm,i*W*.30,4.25,z+bd/2+.14,W*.28,.76,.25)}}else for(let i=-1;i<=1;i++)win(g,i*W*.27,1.68,z+bd/2+.08,W*.22,2.5,0,n+i+2);
-  bx(g,sm,0,h-.63,z+bd/2+.13,W,.84,.21);sign(g,type,W,h-.63,z+bd/2+.25);if(type==='water'||type==='sewage'){for(const x of [-1,1]){mesh(cylGeo,foundation,g,x*w*.24,1.65,d*.29,w*.25,3.3,w*.25);mesh(cylGeo,glass,g,x*w*.24,3.31,d*.29,w*.22,.05,w*.22);mesh(cylGeo,silver,g,x*w*.24,3.36,d*.29,w*.25,.07,w*.25)}}if(type==='power'){for(let x=-w*.28;x<w*.3;x+=w*.27){bx(g,dark,x,1.3,d*.27,2,2.6,3);for(let j=0;j<3;j++)mesh(cylGeo,offWhite,g,x-.7+j*.7,3.1,d*.27,.32,1,.32)}}rooftop(g,W,bd,h,n)
+  bx(g,sm,0,h-.63,z+bd/2+.13,W,.84,.21);sign(g,type,W,h-.63,z+bd/2+.25);rooftop(g,W,bd,h,n)
  }
  // Sparse ambient trees are suppressed when an actual lot or road is built there.
  for(let a of ambientTrees){if(Math.abs(o.x-a.x)<o.w/2+2&&Math.abs(o.z-a.z)<o.d/2+2)a.t.visible=false}

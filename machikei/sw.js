@@ -1,7 +1,51 @@
-const CACHE='machikei-github-v5.8';
-const CORE=["./","./index.html","./game.js?v=58","./layout.js?v=51","./lot-fit.js?v=57","./lot-activity.js?v=58","./town-trips.js?v=58","./style.css?v=58","./manifest.webmanifest","./icons/icon-192.png","./icons/icon-512.png","./vendor/BufferGeometryUtils.js","./vendor/GLTFLoader.js","./vendor/HDRLoader.js","./vendor/SkeletonUtils.js","./vendor/math/SimplexNoise.js","./vendor/postprocessing/EffectComposer.js","./vendor/postprocessing/GTAOPass.js","./vendor/postprocessing/MaskPass.js","./vendor/postprocessing/OutputPass.js","./vendor/postprocessing/Pass.js","./vendor/postprocessing/RenderPass.js","./vendor/postprocessing/ShaderPass.js","./vendor/shaders/CopyShader.js","./vendor/shaders/GTAOShader.js","./vendor/shaders/OutputShader.js","./vendor/shaders/PoissonDenoiseShader.js","./vendor/three.core.js","./vendor/three.module.js"];
-const scope=new URL(self.registration.scope);
-self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);await Promise.allSettled(CORE.map(url=>cache.add(new Request(new URL(url,scope),{cache:'reload'}))));await self.skipWaiting()})()));
-self.addEventListener('activate',event=>event.waitUntil((async()=>{await Promise.all((await caches.keys()).filter(k=>k.startsWith('machikei-github-')&&k!==CACHE).map(k=>caches.delete(k)));await self.clients.claim()})()));
-self.addEventListener('fetch',event=>{const url=new URL(event.request.url);if(event.request.method!=='GET'||url.origin!==scope.origin||!url.pathname.startsWith(scope.pathname))return;
-event.respondWith((async()=>{const cache=await caches.open(CACHE);try{const response=await fetch(event.request);if(response.ok){await cache.put(event.request,response.clone());return response}const previous=await cache.match(event.request);return previous||response}catch{const hit=await cache.match(event.request);if(hit)return hit;if(event.request.mode==='navigate')return (await cache.match(new URL('index.html',scope)))||Response.error();return Response.error()}})())});
+// Stable vendor files and art are shared by releases. Version changed files in their URLs.
+const SHELL='machikei-github-v5.9', SHARED='machikei-art-v1', LEGACY='machikei-github-v5.8';
+const scope=new URL(self.registration.scope),root=new URL('index.html',scope);
+const core=['game.js?v=59','style.css?v=59','layout.js?v=51','lot-fit.js?v=57','lot-activity.js?v=59','town-trips.js?v=58','vendor/three.module.js','vendor/three.core.js'];
+const url=(p)=>new URL(p,scope).href;
+const shared=(u)=>u.pathname.startsWith(scope.pathname+'assets/')||u.pathname.startsWith(scope.pathname+'vendor/');
+const openShell=()=>caches.open(SHELL),openShared=()=>caches.open(SHARED);
+const safePut=(cache,key,res)=>cache.put(key,res).catch(()=>{});
+self.addEventListener('install',event=>{
+ event.waitUntil(self.skipWaiting());
+});
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+ await self.clients.claim();
+ // Keep the last deployed cache available while unchanged art is promoted lazily.
+ const keys=await caches.keys();
+ await Promise.all(keys.filter(k=>k.startsWith('machikei-github-')&&k!==SHELL&&k!==LEGACY).map(k=>caches.delete(k)));
+ // Warm the lightweight playable shell after navigation, never before displaying the game.
+ await Promise.allSettled([url('index.html'),...core.map(url)].map(async href=>{
+  const request=new Request(href),where=shared(new URL(href))?await openShared():await openShell();
+  if(await where.match(request))return;
+  const previous=shared(new URL(href))?await caches.match(request,{cacheName:LEGACY}):null;
+  if(previous)return safePut(where,request,previous);
+  const response=await fetch(request);if(response.ok)return safePut(where,request,response);
+ }));
+})()));
+self.addEventListener('fetch',event=>{
+ const u=new URL(event.request.url);if(event.request.method!=='GET'||u.origin!==scope.origin||!u.pathname.startsWith(scope.pathname)||u.pathname.endsWith('/sw.js'))return;
+ if(event.request.mode==='navigate'){
+  const current=openShell().then(c=>c.match(root));
+  const fetchNew=fetch(new Request(event.request,{cache:'no-cache'})).then(async response=>{
+   if(!response.ok)throw Error('HTML is unavailable');
+   const c=await openShell();event.waitUntil(safePut(c,root,response.clone()));return response;
+  }).catch(()=>null);
+  // An explicit update goes to the network immediately. For startup, a slow line
+  // can reuse the last good page while the same network request refreshes it.
+  event.waitUntil(fetchNew.then(()=>{}));
+  event.respondWith((async()=>{
+   const hit=await current;
+   const fresh=hit&&!u.searchParams.has('_update')?await Promise.race([fetchNew,new Promise(ok=>setTimeout(()=>ok(null),1100))]):await fetchNew;
+   return fresh||hit||await caches.match(root,{cacheName:LEGACY})||Response.error();
+  })());
+  return;
+ }
+ event.respondWith((async()=>{
+  const staticFile=shared(u), cache=staticFile?await openShared():await openShell();
+  const hit=await cache.match(event.request);if(hit)return hit;
+  const previous=staticFile||u.searchParams.has('v')?await caches.match(event.request,{cacheName:LEGACY}):null;
+  if(previous){event.waitUntil(safePut(cache,event.request,previous.clone()));return previous;}
+  try{const response=await fetch(event.request);if(response.ok)event.waitUntil(safePut(cache,event.request,response.clone()));return response;}catch{return Response.error();}
+ })());
+});

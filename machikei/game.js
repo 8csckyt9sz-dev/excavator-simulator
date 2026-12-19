@@ -22,6 +22,7 @@ const missionDefs=[
  ['都市の中心をつくる',[['tower',1,'高層ビルを建設'],['police',1,'警察署を整備'],['mansion',1,'大型マンションを建設']],25000000],
  ['持続可能な開発',[['park',2,'公園を整備'],['sewage',1,'下水処理施設を建設'],['road',12,'道路を延伸']],18000000]
 ];
+const ROAD_LANE_W=3.25,ROAD_SIDE=2.75;
 const B=10000, STEP=12, SAVE='machikei-real-v1';
 let state={money:95000000,level:1,xp:0,mission:0,counts:{},lots:[],roads:[],date:1,night:false,rain:false,taxRate:1,version:1};
 let saved=false;try{const s=JSON.parse(localStorage.getItem(SAVE));if(s&&s.version===1){state=s;saved=true}}catch{}
@@ -274,8 +275,29 @@ function buildLot(o){if(validLayout(o.layout,o.w,o.d))return buildGridLot(o);let
  // Sparse ambient trees are suppressed when an actual lot or road is built there.
  for(let a of ambientTrees){if(Math.abs(o.x-a.x)<o.w/2+2&&Math.abs(o.z-a.z)<o.d/2+2)a.t.visible=false}
  batch(g);lotGroup.add(g);lotMeshes.set(o.id,g);if(typeof window.machiParking==='function')window.machiParking(o,g);buildings.set(o.id,o);renderer.shadowMap.needsUpdate=true;return g}
-function roadWidth(r){return (r.lanes|| (r.type==='avenue'?4:2))*(r.laneW||3.25)+2*(r.side??(r.type==='avenue'?2:2.75))}
-function roadBounds(r){let ns=roads.has(key(r.x,r.z-STEP))||roads.has(key(r.x,r.z+STEP)),ew=roads.has(key(r.x-STEP,r.z))||roads.has(key(r.x+STEP,r.z));if(!ns&&!ew)ew=true;let rw=roadWidth(r);return {x:r.x,z:r.z,w:ns?Math.max(rw,ew?STEP:0):STEP,d:ew?Math.max(rw,ns?STEP:0):STEP}}
+function laneCount(r){return r.lanes||(r.type==='avenue'?4:2)}
+function laneWidth(r){return r.laneW||ROAD_LANE_W}
+function roadWidth(r){return laneCount(r)*laneWidth(r)+2*(r.side??(r.type==='avenue'?2:ROAD_SIDE))}
+function roadBounds(r,has=(x,z)=>roads.has(key(x,z))){
+ let ns=has(r.x,r.z-STEP)||has(r.x,r.z+STEP),ew=has(r.x-STEP,r.z)||has(r.x+STEP,r.z);
+ if(!ns&&!ew){ns=!!r.outDz;ew=!ns}
+ const rw=roadWidth(r);return {x:r.x,z:r.z,w:ns?Math.max(rw,ew?STEP:0):STEP,d:ew?Math.max(rw,ns?STEP:0):STEP}
+}
+function roadSettingsForCell(path,i,settings,reverse=false){
+ const cur=path[i],before=path[i-1],after=path[i+1];
+ const singleNeighbor=!before&&!after?[[STEP,0],[-STEP,0],[0,STEP],[0,-STEP]].find(([dx,dz])=>roads.has(key(cur.x+dx,cur.z+dz))):null;
+ const incoming=before?{x:Math.sign(cur.x-before.x),z:Math.sign(cur.z-before.z)}:after?{x:Math.sign(after.x-cur.x),z:Math.sign(after.z-cur.z)}:singleNeighbor?{x:-Math.sign(singleNeighbor[0]),z:-Math.sign(singleNeighbor[1])}:{x:1,z:0};
+ const outgoing=after?{x:Math.sign(after.x-cur.x),z:Math.sign(after.z-cur.z)}:incoming;
+ let flowIn=reverse?{x:-outgoing.x,z:-outgoing.z}:incoming,flowOut=reverse?{x:-incoming.x,z:-incoming.z}:outgoing;
+ return {lanes:settings.lanes,laneW:ROAD_LANE_W,side:ROAD_SIDE,oneWay:!!settings.oneWay,inDx:flowIn.x,inDz:flowIn.z,outDx:flowOut.x,outDz:flowOut.z}
+}
+function canDrive(a,b){
+ if(!a||!b)return false;const dx=Math.sign(b.x-a.x),dz=Math.sign(b.z-a.z);
+ if(Math.abs(a.x-b.x)+Math.abs(a.z-b.z)!==STEP)return false;
+ if(a.oneWay&&dx===-a.inDx&&dz===-a.inDz)return false;
+ if(b.oneWay&&dx===-b.outDx&&dz===-b.outDz)return false;
+ return true;
+}
 const roadPaint=mat(0xdcdcd0,.88),roadYellow=mat(0xd4aa58,.82),drainMat=mat(0x484d4b,.69,.3),signalBody=mat(0x5d6867,.75),signalRed=new T.MeshStandardMaterial({color:0xa63b28,emissive:0xb7241c,emissiveIntensity:.7}),signalGreen=new T.MeshStandardMaterial({color:0x4dbe99,emissive:0x4bc28a,emissiveIntensity:.7});
 
 function utility(g,x,z,ns){
@@ -284,7 +306,13 @@ function utility(g,x,z,ns){
  for(let i=-1;i<=1;i++){let px=x+(ns?i*.40:0),pz=z+(ns?0:i*.40);mesh(cylGeo,offWhite,g,px,8.11,pz,.145,.29,.145);const pts=[];for(let t=0;t<=8;t++){let p=t/8;pts.push(new T.Vector3(px+(alongX?STEP*p:0),8.16-.48*Math.sin(Math.PI*p),pz+(ns?STEP*p:0)))}let wire=new T.Line(new T.BufferGeometry().setFromPoints(pts),new T.LineBasicMaterial({color:0x353a3a,transparent:true,opacity:.83}));g.add(wire);}
 }
 function pole(g,x,z,ns){mesh(cylGeo,curbmat,g,x,3.9,z,.24,7.8,.24);beam(g,silver,[x,7.35,z],[x+(ns?-1.45:0),7.35,z+(ns?0:-1.45)],.10);bx(g,frameMat,x+(ns?-1.5:0),7.34,z+(ns?0:-1.5),.44,.22,.76);bx(g,offWhite,x+(ns?-1.5:0),7.20,z+(ns?0:-1.5),.33,.09,.57)}
-function roadVisual(r){let k=key(r.x,r.z);let old=roadMeshes.get(k);if(old)roadGroup.remove(old);let g=new T.Group();g.position.set(r.x,0,r.z);let n=roads.has(key(r.x,r.z-STEP)),s=roads.has(key(r.x,r.z+STEP)),e=roads.has(key(r.x+STEP,r.z)),w=roads.has(key(r.x-STEP,r.z));if(!n&&!s&&!e&&!w)e=w=true;let ns=n||s,ew=e||w,lanes=r.lanes||(r.type==='avenue'?4:2),lw=r.laneW||3.25,rw=roadWidth(r),aw=lanes*lw;let sw=(rw-aw)/2;
+const roadArrowShape=new T.Shape();roadArrowShape.moveTo(-.14,1.45);roadArrowShape.lineTo(.14,1.45);roadArrowShape.lineTo(.14,-.35);roadArrowShape.lineTo(.55,-.35);roadArrowShape.lineTo(0,-1.45);roadArrowShape.lineTo(-.55,-.35);roadArrowShape.lineTo(-.14,-.35);roadArrowShape.closePath();
+const roadArrowGeo=new T.ShapeGeometry(roadArrowShape);roadArrowGeo.rotateX(-Math.PI/2);
+function drawRoadArrows(g,r,lanes,lw){
+ if(!r.oneWay)return;const dx=r.outDx||0,dz=r.outDz||0;if(!dx&&!dz)return;
+ for(let i=0;i<lanes;i++){const lateral=(i-(lanes-1)/2)*lw;const ob=new T.Mesh(roadArrowGeo,roadPaint);ob.position.set(lateral*dz,.151,-lateral*dx);ob.rotation.y=Math.atan2(dx,dz);g.add(ob)}
+}
+function roadVisual(r){let k=key(r.x,r.z);let old=roadMeshes.get(k);if(old)roadGroup.remove(old);let g=new T.Group();g.position.set(r.x,0,r.z);let n=roads.has(key(r.x,r.z-STEP)),s=roads.has(key(r.x,r.z+STEP)),e=roads.has(key(r.x+STEP,r.z)),w=roads.has(key(r.x-STEP,r.z));if(!n&&!s&&!e&&!w){if(r.outDz)n=s=true;else e=w=true}let ns=n||s,ew=e||w,lanes=laneCount(r),lw=laneWidth(r),rw=roadWidth(r),aw=lanes*lw;let sw=(rw-aw)/2;
 
  const strip=(alongX)=>{
   bx(g,asphalt,0,.045,0,alongX?STEP:aw,.13,alongX?aw:STEP,false);
@@ -304,7 +332,8 @@ function roadVisual(r){let k=key(r.x,r.z);let old=roadMeshes.get(k);if(old)roadG
   if(lanes>=4){let px=sg*(rw/2-.44),pz=-sg*(rw/2-.44);mesh(cylGeo,signalBody,g,px,2.8,pz,.17,5.5,.17);beam(g,signalBody,[px,5.5,pz],[px-sg*1.8,5.5,pz],.11);bx(g,frameMat,px-sg*1.8,5.33,pz,1.02,.39,.29);for(let i=0;i<3;i++){let m=i===0?signalGreen:i===2?signalRed:drainMat;let l=mesh(cylGeo,m,g,px-sg*1.8+(i-1)*.3,5.33,pz+.16,.20,.07,.20);l.rotation.x=Math.PI/2}}
  }}
  else {
-  for(let i=0;i<=lanes;i++){let p=-aw/2+i*lw,edge=i===0||i===lanes,m=(i===lanes/2&&lanes>1&&r.type==='avenue')?roadYellow:roadPaint;let length=edge?STEP:(i===lanes/2&&r.type==='avenue'?STEP:5);if(ew)bx(g,m,0,.127,p,length,.015,.12,false);if(ns)bx(g,m,p,.127,0,.12,.015,length,false)}
+  for(let i=0;i<=lanes;i++){let p=-aw/2+i*lw,edge=i===0||i===lanes,center=!r.oneWay&&i===lanes/2&&lanes>1,m=center?roadYellow:roadPaint;let length=edge||center?STEP:5;if(ew)bx(g,m,0,.127,p,length,.015,.12,false);if(ns)bx(g,m,p,.127,0,.12,.015,length,false)}
+  drawRoadArrows(g,r,lanes,lw);
   if(Math.abs(r.x+r.z)/STEP%5===0){let x=ns?rw/2-.36:0,z=ew?rw/2-.36:0;pole(g,x,z,ns);if(lanes<=2&&sw>=.8)utility(g,x-(ns?.4:0),z-(ew?.4:0),ns)}
   if((Math.abs(r.x-r.z)/STEP)%9===0&&sw>=1.5){let x=ns?-rw/2+.73:0,z=ew?-rw/2+.73:0;bx(g,soilMat,x,.264,z,1.35,.04,1.35,false);tree(g,x,z,.76)}
   if((Math.abs(r.x+r.z)/STEP)%3===0){let mh=mesh(cylGeo,drainMat,g,ns?aw*.23:0,.13,ew?aw*.23:0,.62,.025,.62,false);mh.rotation.y=.6}
@@ -317,7 +346,20 @@ function seedTown(){for(let x=-120;x<=144;x+=12){addRoad(x,0,'road',true);addRoa
  for(let x=-68;x<=12;x+=20){addLot('house',x,19,16,22,true);addLot('house',x,53,16,22,true);if(x<0)addLot('house',x,-20,16,24,true)}
  addLot('shop',59,22,28,28,true);addLot('contractor',99,22,36,28,true);addLot('office',58,-25,26,36,true);addLot('tower',99,-28,39,40,true);addLot('mansion',96,53,46,24,true);addLot('park',57,53,24,24,true);addLot('apartment',-110,22,32,30,true);addLot('field',-130,-50,60,70,true);addLot('water',-111,78,34,34,true);addLot('koban',14,-20,16,24,true);addLot('power',-36,-52,28,30,true);}
 if(saved){const rs=state.roads.slice(),ls=state.lots.slice();state.roads=[];state.lots=[];for(let r of rs){let k=key(r.x,r.z);roads.set(k,r);state.roads.push(r)}for(let r of rs)roadVisual(r);for(let o of ls){state.lots.push(o);nextid=Math.max(nextid,o.id+1);buildLot(o)}}else seedTown();
-let roadSettings={lanes:2,laneW:3.25,side:2.75};let selected=null,category='road',zoneMode=null,roadStart=null,lotW=12,lotD=16,zoneSize=0,preview=null,hover=new T.Vector3(),hovered=false,ghost=new T.Mesh(boxGeo,new T.MeshBasicMaterial({color:0xa7eaaa,transparent:true,opacity:.45,depthWrite:false}));ghost.visible=false;ghost.position.y=.22;scene.add(ghost);
+let roadSettings={lanes:2,laneW:ROAD_LANE_W,side:ROAD_SIDE,oneWay:false,reverse:false};let selected=null,category='road',zoneMode=null,roadStart=null,lotW=12,lotD=16,zoneSize=0,preview=null,hover=new T.Vector3(),hovered=false,ghost=new T.Mesh(boxGeo,new T.MeshBasicMaterial({color:0xa7eaaa,transparent:true,opacity:.45,depthWrite:false}));ghost.visible=false;ghost.position.y=.22;scene.add(ghost);
+const roadPreview=new T.Group();roadPreview.visible=false;scene.add(roadPreview);
+const previewRoadMat=new T.MeshBasicMaterial({color:0xb7e986,transparent:true,opacity:.46,depthWrite:false});const previewRoadBad=new T.MeshBasicMaterial({color:0xf17767,transparent:true,opacity:.52,depthWrite:false});let roadPreviewKey='';
+function refreshRoadPreview(){
+ const active=!!selected&&defs[selected]?.[6]==='road'&&hovered&&mode==='orbit';
+ roadPreview.visible=active;ghost.visible=false;if(!active){roadPreviewKey='';return}
+ const end={x:snap(hover.x),z:snap(hover.z)},start=roadStart||end;
+ const cacheKey=JSON.stringify([start,end,roadSettings,roads.size,state.lots.length]);
+ if(cacheKey===roadPreviewKey)return;roadPreviewKey=cacheKey;roadPreview.clear();
+ const plan=roadPlan(start,end),valid=canBuildRoad(plan);
+ if(!plan.length)return;
+ const previews=new T.InstancedMesh(boxGeo,valid?previewRoadMat:previewRoadBad,plan.length),o=new T.Object3D();
+ for(let i=0;i<plan.length;i++){const b=plan[i].bounds;o.position.set(b.x,.27,b.z);o.scale.set(b.w,.14,b.d);o.updateMatrix();previews.setMatrixAt(i,o.matrix)}previews.computeBoundingSphere();roadPreview.add(previews);
+}
 const taxControl=document.createElement('button');taxControl.textContent='財政';taxControl.className='topbtn';$('#save').before(taxControl);taxControl.onclick=()=>{renderFinance()};
 let assignments=new Map();function cellKey(x,z){return key(Math.floor((x+B)/1000),Math.floor((z+B)/1000))}
 let roadComponents=new Map();
@@ -350,13 +392,27 @@ function updateUI(){let m=metrics();$('#money').textContent=moneyFmt(state.money
 function showCatalog(){let cat=$('#catalog');cat.replaceChildren();$$('#categories button').forEach(x=>x.classList.toggle('active',x.dataset.cat===category));$('#lotsettings').hidden=true;$('#roadsettings').hidden=true;$('#districtsettings').hidden=category!=='district';
  if(category==='district'){for(let [id,[name,color]] of Object.entries(services)){let b=document.createElement('button');b.className=zoneMode===id?'active':'';b.innerHTML='<span class="ico" style="background:#'+color.toString(16)+'55">▧</span><span class="label">'+name+'<small>管轄・供給区域</small></span>';b.onclick=()=>{cancelPlacement();zoneMode=id;refreshZones();dist=Math.max(dist,8500);target.set(0,0,0);mode='orbit';showCatalog();toast('1マス=1km² · '+name+'エリア')};cat.append(b)}updatePlacementUI();return}
  if(category==='delete'){let b=document.createElement('button');b.textContent='▧ 敷地・道路を撤去';b.className=selected==='delete'?'active':'';b.onclick=()=>{selected=selected==='delete'?null:'delete';currentLayout=null;showCatalog();toast('撤去する敷地か道路をタップ')};cat.append(b);updatePlacementUI();return}
- for(let [id,d] of Object.entries(defs)){if(d[6]!==category)continue;let b=document.createElement('button'),locked=d[2]>state.level;b.className=(selected===id?'active ':'')+(locked?'locked':'');b.innerHTML='<span class="ico">'+d[1]+'</span><span class="label">'+d[0]+'<small>'+(locked?'Lv.'+d[2]+'で解放':moneyFmt(d[3])+(d[6]==='road'?'/12m':''))+'</small></span>';b.onclick=()=>{if(locked){toast('Lv.'+d[2]+'で解放される');return}if(selected===id){if(placingLot())openPlanner();else cancelPlacement();return}beginConstruction(id)};cat.append(b)}
+ for(let [id,d] of Object.entries(defs)){if(d[6]!==category||id==='avenue')continue;let b=document.createElement('button'),locked=d[2]>state.level;b.className=(selected===id?'active ':'')+(locked?'locked':'');b.innerHTML='<span class="ico">'+d[1]+'</span><span class="label">'+d[0]+'<small>'+(locked?'Lv.'+d[2]+'で解放':d[6]==='road'?'車線数・通行方向を設定':moneyFmt(d[3]))+'</small></span>';b.onclick=()=>{if(locked){toast('Lv.'+d[2]+'で解放される');return}if(selected===id){if(placingLot())openPlanner();else cancelPlacement();return}beginConstruction(id)};cat.append(b)}
  if(selected&&defs[selected]?.[6]==='road'){$('#roadsettings').hidden=false;updateRoadSettings()}
  if(placingLot())$('#lotsettings').hidden=false;updatePlacementUI();
 }
-const roadPanel=document.createElement('div');roadPanel.id='roadsettings';roadPanel.hidden=true;roadPanel.innerHTML='<label>車線数 <input id="lanes" type="number" min="1" max="8" step="1" value="2"></label><label>車線幅 <input id="lanew" type="number" min="2" max="4" step=".25" value="3.25"> m</label><label>片側歩道等 <input id="sidewalk" type="number" min="0" max="5" step=".25" value="2.75"> m</label><b id="roadtotal"></b><button id="cancelroad">取消</button>';$('#lotsettings').before(roadPanel);
-function updateRoadSettings(){roadSettings={lanes:clamp(Math.round(+$('#lanes').value||2),1,8),laneW:clamp(+$('#lanew').value||3.25,2,4),side:clamp(+$('#sidewalk').value||0,0,5)};$('#roadtotal').textContent='総幅 '+roadWidth(roadSettings).toFixed(2)+'m'}
-$('#lanes').oninput=$('#lanew').oninput=$('#sidewalk').oninput=updateRoadSettings;$('#cancelroad').onclick=()=>cancelPlacement();
+const roadPanel=document.createElement('div');roadPanel.id='roadsettings';roadPanel.hidden=true;
+roadPanel.innerHTML='<div id="roadLaneControl"><button id="laneMinus" aria-label="車線を減らす">−</button><div><strong id="laneCount"></strong><small>車線数（合計）</small></div><button id="lanePlus" aria-label="車線を増やす">＋</button></div><div id="roadDirection" role="group" aria-label="通行方向"><button id="twoWay" aria-pressed="true">対面通行</button><button id="oneWay" aria-pressed="false">一方通行</button></div><button id="roadReverse" hidden aria-label="一方通行の方向反転">始点 → 終点</button><div id="roadMeasure"><b id="roadtotal"></b><small id="roadDetail"></small></div><button id="cancelroad">取消</button>';
+$('#lotsettings').before(roadPanel);
+function updateRoadSettings(){
+ const one=roadSettings.oneWay;
+ roadSettings.lanes=one?clamp(Math.round(roadSettings.lanes),1,8):clamp(Math.round(roadSettings.lanes/2)*2,2,8);
+ roadSettings.laneW=ROAD_LANE_W;roadSettings.side=ROAD_SIDE;
+ $('#laneCount').textContent=roadSettings.lanes;
+ $('#laneMinus').disabled=roadSettings.lanes<=(one?1:2);$('#lanePlus').disabled=roadSettings.lanes>=8;
+ for(const [id,active] of [['#twoWay',!one],['#oneWay',one]]){$(id).classList.toggle('active',active);$(id).setAttribute('aria-pressed',String(active))}
+ $('#roadReverse').hidden=!one;$('#roadReverse').textContent=roadSettings.reverse?'終点 → 始点':'始点 → 終点';
+ $('#roadtotal').textContent='道路幅 '+roadWidth(roadSettings).toFixed(2).replace(/0$/,'').replace(/\.$/,'')+'m';
+ $('#roadDetail').textContent=(one?'一方 '+roadSettings.lanes+'車線':'片側 '+roadSettings.lanes/2+'車線')+'｜1車線3.25m・歩道等2.75m×2';
+}
+$('#laneMinus').onclick=()=>{roadSettings.lanes-=roadSettings.oneWay?1:2;updateRoadSettings()};$('#lanePlus').onclick=()=>{roadSettings.lanes+=roadSettings.oneWay?1:2;updateRoadSettings()};
+$('#twoWay').onclick=()=>{roadSettings.oneWay=false;roadSettings.reverse=false;updateRoadSettings()};$('#oneWay').onclick=()=>{roadSettings.oneWay=true;updateRoadSettings()};
+$('#roadReverse').onclick=()=>{roadSettings.reverse=!roadSettings.reverse;updateRoadSettings()};$('#cancelroad').onclick=()=>cancelPlacement();
 // v5 plot editor: a persistent 1m mask, separate from map camera and from placement confirmation.
 let currentLayout=null,currentFloors=1,currentZone=0,draftLayout=null,draftFloors=1,draftZone=0,editingLot=null,inspectedLot=null,initialPlan=false;
 let planBrush='B',paintMode='rect',planHistory=[],gridZoom=1,gridDrag=null;const gridPointers=new Map();
@@ -389,8 +445,19 @@ function refreshPaintButtons(){
  for(const b of $$('[data-use]')){let kind=b.dataset.use;b.classList.toggle('active',kind===planBrush);b.disabled=kind==='B'&&natureType(editingLot?.type||selected)}
  $('#rectPaint').classList.toggle('active',paintMode==='rect');$('#brushPaint').classList.toggle('active',paintMode==='brush');$('#gridPan').classList.toggle('active',paintMode==='pan');planCanvas.style.cursor=paintMode==='pan'?'grab':'crosshair';
 }
+function planDimLimits(id){return id==='floors'?[1,floorMax(editingLot?.type||selected)]:id==='zonesize'?[1,400]:[1,60]}
+function syncDimSteppers(){
+ for(const id of ['width','depth','floors','zonesize']){const field=$('#'+id),[min,max]=planDimLimits(id),v=+field.value;
+ $('#'+id+'Minus').disabled=field.disabled||v<=min;$('#'+id+'Plus').disabled=field.disabled||v>=max;}
+}
+function stepPlanDimension(id,delta){
+ const el=$('#'+id);if(!draftLayout||el.disabled)return;const [min,max]=planDimLimits(id);
+ el.value=clamp(Math.round(Number(el.value)||min)+delta,min,max);
+ if(id==='width'||id==='depth')resizeDraft();else syncDimSteppers();
+}
+for(const id of ['width','depth','floors','zonesize']){for(const [suffix,delta] of [['Minus',-1],['Plus',1]])$('#'+id+suffix).onclick=()=>stepPlanDimension(id,delta)}
 function drawPlan(){
- if(!draftLayout)return;const p=draftLayout,viewportW=Math.max(70,(planViewport.clientWidth||350)-16),viewportH=Math.max(70,(planViewport.clientHeight||420)-16);
+ if(!draftLayout)return;syncDimSteppers();const p=draftLayout,viewportW=Math.max(70,(planViewport.clientWidth||350)-16),viewportH=Math.max(70,(planViewport.clientHeight||420)-16);
  const base=Math.max(3,Math.min(24,viewportW/p.w,viewportH/p.d));const cell=base*gridZoom;
  const cssW=Math.max(1,Math.round(p.w*cell)),cssH=Math.max(1,Math.round(p.d*cell)),ratio=Math.min(devicePixelRatio||1,2);
  const width=Math.round(cssW*ratio),height=Math.round(cssH*ratio);if(planCanvas.width!==width)planCanvas.width=width;if(planCanvas.height!==height)planCanvas.height=height;
@@ -456,10 +523,10 @@ function nudgePlacement(dx,dz){if(!placingLot()||!hovered)return;setPlacementAnc
  function rotatePlacement(){if(!placingLot())return;currentLayout=rotateLayout(currentLayout);lotW=currentLayout.w;lotD=currentLayout.d;updatePreviewTexture();if(hovered)setPlacementAnchor(hover.x,hover.z);updatePlacementUI()}
 function beginConstruction(id){
  selected=id;roadStart=null;zoneMode=null;refreshZones();const def=defs[id];moveMode=false;$('#pan').classList.remove('active');hovered=false;
- if(def[6]==='road'){restorePlacementView();currentLayout=null;roadSettings={lanes:id==='avenue'?4:2,laneW:3.25,side:id==='avenue'?2:2.75};$('#lanes').value=roadSettings.lanes;$('#lanew').value=roadSettings.laneW;$('#sidewalk').value=roadSettings.side;updateRoadSettings();if(mode!=='orbit')setMode('orbit');toast('道路の始点と終点をタップ');showCatalog();return}
+ if(def[6]==='road'){restorePlacementView();currentLayout=null;updateRoadSettings();if(mode!=='orbit')setMode('orbit');toast('道路の始点と終点をタップ');showCatalog();return}
  currentLayout=createLayout(def[4],def[5],defaultUse(id));currentFloors=defaultFloors[id]||1;currentZone=def[7]||0;lotW=currentLayout.w;lotD=currentLayout.d;zoneSize=currentZone;configurePlacementCamera();updatePreviewTexture();showCatalog();openPlanner(null,true);
 }
-function cancelPlacement(){restorePlacementView();selected=null;currentLayout=null;hovered=false;roadStart=null;ghost.visible=false;planOverlay.visible=planOutline.visible=false;moveMode=false;$('#pan').classList.remove('active');showCatalog()}
+function cancelPlacement(){restorePlacementView();roadPreview.visible=false;selected=null;currentLayout=null;hovered=false;roadStart=null;ghost.visible=false;planOverlay.visible=planOutline.visible=false;moveMode=false;$('#pan').classList.remove('active');showCatalog()}
 function gridCell(e){const r=planCanvas.getBoundingClientRect();return {x:clamp(Math.floor((e.clientX-r.left)/r.width*draftLayout.w),0,draftLayout.w-1),z:clamp(Math.floor((e.clientY-r.top)/r.height*draftLayout.d),0,draftLayout.d-1)}}
 function gridPair(){const [a,b]=[...gridPointers.values()];return {cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,d:Math.max(8,Math.hypot(a.x-b.x,a.y-b.y))}}
 planCanvas.addEventListener('pointerdown',e=>{
@@ -487,20 +554,34 @@ $$('[data-use]').forEach(b=>b.onclick=()=>{if(b.disabled)return;planBrush=b.data
 for(const [id,m] of [['#rectPaint','rect'],['#brushPaint','brush'],['#gridPan','pan']])$(id).onclick=()=>{paintMode=m;refreshPaintButtons();drawPlan()};
 $('#gridPlus').onclick=()=>{gridZoom=Math.min(5,gridZoom*1.4);drawPlan()};$('#gridMinus').onclick=()=>{gridZoom=Math.max(1,gridZoom/1.4);drawPlan()};
 $('#planUndo').onclick=()=>{if(planHistory.length)setDraft(planHistory.pop(),false)};$('#planFill').onclick=()=>setDraft(createLayout(draftLayout.w,draftLayout.d,planBrush));
-$('#width').onchange=$('#depth').onchange=resizeDraft;$('#floors').onchange=()=>{const t=editingLot?.type||selected;$('#floors').value=clamp(Math.round(+$('#floors').value||1),1,floorMax(t))};
+$('#width').onchange=$('#depth').onchange=resizeDraft;for(const id of ['floors','zonesize'])$('#'+id).onchange=()=>{const [min,max]=planDimLimits(id);$('#'+id).value=clamp(Math.round(+$('#'+id).value||min),min,max);syncDimSteppers()};
 $('#planClose').onclick=closePlanner;$('#planApply').onclick=commitPlanner;$('#planEdit').onclick=()=>openPlanner();$('#placeConfirm').onclick=confirmPlacement;$('#editlot').onclick=()=>{if(inspectedLot)openPlanner(inspectedLot)};
 
 function cost(type,w,d){let def=defs[type];return Math.round(def[3]*(w*d)/(def[4]*def[5])/1000)*1000}
 function intersects(x,z,w,d,o){return Math.abs(x-o.x)<(w+o.w)/2-.1&&Math.abs(z-o.z)<(d+o.d)/2-.1}
 function free(x,z,w,d,road=false){if(Math.abs(x)+w/2>B||Math.abs(z)+d/2>B)return false;for(let o of state.lots)if(intersects(x,z,w,d,o))return false;if(!road)for(let r of roads.values())if(intersects(x,z,w,d,roadBounds(r)))return false;return true}
 function roadPath(a,b){let p=[];let x=a.x,z=a.z;const dx=Math.sign(b.x-x)*STEP,dz=Math.sign(b.z-z)*STEP;let limit=0;p.push({x,z});while(x!==b.x&&limit++<1700){x+=dx;p.push({x,z})}while(z!==b.z&&limit++<1700){z+=dz;p.push({x,z})}return p}
+function roadPlan(a,b){
+ const path=roadPath(a,b),planned=new Set(path.map(v=>key(v.x,v.z))),has=(x,z)=>roads.has(key(x,z))||planned.has(key(x,z));
+ const cells=path.map((v,i)=>({...v,...roadSettingsForCell(path,i,roadSettings,roadSettings.reverse),type:'road'})).filter(v=>!roads.has(key(v.x,v.z)));
+ return cells.map(v=>({v,bounds:roadBounds(v,has)}))
+}
+function canBuildRoad(plan){return plan.every(({bounds:r})=>free(r.x,r.z,r.w,r.d,true))}
 function place(x,z){if(selected==='delete'){let o=state.lots.find(o=>Math.abs(x-o.x)<=o.w/2&&Math.abs(z-o.z)<=o.d/2);if(o){lotGroup.remove(lotMeshes.get(o.id));lotMeshes.delete(o.id);state.lots=state.lots.filter(v=>v!==o);toast('撤去した')}else{let k=rkey(x,z),r=roads.get(k);if(r){roads.delete(k);roadGroup.remove(roadMeshes.get(k));roadMeshes.delete(k);state.roads=state.roads.filter(v=>v!==r);for(let [a,b] of [[STEP,0],[-STEP,0],[0,STEP],[0,-STEP]]){let o=roads.get(key(r.x+a,r.z+b));if(o)roadVisual(o)}toast('道路を撤去した')}}refreshZones();updateUI();return}
- if(!selected){let o=state.lots.find(o=>Math.abs(x-o.x)<=o.w/2&&Math.abs(z-o.z)<=o.d/2);if(o)inspect(o);return}
- let d=defs[selected];if(d[6]==='road'){let b={x:snap(x),z:snap(z)};if(!roadStart){roadStart=b;toast('終点をタップ（同じ場所で12m）');return}updateRoadSettings();let path=roadPath(roadStart,b).filter(v=>!roads.has(key(v.x,v.z)));let rw=roadWidth(roadSettings);let c=Math.round(path.length*d[3]*rw/12);if(path.some(v=>!free(v.x,v.z,Math.max(12,rw),Math.max(12,rw),true))){toast('敷地と道路が重なっています');roadStart=null;return}if(c>state.money){toast('資金が不足しています');roadStart=null;return}for(let v of path)addRoad(v.x,v.z,selected,false,roadSettings);state.money-=c;roadStart=null;toast(path.length*12+'mの道路を整備');}
+ if(!selected){let o=state.lots.find(o=>Math.abs(x-o.x)<=o.w/2&&Math.abs(z-o.z)<=o.d/2);if(o)inspect(o);else{let r=roads.get(rkey(x,z));if(r)inspectRoad(r)}return}
+ let d=defs[selected];if(d[6]==='road'){
+ let b={x:snap(x),z:snap(z)};if(!roadStart){roadStart=b;toast('終点をタップ（同じ場所で12m）');return}
+ updateRoadSettings();const plan=roadPlan(roadStart,b),rw=roadWidth(roadSettings),c=Math.round(plan.length*defs.road[3]*rw/12);
+ if(!canBuildRoad(plan)){toast('敷地と道路が重なっています');roadStart=null;return}
+ if(c>state.money){toast('資金が不足しています');roadStart=null;return}
+ for(const {v} of plan){const {x,z,type,...settings}=v;addRoad(x,z,'road',false,settings)}
+ state.money-=c;roadStart=null;toast(plan.length*12+'mの道路を整備')
+}
 
  else {if(!currentLayout)return;const p=currentLayout;lotW=p.w;lotD=p.d;x=snapCenter(x,p.w);z=snapCenter(z,p.d);const c=cost(selected,p.w,p.d);if(!free(x,z,p.w,p.d)){toast('他の敷地や道路と重なっています');return}if(c>state.money){toast('資金が不足しています');return}const b=boundsOf(p);if(!natureType(selected)&&!b){toast('建物のマスを指定してください');return}addLot(selected,x,z,p.w,p.d,false,currentZone,b?.w||0,b?.d||0,currentFloors,{...p});state.money-=c;toast(d[0]+'を建設した')}
 
  refreshZones();updateUI();}
+function inspectRoad(r){inspectedLot=null;$('#editlot').hidden=true;$('#inspect').hidden=false;$('#inspectname').textContent='道路';const direction=r.outDx===1?'東':r.outDx===-1?'西':r.outDz===1?'南':'北';$('#inspectdata').innerHTML='道路幅 '+roadWidth(r).toFixed(2)+'m<br>全 '+laneCount(r)+'車線<br>車線幅 '+laneWidth(r).toFixed(2)+'m<br>'+(r.oneWay?'一方通行（'+direction+'向き）':'対面通行')}
 function inspect(o){inspectedLot=o;$('#editlot').hidden=false;$('#inspect').hidden=false;$('#inspectname').textContent=defs[o.type][0];let c=validLayout(o.layout,o.w,o.d)?useCounts(o.layout):null;let txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>敷地面積 '+fmt(o.w*o.d)+'m²<br>'+(c?'建築面積 '+fmt(c.B)+'m² / '+(o.floors||defaultFloors[o.type]||1)+'階<br>緑地 '+fmt(c.G)+'m²<br>駐車場 '+fmt(c.P)+'m²（'+parkingSpots(o.layout).length+'台）<br>農地 '+fmt(c.F)+'m²<br>舗装 '+fmt(c.S)+'m²<br>':(defaultFloors[o.type]?'建物 '+(o.bw||Math.round(o.w*.7))+'m × '+(o.bd||Math.round(o.d*.69))+'m / '+(o.floors||defaultFloors[o.type])+'階<br>':''))+'道路接続 '+(closeRoad(o)?'あり':'なし');if(defs[o.type][7])txt+='<br>指定区域 '+o.zone+'km²<br>実際の割当 '+(assignments.get(defs[o.type][8])?.counts[o.id]||0)+'km²';else if(defs[o.type][6]==='home'||defs[o.type][6]==='business'){for(let [k,[v]] of Object.entries(services))txt+='<br>'+v+'：'+(coverageFor(o,k)?'供給・管轄内':'未整備')}$('#inspectdata').innerHTML=txt}
 const modal=$('#modal'),modalSec=modal.querySelector('section'),helpMarkup=modalSec.innerHTML;function bindModal(){if(window.machiInstall&&$('#installapp'))$('#installapp').hidden=false;modalSec.querySelector('.close').onclick=()=>modal.hidden=true;let start=$('#start');if(start)start.onclick=()=>modal.hidden=true;let reset=$('#reset');if(reset)reset.onclick=()=>{if(confirm('今の街を消して、最初から始めますか？')){localStorage.removeItem(SAVE);location.reload()}}}
 function renderFinance(){let m=metrics();modalSec.innerHTML='<button class="close">×</button><h2>都市財政</h2><p>第 '+state.date+' 日　人口 '+fmt(m.pop)+'人 / 雇用 '+fmt(m.jobs)+'人</p><div style="display:grid;grid-template-columns:1fr auto;gap:8px"><span>住民税</span><b>'+moneyFmt(m.resident*state.taxRate)+'</b><span>固定資産税</span><b>'+moneyFmt(m.asset*state.taxRate)+'</b><span>事業所税</span><b>'+moneyFmt(m.business*state.taxRate)+'</b><span>施設・道路維持費</span><b>−'+moneyFmt(m.maintenance)+'</b><span>日次純収支</span><b style="color:#cbefa1">'+moneyFmt(m.net)+'</b></div><p>税率倍率 <input id="tax" type="range" min="0.5" max="1.5" step=".05" value="'+state.taxRate+'"> <b id="taxval">'+Math.round(state.taxRate*100)+'%</b></p><p>ゲーム内の税収は1日ごとに入ります。現実の税制を簡略化した値です。</p><button id="collect">翌日へ進む</button>';bindModal();$('#tax').oninput=e=>{state.taxRate=+e.target.value;$('#taxval').textContent=Math.round(state.taxRate*100)+'%';save()};$('#tax').onchange=renderFinance;$('#collect').onclick=()=>{tickDay();renderFinance()};modal.hidden=false}
@@ -586,9 +667,28 @@ function parking(o,g){
 }
 window.machiParking=parking;for(let o of state.lots){let g=lotMeshes.get(o.id);if(g)parking(o,g);}
 function adjacent(r){return [[STEP,0],[-STEP,0],[0,STEP],[0,-STEP]].map(([x,z])=>roads.get(key(r.x+x,r.z+z))).filter(Boolean)}
-function pickNext(a,prev){const neighbors=adjacent(a),options=neighbors.filter(r=>r!==prev);return (options.length?options:neighbors)[Math.floor(Math.random()*(options.length||neighbors.length))]||null}
-function startTraffic(obj,i){let rs=[...roads.values()].filter(r=>adjacent(r).length);if(!rs.length)return false;obj.from=rs[Math.floor((i*13+7)%rs.length)];obj.to=pickNext(obj.from,null);obj.t=(i*.29)%1;return !!obj.to}
-function moveTraffic(a,dt,walk=false){if(!a.from||!a.to||!roads.has(key(a.from.x,a.from.z))||!roads.has(key(a.to.x,a.to.z))){if(!startTraffic(a,a.idx||0)){a.g.visible=false;return}}let dx=a.to.x-a.from.x,dz=a.to.z-a.from.z;let len=Math.hypot(dx,dz)||12;a.t+=a.speed*dt/len;if(a.t>=1){let prev=a.from;a.from=a.to;a.to=pickNext(a.from,prev)||prev;a.t%=1;dx=a.to.x-a.from.x;dz=a.to.z-a.from.z;len=Math.hypot(dx,dz)||12}const r=a.from, offset=walk?roadWidth(r)/2-.5:Math.min(roadWidth(r)/2-.8,(r.laneW||3.25)*.5);let x=r.x+dx*a.t+dz/len*offset,z=r.z+dz*a.t-dx/len*offset;a.g.position.set(x,walk?.26:.13,z);a.g.rotation.y=Math.atan2(dx,dz);let viewpoint=mode==='street'?streetPos:target;a.g.visible=Math.hypot(x-viewpoint.x,z-viewpoint.z)<Math.min(350,dist*1.5+120)&&dist<1400;if(walk){let stride=Math.sin(performance.now()*.009+a.idx);a.leg1.rotation.x=stride*.37;a.leg2.rotation.x=-stride*.37;}}
+function pickNext(a,prev,walk=false){
+ const neighbors=adjacent(a).filter(b=>walk||canDrive(a,b)),options=neighbors.filter(r=>r!==prev),pool=options.length?options:neighbors;
+ return pool[Math.floor(Math.random()*pool.length)]||null
+}
+function startTraffic(obj,i,walk=false){
+ const rs=[...roads.values()].filter(r=>adjacent(r).some(b=>walk||canDrive(r,b)));if(!rs.length)return false;
+ obj.from=rs[Math.floor((i*13+7)%rs.length)];obj.to=pickNext(obj.from,null,walk);obj.t=(i*.29)%1;return !!obj.to
+}
+function laneOffset(r,idx,walk){
+ const lw=laneWidth(r),n=laneCount(r);
+ if(walk)return roadWidth(r)/2-.5;
+ if(r.oneWay)return (n/2-(idx%n)-.5)*lw;
+ return (Math.min(Math.max(1,Math.floor(n/2)),1+idx%Math.max(1,Math.floor(n/2)))-.5)*lw
+}
+function moveTraffic(a,dt,walk=false){
+ if(!a.from||!a.to||!roads.has(key(a.from.x,a.from.z))||!roads.has(key(a.to.x,a.to.z))||(!walk&&!canDrive(a.from,a.to))){if(!startTraffic(a,a.idx||0,walk)){a.g.visible=false;return}}
+ let dx=a.to.x-a.from.x,dz=a.to.z-a.from.z,len=Math.hypot(dx,dz)||12;a.t+=a.speed*dt/len;
+ if(a.t>=1){let prev=a.from;a.from=a.to;a.to=pickNext(a.from,prev,walk);if(!a.to){a.g.visible=false;a.from=null;return}a.t%=1;dx=a.to.x-a.from.x;dz=a.to.z-a.from.z;len=Math.hypot(dx,dz)||12}
+ const offset=laneOffset(a.from,a.idx||0,walk),x=a.from.x+dx*a.t+dz/len*offset,z=a.from.z+dz*a.t-dx/len*offset;
+ a.g.position.set(x,walk?.26:.13,z);a.g.rotation.y=Math.atan2(dx,dz);let viewpoint=mode==='street'?streetPos:target;a.g.visible=Math.hypot(x-viewpoint.x,z-viewpoint.z)<Math.min(350,dist*1.5+120)&&dist<1400;
+ if(walk){let stride=Math.sin(performance.now()*.009+a.idx);a.leg1.rotation.x=stride*.37;a.leg2.rotation.x=-stride*.37}
+}
 for(let i=0;i<16;i++){let c=car(i);c.idx=i;c.speed=4.8+i%4;startTraffic(c,i);cars.push(c)}
 const people=[],skin=mat(0xc99b79),pants=[0x394451,0x2b3033,0x999286].map(x=>mat(x)),shirt=[0x99afb0,0x324c66,0xa66e57,0xd0b99d,0x6c806d].map(x=>mat(x));
 
@@ -601,7 +701,7 @@ function person(i){
  for(let [sg,leg] of [[-1,leg1],[1,leg2]]){leg.position.set(sg*.085,h*.48,0);mesh(personLimb,pnt,leg,0,-h*.12,0,.176,h*.24,.176);mesh(personLimb,pnt,leg,0,-h*.35,0,.142,h*.23,.142);mesh(ballGeo,frameMat,leg,0,-h*.455,.06,.086,.07,.15);g.add(leg);
  let arm=new T.Group();arm.position.set(sg*.183,h*.75,0);arm.rotation.z=sg*.12;mesh(personLimb,cloth,arm,0,-.12,0,.124,.255,.124);mesh(personLimb,skin,arm,0,-.34,.012,.088,.24,.088);mesh(ballGeo,skin,arm,0,-.48,.025,.051,.075,.041);g.add(arm);
  }
- scene.add(g);let p={g,leg1,leg2,idx:i+32,speed:1.1+i%4*.12};startTraffic(p,p.idx);return p
+ scene.add(g);let p={g,leg1,leg2,idx:i+32,speed:1.1+i%4*.12};startTraffic(p,p.idx,true);return p
 }
 for(let i=0;i<22;i++)people.push(person(i));
 const animals=[],furMats=[mat(0x8a795c),mat(0x69615a),mat(0xc3ab81)],birdMat=mat(0x393d3a);for(let i=0;i<10;i++){let g=new T.Group(),cat=i<5,sc=cat?.35:1.15,m=furMats[i%3];mesh(ballGeo,m,g,0,sc*.65,0,sc*.38,sc*.35,sc*.75);mesh(ballGeo,m,g,0,sc*.93,sc*.64,sc*.27,sc*.32,sc*.30);for(let a of [-1,1])for(let b of [-1,1])bx(g,m,a*sc*.22,sc*.31,b*sc*.42,sc*.13,sc*.62,sc*.13);bx(g,m,0,sc*.72,-sc*.83,.10,.12,sc*.55);scene.add(g);let x=cat?(i*21-60):-195-(i-5)*17,z=cat?30+i*7:60+Math.sin(i)*80;animals.push({g,x,z,cat,phase:i*2.5})}
@@ -610,7 +710,7 @@ let rainG=new T.BufferGeometry(),rainArr=new Float32Array(900*2*3);rainG.setAttr
 let time=performance.now(),dayTime=0,frame=0;function animate(t){requestAnimationFrame(animate);let dt=Math.min(.05,(t-time)/1000);time=t;dayTime+=dt;if(dayTime>90){dayTime=0;tickDay()}
  if(mode==='street'&&keys.size){let mx=0,mz=0;if(keys.has('up')){mx+=Math.sin(heading);mz+=Math.cos(heading)}if(keys.has('down')){mx-=Math.sin(heading);mz-=Math.cos(heading)}if(keys.has('left')){mx-=Math.cos(heading);mz+=Math.sin(heading)}if(keys.has('right')){mx+=Math.cos(heading);mz-=Math.sin(heading)}streetPos.x+=mx*dt*8;streetPos.z+=mz*dt*8}else if(mode==='orbit'&&keys.size){if(keys.has('up'))panCamera(0,dt*180);if(keys.has('down'))panCamera(0,-dt*180);if(keys.has('left'))panCamera(dt*180,0);if(keys.has('right'))panCamera(-dt*180,0)}
  for(let c of cars)moveTraffic(c,dt);for(let p of people)moveTraffic(p,dt,true);for(let a of animals){let u=t*.00025+a.phase;let x=a.x+Math.sin(u)*12,z=a.z+Math.cos(u*.8)*10;a.g.position.set(x,.12,z);a.g.rotation.y=u+Math.PI/2;a.g.visible=dist<900&&Math.hypot(x-target.x,z-target.z)<650}for(let b of birds){let u=t*.0003+b.i*.56;b.g.position.set(Math.cos(u)*100+b.i*9,20+Math.sin(u*1.8)*5+b.i*.5,Math.sin(u)*130);b.g.rotation.y=-u;b.left.rotation.z=Math.sin(t*.014+b.i)*.6;b.right.rotation.z=-b.left.rotation.z;b.g.visible=dist<1200}
- ghost.visible=!!selected&&defs[selected]?.[6]==='road'&&hovered&&mode==='orbit';if(ghost.visible){let r=defs[selected][6]==='road',x=r?snap(hover.x):Math.round(hover.x),z=r?snap(hover.z):Math.round(hover.z),w=r?roadWidth(roadSettings):lotW,d=r?roadWidth(roadSettings):lotD;if(r&&roadStart){w=Math.abs(x-roadStart.x)+12;d=Math.abs(z-roadStart.z)+12;x=(x+roadStart.x)/2;z=(z+roadStart.z)/2}ghost.position.set(x,.27,z);ghost.scale.set(w,.16,d);ghost.material.color.set(free(x,z,w,d,r)?0xb7e986:0xf17767)}
+ refreshRoadPreview();
  rainLines.visible=state.rain;if(state.rain){let p=mode==='street'?streetPos:target;for(let i=0;i<900;i++){let offset=i*6;let x=p.x+Math.sin(i*17.23)*170,z=p.z+Math.cos(i*11.13)*170,y=((i*2.79-t*.045)%115+115)%115;rainArr[offset]=x;rainArr[offset+1]=y;rainArr[offset+2]=z;rainArr[offset+3]=x+.35;rainArr[offset+4]=y-2;rainArr[offset+5]=z+.2}rainG.attributes.position.needsUpdate=true}
  streamMat.normalMap.offset.x=(t*.000007)%1;streamMat.normalMap.offset.y=(t*.000011)%1;if(frame%30===0)scaleLabel.textContent='20 × 20 km｜表示幅 約 '+(dist<1400?Math.round(dist*1.35)+' m':(dist*1.35/1000).toFixed(1)+' km');updateWorldGrid();cam();if(frame%4===0)renderer.shadowMap.needsUpdate=true;if(qualityEnabled&&composer&&dist<1200){try{composer.render();aoWarmup++;if(aoWarmup>80){slowFrames=dt>.043?slowFrames+1:Math.max(0,slowFrames-2);if(slowFrames>50)quality(false);}}catch(e){quality(false);renderer.setRenderTarget(null);renderer.render(scene,camera)}}else renderer.render(scene,camera);if(frame++===1)$('#loading').hidden=true}
 refreshZones();showCatalog();updateUI();bindModal();requestAnimationFrame(animate);

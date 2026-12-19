@@ -53,3 +53,27 @@ nav,#catalog{touch-action:pan-x}#modal section{touch-action:pan-y}#game.placing 
 #mission.collapsed #missionnum{display:none}
 #mission.collapsed #missionArrow{border-color:transparent;background:#345057}
 @media(max-width:700px){#mission.collapsed{padding:3px 7px}#missionToggle{font-size:11px;gap:5px;min-height:30px}#missionArrow{width:25px;height:25px;font-size:17px}}
+
+/* Unified road controller */
+#roadsettings{gap:8px;justify-content:space-between;align-items:center}
+#roadLaneControl{display:flex;align-items:center;gap:5px}
+#roadLaneControl button{width:43px;height:42px;font-size:22px;padding:0}
+#roadLaneControl>div{min-width:71px;text-align:center;display:flex;flex-direction:column;gap:0}
+#laneCount{font-size:22px;line-height:1.1;color:#e7f5e9}
+#roadLaneControl small,#roadDetail{font-size:10px;color:#c7d8d6}
+#roadDirection{display:flex;gap:4px}#roadDirection button,#roadReverse{min-height:40px;font-size:12px}
+#roadMeasure{display:flex;flex-direction:column;gap:3px}#roadtotal{font-size:14px;white-space:nowrap}
+#roadReverse{background:#344d53}#cancelroad{min-height:36px}
+@media(max-width:700px){#roadsettings{justify-content:flex-start;gap:6px}#roadLaneControl button{width:36px;height:37px}#roadLaneControl>div{min-width:56px}#laneCount{font-size:20px}#roadDirection button,#roadReverse{min-height:36px;padding:7px 9px}#roadMeasure{flex:1 1 78%}#roadDetail{font-size:10px}#roadtotal{font-size:13px}}
+
+/* Shared numeric steppers on every parcel type. */
+.plan-dimensions{gap:8px;align-items:flex-start;justify-content:flex-start}
+.dim-field{min-width:0;display:flex;flex-direction:column;gap:3px}
+.plan-dimensions .dim-field label{font-size:12px;color:#cddfdb;line-height:1.3}
+.dim-stepper{display:flex;align-items:center;gap:3px;border:1px solid #5b7678;border-radius:7px;background:#10272d;padding:2px}
+.dim-stepper button{width:36px;height:36px;padding:0;font-size:21px;border-radius:4px;background:#314b51}
+.plan-dimensions .dim-stepper input{width:48px;min-height:34px;padding:3px 2px;text-align:center;border:0;border-radius:3px;background:#152f36;font-variant-numeric:tabular-nums;appearance:textfield;-moz-appearance:textfield}
+.dim-stepper input::-webkit-inner-spin-button,.dim-stepper input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.plan-dimensions .dim-stepper #zonesize{width:54px}
+@media(max-width:700px){.plan-dimensions{gap:5px}.dim-field{flex:1 1 calc(50% - 5px)}.dim-stepper{justify-content:space-between}.dim-stepper button{width:34px;height:34px}.plan-dimensions .dim-stepper input{flex:1;min-width:30px;width:36px;max-width:73px}.plan-dimensions .dim-field label{font-size:11px}}
+@media(max-height:520px){.dim-field{flex:0 1 auto}.dim-stepper button{height:28px;width:28px}.plan-dimensions .dim-stepper input{min-height:26px;width:38px}.dim-field label{font-size:10px}}

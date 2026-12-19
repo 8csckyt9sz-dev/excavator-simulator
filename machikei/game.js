@@ -5,7 +5,7 @@ import {advanceClock,atNight,clockLabel,cityPhase,workCanDepart,workCanLeave,nor
 import {assessNeeds,schoolPlaces759,education759,MAX_SCHOOL_WALK} from './resident-needs.js?v=761';
 import * as T from './vendor/three.module.js';
 import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,bayAtCell,selectBay,addParkingBay,removeParkingBay} from './layout.js?v=760';
-import {parkingLayout,fitSurfaceParking,rotateSurfaceParking,parkingAreaBreakdown,streetBudget,lotPeople,readActivity,migrateActivity,nextActivity,saveActivity,visitsForDay, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageLayout, rotateGarage, garageRampCell, garageCapacity} from './lot-activity.js?v=760';
+import {parkingLayout,fitSurfaceParking,rotateSurfaceParking,parkingAreaBreakdown,streetBudget,lotPeople,readActivity,migrateActivity,nextActivity,saveActivity,visitsForDay, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageLayout, rotateGarage, garageRampCell, garageCapacity} from './lot-activity.js?v=763';
 import {lotAccess,tripPaths,walkingRoute,routeLength,parkedCommute} from './town-trips.js?v=761';
 import {HOME_FLOORS,housingType,multiHome,unitBasedApartment,APARTMENT_DEFAULT_ROOMS,MAX_APARTMENT_ROOMS,cleanRooms,apartmentEnvelope} from './housing-types.js?v=759';
 import {canGrow,firstFloors,buildingJob,siteProgress,constructionPhase,chooseExterior,considerGrowth} from './site-growth.js?v=759';
@@ -207,6 +207,11 @@ const defs={
  sportsSchool:['スポーツ教室','運',2,3300000,26,24,'business'],
  pharmacy:['薬局','薬',2,1700000,17,18,'business'],
  cityHall:['市役所','庁',4,28000000,30,40,'service'],
+ hospital:['病院','医',3,16000000,40,40,'service'],
+ produceShop:['八百屋','菜',1,930000,10,15,'business'],
+ butcherShop:['精肉店','肉',1,1120000,10,15,'business'],
+ fishShop:['鮮魚店','魚',1,1160000,10,15,'business'],
+ bakeryShop:['パン屋','麦',1,1260000,10,15,'business'],
  postOffice:['郵便局','〒',2,2850000,21,23,'service'],
  bank:['銀行','行',2,4400000,24,22,'business'],
  gameShop:['ゲーム屋','🎮',2,2000000,18,19,'business'],
@@ -231,11 +236,15 @@ const facilityNotes759={
  university:'大学生の通学先。校舎面積に応じて定員・教職員枠が増えます。',
  cramSchool:'放課後に通う学習塾。15:00〜20:30。',musicSchool:'楽器のレッスン。13:30〜20:00。',
  sportsSchool:'運動の教室。15:00〜21:00。',pharmacy:'薬や日用品の買い物。08:00〜21:00。',
+ hospital:'外来 08:30〜17:00。診療の来院先になり、雇用が増えます。',
+ produceShop:'野菜・果物。08:00〜18:00。アーケード対象。',butcherShop:'精肉・惣菜。09:00〜19:00。アーケード対象。',
+ fishShop:'鮮魚・干物。07:00〜18:00。アーケード対象。',bakeryShop:'パン・焼き菓子。07:00〜19:00。アーケード対象。',
  postOffice:'郵便・荷物の窓口。09:00〜17:00。',bank:'預金や振込の窓口。09:00〜15:00。',
  gameShop:'ゲームソフト・周辺機器。10:00〜21:00。',arcade:'ゲーム機で遊べる施設。10:00〜22:00。'
 };
 const lessons759=new Set(['cramSchool','musicSchool','sportsSchool']);
-const publicHours759={cityHall:[510,1020],cramSchool:[900,1230],musicSchool:[810,1200],sportsSchool:[900,1260],pharmacy:[480,1260],postOffice:[540,1020],bank:[540,900],gameShop:[600,1260],arcade:[600,1320]};
+const marketShops763=new Set(['produceShop','butcherShop','fishShop','bakeryShop']);
+const publicHours759={hospital:[510,1020],produceShop:[480,1080],butcherShop:[540,1140],fishShop:[420,1080],bakeryShop:[420,1140],cityHall:[510,1020],cramSchool:[900,1230],musicSchool:[810,1200],sportsSchool:[900,1260],pharmacy:[480,1260],postOffice:[540,1020],bank:[540,900],gameShop:[600,1260],arcade:[600,1320]};
 const visitOpen759=(type,minute)=>!publicHours759[type]||minute>=publicHours759[type][0]&&minute<publicHours759[type][1];
 const catalogType759=(type,tab,def)=>tab==='education'?!!education759[type]||lessons759.has(type):
  def[6]===tab&&!lessons759.has(type)&&(!education759[type]||type==='school');
@@ -675,7 +684,7 @@ surfaceDetail(asphalt,'asphalt');surfaceDetail(concrete,'sidewalk');surfaceDetai
 const curbmat=scanned('concrete_wall_008',2,0xd1cdc0,.78,.45),gravelmat=customMat('garden-gravel',4,0xe2dfd4,.9,.45),riceMat=customMat('rice-paddy',8,0xa8bc9a,.97,.32),soilMat=scanned('farm_soil',3,0xc5b596,.99,.45),metalSiding=scanned('box_profile_metal_sheet',3,0xc6cbd0,.64,.4);
 const frameMat=mat(0x41494b,.38,.35),silver=mat(0xaeb8b5,.38,.45),offWhite=mat(0xd8dbd2,.85),brickmat=customMat('japanese-brick',3,0xc7c8c4,.92,.44),foundation=scanned('concrete_wall_008',2,0xd5d4cd,.92,.38),timber=customMat('dark-timber',3,0xafa398,.85,.45);
 const windowVariants=[0x344b5c,0x8c9e9e,0x566873,0x47616e,0xb9c6bd].map(c=>new T.MeshPhysicalMaterial({color:c,roughness:.23,metalness:.25,clearcoat:1,envMapIntensity:1.4}));
-const defaultFloors={cityHall:5,school:2,middleSchool:3,highSchool:3,university:4,cramSchool:2,musicSchool:2,sportsSchool:1,pharmacy:1,postOffice:2,bank:2,gameShop:1,arcade:2,warehouse:1,parkingGarage:3,house:2,apartment:4,danchi:6,mansion:10,highMansion:50,superMansion:150,office:7,tower:26,shop:1,petshop:1,restaurant:1,contractor:1,factory:1,koban:1,police:3,fire:1,water:1,sewage:1,power:1};
+const defaultFloors={cityHall:5,hospital:4,produceShop:1,butcherShop:1,fishShop:1,bakeryShop:1,school:2,middleSchool:3,highSchool:3,university:4,cramSchool:2,musicSchool:2,sportsSchool:1,pharmacy:1,postOffice:2,bank:2,gameShop:1,arcade:2,warehouse:1,parkingGarage:3,house:2,apartment:4,danchi:6,mansion:10,highMansion:50,superMansion:150,office:7,tower:26,shop:1,petshop:1,restaurant:1,contractor:1,factory:1,koban:1,police:3,fire:1,water:1,sewage:1,power:1};
 const boxGeo=new T.BoxGeometry(1,1,1),ballGeo=new T.IcosahedronGeometry(1,2),cylGeo=new T.CylinderGeometry(.5,.5,1,14),roofMat=new Map();
 const wallMats=[customMat('japanese-siding',2,0xe9e3d5,.85,.48),customMat('beige-stucco',3,0xf1e4d5,.92,.35),scanned('white_plaster_rough_01',3,0xdbddcf,.89,.42),customMat('japanese-siding',2,0xc2ccce,.87,.48),customMat('japanese-brick',2,0xe5dfd5,.82,.42),scanned('concrete_tile_facade',2,0xcbd1cf,.85,.32)];
 function mesh(g,m,p,x,y,z,sx,sy,sz,shadow=true){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=shadow;o.receiveShadow=true;p.add(o);return o}
@@ -1165,7 +1174,7 @@ for(const t of state.walkways)walkMap759.set(key(t.x,t.z),t);
 scene.add(walkLayer759,arcadeLayer759);
 const walkPavement759=mat(0xa1947c,.90),walkBand759=mat(0x786953,.85),arcadeStructure759=mat(0x547776,.65,.15),arcadeGlazing759=new T.MeshPhysicalMaterial({color:0xb9dfdc,transparent:true,opacity:.64,roughness:.35,metalness:.04,side:T.DoubleSide,depthWrite:false});
 let walkNetwork759={links:new Map(),connectors:[],joints:new Map()},walkGeometryKey759='';
-const arcadeShop759=o=>!unfinished758(o)&&/コンビニ|商店|ペットショップ|飲食店|薬局|ゲーム屋|ゲーム店|ゲームセンター/.test(defs[o.type]?.[0]||'');
+const arcadeShop759=o=>!unfinished758(o)&&(marketShops763.has(o.type)||/コンビニ|商店|ペットショップ|飲食店|薬局|ゲーム屋|ゲーム店|ゲームセンター/.test(defs[o.type]?.[0]||''));
 function updateWalkGeometry759(){
  const roofs=arcadeBays(walkMap759,state.lots,arcadeShop759),bridges=walkNetwork759.connectors;
  const stamp=JSON.stringify([state.walkways,roofs,bridges]);if(stamp===walkGeometryKey759)return;walkGeometryKey759=stamp;
@@ -4792,6 +4801,11 @@ function updateBuildingGrowth758(){
 // Facility massing is keyed by the service, not randomized by lot ID.
 const facilityProfiles759={
  cityHall:['市役所','civic',0xcfcac0,0x4c6a7e,3.85],
+ hospital:['桜川病院','med',0xe2e3db,0x357477,3.90],
+ produceShop:['青果 みのり','produce',0xd5cbb0,0x477149,3.60],
+ butcherShop:['桜川精肉店','butcher',0xe1cfbe,0xa73d45,3.55],
+ fishShop:['鮮魚 さくら','fish',0xcbd5d6,0x2b6190,3.60],
+ bakeryShop:['麦の香 パン店','bakery',0xd9b189,0x71402a,3.60],
  middleSchool:['中学校','school',0xe1d6bd,0x527c76,3.5],
  highSchool:['高等学校','high',0xd7b9a0,0x895c58,3.6],
  university:['大学','campus',0xc8c5b7,0x4e6472,3.85],
@@ -4852,12 +4866,43 @@ function facilityGymRoof759(g,w,d,y,pal){
   beam(g,facilityPaleGlass759,[0,y+rise+.024,z],[half-.11,y+.03,z],.065);
  }
 }
+const shopTimber763=mat(0x886447,.88),shopCream763=mat(0xeedcaa,.83),
+ shopGoods763=[0x51954a,0xef8c3f,0xc75045,0xf3cf68,0x8cadbc,0x526c7e].map(c=>mat(c,.81)),
+ medicalWhite763=mat(0xeeeae1,.71),medicalGlaze763=mat(0x81b6b8,.36,.19);
+function marketFacade763(face,len,step,pal){
+ const k=pal.kind,span=Math.min(len*.87,12.8),segments=Math.max(5,Math.floor(span/.46)),stripe=span/segments;
+ // The little awning projects beyond the glass, but never beyond the shop's plot.
+ for(let i=0;i<segments;i++){
+  const v=bx(face,i%2?shopCream763:pal.color,(i+.5-segments/2)*stripe,step-.70,.188,stripe,.045,.36,false);
+  v.rotation.x=.22;
+  bx(face,i%2?shopCream763:pal.color,(i+.5-segments/2)*stripe,step-.80,.356,stripe,.19,.039,false);
+ }
+ for(const side of [-1,1]){
+  const x=side*span*.34;
+  if(k==='produce'){
+   const w=Math.min(1.35,span*.24);
+   bx(face,shopTimber763,x,.44,.37,w,.42,.63,false);
+   for(let j=0;j<6;j++)bx(face,shopGoods763[(j+3*side+6)%4],x+(j%3-1)*w*.285,.71,.23+Math.floor(j/3)*.25,w*.23,.15,.2,false);
+  }else if(k==='fish'){
+   bx(face,facilityTrim759,x,.49,.28,span*.24,.42,.48,false);
+   bx(face,shopGoods763[4],x,.72,.29,span*.22,.045,.42,false);
+   for(let j=-1;j<=1;j++)bx(face,shopGoods763[5],x+j*span*.055,.757,.28,span*.043,.045,.18,false);
+  }else if(k==='butcher'){
+   bx(face,facilityLight759,x,.54,.23,span*.24,.60,.36,false);
+   bx(face,shopGoods763[2],x,.79,.30,span*.205,.08,.25,false);
+   bx(face,facilityPaleGlass759,x,.94,.275,span*.237,.25,.34,false);
+  }else{
+   bx(face,shopTimber763,x,.54,.23,span*.21,.50,.29,false);
+   for(let j=-1;j<=1;j++)bx(face,shopGoods763[3],x+j*span*.052,.83,.31,span*.042,.12,.18,false);
+  }
+ }
+}
 function facilityEnvelope759(root,o,w,d,floors,pal){
  const {kind,step}=pal, H=step*floors;
  bx(root,facilityConcrete759,0,.225,0,w+.13,.27,d+.13);
  bx(root,pal.wall,0,H*.5+.23,0,w-.045,H,d-.045);
  for(const [r,x,z,len,front] of [[0,0,d/2,w,true],[Math.PI,0,-d/2,w,false],[Math.PI/2,w/2,0,d,false],[-Math.PI/2,-w/2,0,d,false]]){
-  const face=localBoxGroup(root,x,z,r), art=['bank','campus'].includes(kind), hasGlass=['academy','games','pharm','post','bank','arcade'].includes(kind);
+  const face=localBoxGroup(root,x,z,r), market=marketShops763.has(o.type),art=['bank','campus','med'].includes(kind), hasGlass=market||['academy','games','pharm','post','bank','arcade','med'].includes(kind);
   const tall=kind==='gym'||kind==='high', narrow=kind==='music';
   const bays=Math.max(1,Math.min(14,Math.floor(len/(narrow?2.7:art?3.8:2.95)))), bay=len/bays, width=Math.min(2.75,bay*(art?.67:hasGlass?.85:.76));
   for(let f=0,limit=Math.min(floors,11);f<limit;f++){
@@ -4886,7 +4931,13 @@ function facilityEnvelope759(root,o,w,d,floors,pal){
    const signW=Math.min(len*.70,kind==='arcade'||kind==='games'?6.4:kind==='campus'?5.6:4.5);
    bx(face,pal.color,0,signY,.079,signW+.30,.69,.18);
    facilityPlate759(face,pal.sign,0,signY,.181,signW,.57);
-   if(kind==='pharm'){
+   if(market)marketFacade763(face,len,step,pal);
+   if(kind==='med'){
+    const at=-Math.min(len*.36,6);
+    bx(face,pal.color,at,step-.17,.155,1.18,1.18,.19,false);
+    bx(face,medicalWhite763,at,step-.17,.263,.24,.83,.065,false);
+    bx(face,medicalWhite763,at,step-.17,.272,.83,.24,.065,false);
+   }else if(kind==='pharm'){
     const u=-len*.36;
     bx(face,facilityLight759,u,step-.17,.153,.22,.87,.106,false);
     bx(face,facilityLight759,u,step-.17,.164,.87,.22,.104,false);
@@ -4962,6 +5013,19 @@ function civicCityHall759(g,o,w,d,floors,pal){
  bx(g,facilityLight759,w*.26,y+1.31,-d*.28,w*.19,.13,d*.16,false);
  for(let j=0;j<4;j++)bx(g,facilityPaleGlass759,w*.13-j*1.03,y+.47,-d*.25,.89,.15,1.8,false);
 }
+function hospitalBuilding763(root,o,w,d,floors,pal){
+ if(w<13||d<12){facilityEnvelope759(root,o,w,d,floors,pal);return;}
+ const bw=w*.87,bd=d*.74,z=-d*.105,H=pal.step*floors;
+ const main=localBoxGroup(root,0,z,0);facilityEnvelope759(main,o,bw,bd,floors,pal);
+ const front=z+bd/2, canopy=Math.min(3.8,d*.17),line=Math.min(bw*.60,16);
+ bx(root,facilityConcrete759,0,.16,front+canopy*.49,line+.82,.16,canopy,false);
+ bx(root,medicalGlaze763,0,1.46,front+.205,line*.82,2.74,.19,false);
+ for(let j=-2;j<=2;j++)bx(root,facilityTrim759,j*line*.18,1.47,front+.31,.09,2.72,.095,false);
+ bx(root,medicalWhite763,0,3.09,front+canopy*.50,line,.20,canopy);
+ for(const k of [-1,1])bx(root,pal.color,k*line*.46,1.53,front+canopy*.90,.18,3.02,.18);
+ bx(root,pal.back,bw*.21,H+.48,-d*.18,bw*.39,.47,bd*.29);
+ for(let i=-1;i<=1;i++)bx(root,medicalGlaze763,bw*.21+i*bw*.095,H+.73,-d*.18,bw*.081,.10,bd*.20,false);
+}
 function facilityBuilding759(parent,o,w,d,x,z,yaw,floors){
  const pal=facilityLook759(o.type),kind=pal.kind, g=localBoxGroup(parent,x,z,yaw);
  // Trim any exterior fittings inside the painted building rectangle.
@@ -4970,6 +5034,7 @@ function facilityBuilding759(parent,o,w,d,x,z,yaw,floors){
  g.name='facility-art:'+o.type;g.userData.facilityArt759=o.type;
  const education=['school','high','campus'].includes(kind);
  if(kind==='civic')civicCityHall759(g,o,w,d,floors,pal);
+ else if(kind==='med')hospitalBuilding763(g,o,w,d,floors,pal);
  else if(education&&w>=14&&d>=15){
   const buildingDepth=d*(kind==='campus'?.74:.61),frontZ=(d-buildingDepth)*.5;
   const sideW=w*(kind==='campus'?.35:kind==='high'?.30:.26),nextW=w-sideW-.24;

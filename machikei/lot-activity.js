@@ -68,10 +68,10 @@ export function parkingAreaBreakdown(p,levels=1,ramp=0){
  return {bayArea,rampArea,laneArea,extraArea:Math.max(0,(cells.S+cells.P)*levels-bayArea-rampArea-(laneArea||0))};
 }
 const serviceJobs={koban:3,police:20,fire:12,water:8,sewage:8,power:5};
-const visitRates={cityHall:4.1,cramSchool:4.8,musicSchool:3.2,sportsSchool:5.3,pharmacy:6.2,postOffice:4.4,bank:3.8,gameShop:3.7,arcade:7.2,shop:4,petshop:1,restaurant:2,office:.26,tower:.26,koban:.32,police:.3,park:1,parkingLot:1.5,parkingGarage:1.5};
+const visitRates={hospital:3.1,produceShop:7.5,butcherShop:6.5,fishShop:6.5,bakeryShop:8,cityHall:4.1,cramSchool:4.8,musicSchool:3.2,sportsSchool:5.3,pharmacy:6.2,postOffice:4.4,bank:3.8,gameShop:3.7,arcade:7.2,shop:4,petshop:1,restaurant:2,office:.26,tower:.26,koban:.32,police:.3,park:1,parkingLot:1.5,parkingGarage:1.5};
 // Game balancing values in square metres of floor area per resident or job.
 const homeArea={house:42,apartment:53,mansion:32};
-const jobArea={cityHall:64,middleSchool:138,highSchool:124,university:104,cramSchool:47,musicSchool:54,sportsSchool:72,pharmacy:37,postOffice:52,bank:55,gameShop:43,arcade:61,school:154,warehouse:62,shop:40,petshop:45,restaurant:36,contractor:48,factory:50,office:75,tower:95,koban:48,police:155,fire:75,water:110,sewage:140,power:145};
+const jobArea={hospital:68,produceShop:37,butcherShop:39,fishShop:37,bakeryShop:35,cityHall:64,middleSchool:138,highSchool:124,university:104,cramSchool:47,musicSchool:54,sportsSchool:72,pharmacy:37,postOffice:52,bank:55,gameShop:43,arcade:61,school:154,warehouse:62,shop:40,petshop:45,restaurant:36,contractor:48,factory:50,office:75,tower:95,koban:48,police:155,fire:75,water:110,sewage:140,power:145};
 const count=(n)=>Math.max(0,Math.floor(Number(n)||0));
 function withVisits(o,jobs,parkingCapacity){
  const units=['parkingLot','parkingGarage'].includes(o.type)?parkingCapacity:o.type==='park'?Math.max(1,Math.floor(o.w*o.d/20)):jobs;

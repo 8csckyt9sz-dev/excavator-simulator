@@ -233,3 +233,10 @@ footer{padding-left:max(7px,calc(var(--safe-l) + 5px));padding-right:max(7px,cal
 #planArea,#planBuildArea,#planCost{white-space:nowrap}
 #placeInfo #area{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #placeStatus{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;height:2.7em;line-height:1.35}
+
+.plan-exterior{display:grid;grid-template-columns:auto minmax(8em,max-content) 46px minmax(0,1fr);align-items:center;gap:8px;min-height:37px;padding:4px 8px;border:1px solid #4a666d;border-radius:8px;background:#10272e}
+.plan-exterior label{font-weight:700;font-size:13px}
+.plan-exterior select{width:100%;min-height:30px;border:1px solid #6f8a86;border-radius:6px;background:#233f43;color:#f4f8f5;padding:2px 6px;font:inherit;font-size:16px;touch-action:manipulation}
+.plan-exterior small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#c3d7cd;font-size:11px}
+@media(max-width:480px){.plan-exterior{grid-template-columns:auto minmax(0,1fr) 42px;gap:6px}.plan-exterior small{display:none}}
+@media(max-height:520px){.plan-exterior{min-height:32px;padding:1px 7px}.plan-exterior select{min-height:27px}.plan-exterior svg{height:25px}}

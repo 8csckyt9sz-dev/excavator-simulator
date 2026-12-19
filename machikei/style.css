@@ -222,3 +222,6 @@ footer{padding-left:max(7px,calc(var(--safe-l) + 5px));padding-right:max(7px,cal
 @media(max-width:375px){
  #game:has(#mission:not(.collapsed)) #maplabel #districtname{display:none}
 }
+#inspectActions{display:flex;gap:6px;margin:0 0 .55rem}
+#inspectActions button{width:auto;margin:0;padding:6px 9px;font-size:12px;min-height:34px}
+#movelot{flex:1;border:1px solid #bcd1ae69;color:#e0efcc;background:#294436}

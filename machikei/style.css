@@ -240,3 +240,9 @@ footer{padding-left:max(7px,calc(var(--safe-l) + 5px));padding-right:max(7px,cal
 .plan-exterior small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#c3d7cd;font-size:11px}
 @media(max-width:480px){.plan-exterior{grid-template-columns:auto minmax(0,1fr) 42px;gap:6px}.plan-exterior small{display:none}}
 @media(max-height:520px){.plan-exterior{min-height:32px;padding:1px 7px}.plan-exterior select{min-height:27px}.plan-exterior svg{height:25px}}
+
+.plan-grow758{display:flex;align-items:center;gap:7px;min-height:28px;padding:2px 8px;border-radius:7px;background:#233b3e;color:#eff4eb;font-size:12px;touch-action:manipulation}
+.plan-grow758 input{accent-color:#c7e1a1;width:17px;height:17px;margin:0}
+.plan-grow758 small{color:#c9dbd1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#buildProgress758{color:#ffda86}
+@media(max-height:520px){.plan-grow758{min-height:25px}}

@@ -99,10 +99,16 @@ function loadEnvironment(){queueAsset(done=>{import('./vendor/HDRLoader.js').the
 function tex(base,spread,kind){const c=document.createElement('canvas');c.width=c.height=256;const ctx=c.getContext('2d');const img=ctx.createImageData(256,256);let col=new T.Color(base);const rgb=[col.r,col.g,col.b].map(v=>Math.round(255*(v<=.00313?12.92*v:1.055*Math.pow(v,1/2.4)-.055)));for(let y=0;y<256;y++)for(let x=0;x<256;x++){let n=(Math.random()-.5)*spread + Math.sin(x*.09)*Math.cos(y*.1)*spread*.25;let i=(y*256+x)*4;for(let k=0;k<3;k++)img.data[i+k]=clamp(rgb[k]+n,0,255);img.data[i+3]=255}ctx.putImageData(img,0,0);if(kind==='roof'){ctx.strokeStyle='#0004';ctx.lineWidth=1;for(let i=0;i<256;i+=16){ctx.beginPath();ctx.moveTo(0,i);ctx.lineTo(256,i);ctx.stroke();for(let x=(i/16%2)*12;x<256;x+=24){ctx.beginPath();ctx.moveTo(x,i);ctx.lineTo(x,i+16);ctx.stroke()}}}const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t}
 const imageLoader=new T.ImageLoader(),textureCache=new Map(),imageCache=new Map();
 function placeholder(color){const c=document.createElement('canvas');c.width=c.height=1;const ctx=c.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return c;}
-const flatColor=placeholder('#ffffff'),flatNormal=placeholder('#8080ff');
+const flatColor=placeholder('#ffffff'),flatNormal=placeholder('#8080ff'),draftTex=new Map();
+function firstPaint(path,normal){
+ if(normal)return flatNormal;
+ const palette=[['asphalt','#62666b'],['concrete','#9a9890'],['gravel','#ada087'],['aerial_grass','#8b975d'],['farm_soil','#9a8062'],['rice-paddy','#91a267'],['grass_ground','#a1aa72'],['metal-roof','#8f979a'],['kawara','#99928b']];
+ const tint=palette.find(([name])=>path.includes(name))?.[1];
+ if(!tint)return flatColor;if(!draftTex.has(tint))draftTex.set(tint,placeholder(tint));return draftTex.get(tint);
+}
 function photo(path,repeat=1,normal=false){
  const key=path+':'+repeat+':'+normal;if(textureCache.has(key))return textureCache.get(key);
- const tex=new T.CanvasTexture(normal?flatNormal:flatColor);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(repeat,repeat);tex.colorSpace=normal?T.NoColorSpace:T.SRGBColorSpace;
+ const tex=new T.CanvasTexture(firstPaint(path,normal));tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(repeat,repeat);tex.colorSpace=normal?T.NoColorSpace:T.SRGBColorSpace;
  tex.anisotropy=Math.min(mobileRender?3:8,renderer.capabilities.getMaxAnisotropy());textureCache.set(key,tex);
  let entry=imageCache.get(path);if(!entry){
   entry={image:null,variants:[]};imageCache.set(path,entry);
@@ -143,7 +149,8 @@ function surfaceDetail(material,kind){
     float mid=sin(mp.x*.82+mp.y*.30)*cos(mp.y*.96-mp.x*.25);
     float grit=0.6*broad+0.4*mid;
     float damp=machiWet*smoothstep(-.28,.45,grit);
-    float flatness=abs(normalize(cross(dFdx(vStreetSurface),dFdy(vStreetSurface))).y);
+    vec3 fNormal=cross(dFdx(vStreetSurface),dFdy(vStreetSurface));
+    float flatness=abs(fNormal.y)/max(length(fNormal),.000001);
     ${kind==='asphalt'?`diffuseColor.rgb*=1.+broad*.105+mid*.039;
     diffuseColor.rgb*=1.-damp*.24*flatness;`:
     kind==='sidewalk'?`vec2 joints=abs(fract(mp*.5+.5)-.5);
@@ -189,7 +196,15 @@ for(let i=0;i<hp.count;i++){const x=hp.getX(i),z=hp.getZ(i),edge=Math.max(Math.a
 }
 hillGeo.computeVertexNormals();mesh(hillGeo,hillmat,nature,0,-.2,0,1,1,1,false);
 // Distant agricultural landscape: real-meter parcels, contrasting crop textures.
-const fieldMats=[riceMat,scanned('farm_soil',6,0xa7987d,.96),customMat('rice-paddy',7,0xc3bda4,.96),scanned('grass_ground',7,0x9aab6b,.96),riceMat];const fields=new T.InstancedMesh(boxGeo,grassy,220);const dummy=new T.Object3D();let fi=0;for(let i=0;i<220;i++){let x=(rng()-.5)*15000,z=(rng()-.5)*15000;if(Math.abs(x)<400&&Math.abs(z)<400){x+=900}if(Math.abs(x+8200)<300)x+=800;dummy.position.set(x,-.01,z);dummy.scale.set(140+rng()*200,.1,100+rng()*200);dummy.updateMatrix();fields.setMatrixAt(fi,dummy.matrix);fields.setColorAt(fi,new T.Color([0x9bb56d,0x72934e,0xb4a76b,0x8fbd83][i%4]));fi++}fields.count=fi;scene.add(fields);
+const fieldMats=[riceMat,scanned('farm_soil',6,0xa7987d,.96),customMat('rice-paddy',7,0xc3bda4,.96),scanned('grass_ground',7,0x9aab6b,.96),riceMat];const fields=new T.InstancedMesh(boxGeo,grassy,255);const dummy=new T.Object3D();let fi=0;
+ for(let ix=-8;ix<=8;ix++)for(let iz=-7;iz<=7;iz++){
+  if(Math.abs(ix)<=1&&Math.abs(iz)<=1)continue;
+  const x=ix*525+(rng()-.5)*28,z=iz*465+(rng()-.5)*22;
+  dummy.position.set(x,-.02,z);dummy.scale.set(318+rng()*150,.10,270+rng()*125);dummy.updateMatrix();
+  fields.setMatrixAt(fi,dummy.matrix);
+  fields.setColorAt(fi++,new T.Color([0x9cab66,0x7c964f,0xc2a981,0x8ab487,0xa6b573][Math.floor(rng()*5)]));
+ }
+ fields.count=fi;scene.add(fields);
 // Ground-level agricultural parcels and hedgerows enrich the approach to the town.
 const landscape=new T.Group();scene.add(landscape);const fieldPaths=scanned('gravel_ground_01',5,0xcfc8b2,.98,.35),ditchmat=mat(0x79928c,.38,.12);
 function terrainPatch(x,z,w,d,m,y=-.045){const o=new T.Mesh(new T.PlaneGeometry(w,d),m);o.rotation.x=-Math.PI/2;o.position.set(x,y,z);o.receiveShadow=true;landscape.add(o)}

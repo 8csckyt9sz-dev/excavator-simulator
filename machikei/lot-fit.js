@@ -37,7 +37,7 @@ export function reframeLot(layout,oldLeft,oldTop,newLeft,newTop,w,d,fill){
  const next={...layout,w,d,cells:cells.join('')};return Array.isArray(layout.bayMarks)?withBayMarks(next,layout.bayMarks.map(b=>({...b,x:b.x+dx,z:b.z+dz}))):next;
 }
 
-export function constrainedFreeLot(seed,obstacles,worldLimit,cellBudget) {
+export function constrainedFreeLot(seed,obstacles,worldLimit,cellBudget,originStep=1) {
  const keys=['left','right','top','bottom'],bounds=[-worldLimit,worldLimit,-worldLimit,worldLimit];
  const valid=r=>r.left>=-worldLimit&&r.top>=-worldLimit&&r.right<=worldLimit&&r.bottom<=worldLimit&&
   (r.right-r.left)*(r.bottom-r.top)<=cellBudget&&
@@ -49,12 +49,13 @@ export function constrainedFreeLot(seed,obstacles,worldLimit,cellBudget) {
   const r={...seed};
   for(const i of order){
    const key=keys[i],origin=r[key],sign=i%2?1:-1;
-   let lo=0,hi=Math.floor(Math.abs(bounds[i]-origin));
+   const stride=sign<0?originStep:1;
+   let lo=0,hi=Math.floor(Math.abs(bounds[i]-origin)/stride);
    while(lo<hi){
-    const j=Math.ceil((lo+hi)/2);r[key]=origin+sign*j;
+    const j=Math.ceil((lo+hi)/2);r[key]=origin+sign*j*stride;
     if(valid(r))lo=j;else hi=j-1;
    }
-   r[key]=origin+sign*lo;
+   r[key]=origin+sign*lo*stride;
   }
   const a=(r.right-r.left)*(r.bottom-r.top);
   const shift=(r.right+r.left-seed.right-seed.left)**2+(r.top+r.bottom-seed.top-seed.bottom)**2;

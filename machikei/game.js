@@ -2,7 +2,8 @@ import {assessNeeds,schoolSeats,MAX_SCHOOL_WALK} from './resident-needs.js?v=747
 import * as T from './vendor/three.module.js';
 import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,snapCenter} from './layout.js?v=51';
 import {parkingLayout,fitSurfaceParking,rotateSurfaceParking,parkingAreaBreakdown,streetBudget,lotPeople,readActivity,migrateActivity,nextActivity,saveActivity,visitsForDay, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_MAX_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageLayout, rotateGarage, garageRampCell, garageCapacity} from './lot-activity.js?v=747';
-import {lotAccess,tripPaths} from './town-trips.js?v=58';
+import {lotAccess,tripPaths,walkingRoute,routeLength,parkedCommute} from './town-trips.js?v=749';
+import {assignResidentParking,parkingCandidates,BAY_MAX_WALK} from './parking-use.js?v=749';
 import {lotBounds,maxFreeLot,reframeLot} from './lot-fit.js?v=57';
 // Reflector classes are written only inside the linear offscreen scene pass.
 const reflectFlag610={value:0}, reflectMaterials610=new WeakMap();
@@ -4382,8 +4383,8 @@ function pavingFor725(o){
  hardscapeMaterials725.public;
 }
 
-function buildGridLot(o){
- const p=o.layout,g=new T.Group(),n=o.id%6;g.position.set(o.x,0,o.z);g.userData.id=o.id;
+function buildGridLot(o,p=o.layout){
+ const g=new T.Group(),n=o.id%6;g.position.set(o.x,0,o.z);g.userData.id=o.id;
  const isNature=['nature','parking'].includes(defs[o.type][6]),c=useCounts(p),b=boundsOf(p),rects=rectangles(p,'B'),edges=perimeter(p),glazed=['office','tower'].includes(o.type),home=o.type==='house';
  // A continuous base is the parcel; all four land uses cover the exact grid area.
  bx(g,gravelmat,0,.012,0,p.w,.10,p.d,false);
@@ -4464,7 +4465,7 @@ function buildGridLot(o){
  batch(g);lotGroup.add(g);lotMeshes.set(o.id,g);buildings.set(o.id,o);applyAsset(()=>foldLotGeometry(g));renderer.shadowMap.needsUpdate=true;return g;
 }
 
-function buildLot(o){if(validLayout(o.layout,o.w,o.d))return buildGridLot(o);let g=new T.Group();g.position.set(o.x,0,o.z);g.userData.id=o.id;const {w,d,type}=o,n=o.id%6;const W=Math.max(3,Math.min(w-.5,o.bw||w*.7)),D=Math.max(3,Math.min(d-.5,o.bd||d*.69));let base=wallMats[n];const isGreen=['tree','park','field'].includes(type);
+function buildLot(o){if(validLayout(o.layout,o.w,o.d))return buildGridLot(o);if(o.type==='parkingLot')return buildGridLot(o,parkingLayout(o.w,o.d));let g=new T.Group();g.position.set(o.x,0,o.z);g.userData.id=o.id;const {w,d,type}=o,n=o.id%6;const W=Math.max(3,Math.min(w-.5,o.bw||w*.7)),D=Math.max(3,Math.min(d-.5,o.bd||d*.69));let base=wallMats[n];const isGreen=['tree','park','field'].includes(type);
  courtyard(g,o,null,w,d,W,D);streetCourt(g,o,w,d,W,D);
  if(!isGreen&&!['parkingLot','parkingGarage'].includes(type))grounding(g,0,0,Math.min(w-.1,W+2.0),Math.min(d-.1,D+2.0));
  bx(g,type==='parkingLot'?asphalt:isGreen||type==='house'?grassy:gravelmat,0,.015,0,w,.12,d,false);
@@ -5398,7 +5399,7 @@ function snapshotVisits(){state.lotVisitors={...state.arrivals};state.arrivals={
 function inspect(o){inspectedLot=o;$('#editlot').hidden=false;$('#inspect').hidden=false;$('#inspectname').textContent=defs[o.type][0];let c=validLayout(o.layout,o.w,o.d)?useCounts(o.layout):null;let txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>敷地面積 '+fmt(o.w*o.d)+'m²<br>'+(c?'建築面積 '+fmt(c.B)+'m² / '+(o.floors||defaultFloors[o.type]||1)+'階<br>緑地 '+fmt(c.G)+'m²<br>駐車場 '+fmt(c.P)+'m²（'+parkingSpots(o.layout).length+'台）<br>農地 '+fmt(c.F)+'m²<br>舗装 '+fmt(c.S)+'m²<br>':(defaultFloors[o.type]?'建物 '+(o.bw||Math.round(o.w*.7))+'m × '+(o.bd||Math.round(o.d*.69))+'m / '+(o.floors||defaultFloors[o.type])+'階<br>':''))+'道路接続 '+(closeRoad(o)?'あり':'なし');if(o.type==='parkingGarage'&&c)txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>'+garageFloors(o.floors)+'階 ・ 収容 '+fmt(garageCapacity(o.layout,o.floors))+'台<br>各階 '+parkingSpots(o.layout).length+'台（スロープ除く）<br>道路接続 '+(closeRoad(o)?'あり':'なし');if(c&&(o.type==='parkingGarage'||o.type==='parkingLot')){const garage=o.type==='parkingGarage',p=o.layout,levels=garage?garageFloors(o.floors):1;
  const info=parkingAreaBreakdown(p,levels,garage?GARAGE_RAMP_W*(p.garageTurn%2===1?p.w:p.d):0);
  txt+='<br>駐車枠 '+fmt(info.bayArea)+'m²'+(garage?'<br>スロープ '+fmt(info.rampArea)+'m²・通路ほか '+fmt(info.extraArea)+'m²':info.laneArea!=null?'<br>車路 '+fmt(info.laneArea)+'m²・余り '+fmt(info.extraArea)+'m²':'<br>枠以外 '+fmt(info.extraArea)+'m²');
- }if(defs[o.type][7])txt+='<br>指定区域 '+o.zone+'km²<br>実際の割当 '+(assignments.get(defs[o.type][8])?.counts[o.id]||0)+'km²';else if(defs[o.type][6]==='home'||defs[o.type][6]==='business'){for(let [k,[v]] of Object.entries(services))txt+='<br>'+v+'：'+(coverageFor(o,k)?'供給・管轄内':'未整備')}const parkingNow=townTrips.filter(t=>t.active&&t.parked&&t.bay?.id.startsWith(o.id+':')).length;if(c?.P||o.type==='parkingGarage')txt+='<br>駐車中 <span id="parkedNow">'+parkingNow+'</span>台';const flow=lotActivity.get(o.id)||describeLot(o);const prior=state.visitorDay==null?null:(state.lotVisitors?.[o.id]||0);if(o.type==='school'){const school=citizenReport747().bySchool[o.id];if(school)txt+='<br>通学 '+fmt(school.enrolled)+' / 定員 '+fmt(school.seats)+'人'+(school.linked?'':'（道路未接続）');}if(flow.floorArea)txt+='<br>延べ床面積 '+fmt(flow.floorArea)+'m²';txt+='<dl class="lot-activity"><div><dt>住んでいる人 / 定員</dt><dd>'+fmt(flow.residents||0)+' / '+fmt(flow.residentCapacity)+'人</dd></div><div><dt>働いている人 / 定員</dt><dd>'+fmt(flow.workers||0)+' / '+fmt(flow.jobs)+'人</dd></div><div><dt>来客（'+(prior==null?'集計前':'第'+fmt(state.visitorDay)+'日')+'）</dt><dd>'+(prior==null?'未集計':fmt(prior)+'人')+'</dd></div>'+(flow.visitCapacity?'<div><dt>来客受入目安 / 日</dt><dd>'+fmt(flow.visitCapacity)+'人</dd></div>':'')+'</dl>';$('#inspectdata').innerHTML=txt}
+ }if(defs[o.type][7])txt+='<br>指定区域 '+o.zone+'km²<br>実際の割当 '+(assignments.get(defs[o.type][8])?.counts[o.id]||0)+'km²';else if(defs[o.type][6]==='home'||defs[o.type][6]==='business'){for(let [k,[v]] of Object.entries(services))txt+='<br>'+v+'：'+(coverageFor(o,k)?'供給・管轄内':'未整備')}const parkingNow=parkedCount749(o.id);if(c?.P||o.type==='parkingGarage'||o.type==='parkingLot'){const usable=townAccess.find(a=>a.o===o)?.bays.length||0;txt+='<br>駐車中 <span id="parkedNow">'+parkingNow+'</span> / 進入できる枠 '+fmt(usable)+'台';if(!usable)txt+='<br>駐車枠と道路を舗装の通路でつなげてください';}if(defs[o.type][6]==='home'&&parking749.unserved.has(o.id))txt+='<br>近隣で未確保の駐車枠 '+fmt(parking749.unserved.get(o.id))+'台';const flow=lotActivity.get(o.id)||describeLot(o);const prior=state.visitorDay==null?null:(state.lotVisitors?.[o.id]||0);if(o.type==='school'){const school=citizenReport747().bySchool[o.id];if(school)txt+='<br>通学 '+fmt(school.enrolled)+' / 定員 '+fmt(school.seats)+'人'+(school.linked?'':'（道路未接続）');}if(flow.floorArea)txt+='<br>延べ床面積 '+fmt(flow.floorArea)+'m²';txt+='<dl class="lot-activity"><div><dt>住んでいる人 / 定員</dt><dd>'+fmt(flow.residents||0)+' / '+fmt(flow.residentCapacity)+'人</dd></div><div><dt>働いている人 / 定員</dt><dd>'+fmt(flow.workers||0)+' / '+fmt(flow.jobs)+'人</dd></div><div><dt>来客（'+(prior==null?'集計前':'第'+fmt(state.visitorDay)+'日')+'）</dt><dd>'+(prior==null?'未集計':fmt(prior)+'人')+'</dd></div>'+(flow.visitCapacity?'<div><dt>来客受入目安 / 日</dt><dd>'+fmt(flow.visitCapacity)+'人</dd></div>':'')+'</dl>';$('#inspectdata').innerHTML=txt}
 const modal=$('#modal'),modalSec=modal.querySelector('section'),helpMarkup=modalSec.innerHTML;function bindModal(){if(window.machiInstall&&$('#installapp'))$('#installapp').hidden=false;modalSec.querySelector('.close').onclick=()=>modal.hidden=true;let start=$('#start');if(start)start.onclick=()=>modal.hidden=true;let reset=$('#reset');if(reset)reset.onclick=()=>{if(confirm('今の街を消して、最初から始めますか？')){localStorage.removeItem(SAVE);location.reload()}}}
 function citizenReport747(){
  const rs=[...roads.values()].map(r=>({...r,edge:roadWidth(r)}));
@@ -6425,7 +6426,9 @@ function person(i){
  const p={g,leg1,leg2,arm1,arm2,fallback712,idx:i+32,speed:1.1+i%4*.12};
  visualWalker712(p,i);startTraffic(p,p.idx,true);return p;
 }
-const townTrips=[], reservedBays=new Set(), activityTickets=new Map();
+const townTrips=[], reservedBays=new Set(), activityTickets=new Map(), residentCars749=[];
+const residentOut749=new Set();
+let parking749={residents:new Map(),byHome:new Map(),unserved:new Map()}, parkingDay749=-1, nextParkingDraw749=0;
 let tripWorldDirty=true,townAccess=[],tripRoads=new Map(),nextTripIn=.1,tripTicketDay=0,tripCycle=0;
 function legacyTripLayout(o){
  let p=createLayout(o.w,o.d,'S');if(!defaultFloors[o.type])return p;
@@ -6433,7 +6436,12 @@ function legacyTripLayout(o){
  const x=Math.floor((p.w-w)/2),z=Math.floor((p.d-d)/2);
  return paintRect(p,{x,z},{x:x+w-1,z:z+d-1},'B');
 }
-function removeTrip(t){t.guy.g.visible=false;t.vehicle.g.visible=false;if(t.bay)reservedBays.delete(t.bay.id);t.active=false;t.bay=null;t.parked=false;}
+function removeTrip(t){
+ t.guy.g.visible=false;t.vehicle.g.visible=false;
+ if(t.bay)reservedBays.delete(t.bay.id);
+ if(t.origin)residentOut749.delete(t.origin.id);
+ t.active=false;t.bay=null;t.origin=null;t.parked=false;
+}
 // Make a narrow pedestrian connection visible where the simulated walk
 // already crosses an unbuilt verge. Only drawn where the actual sidewalk
 // and an explicitly paved plot edge can be joined without using a lane,
@@ -6525,13 +6533,49 @@ function refreshTripWorld(){
  tripWorldDirty=false;for(const t of townTrips)removeTrip(t);
  tripRoads=new Map([...roads].map(([k,r])=>[k,{...r,edge:roadWidth(r)}]));
  const streets=[...tripRoads.values()];routeDay660=-1;
- townAccess=state.lots.filter(o=>closeRoad(o)&&o.type!=='tree'&&o.type!=='field').map(o=>{
-  const designed=validLayout(o.layout,o.w,o.d),p=designed?o.layout:legacyTripLayout(o);
-  return {o,...lotAccess(o,p,streets,designed?parkingSpots(p):[])};
+ townAccess=state.lots.flatMap(o=>{
+  if(o.type==='tree'||o.type==='field')return [];
+  const component=roadConnection(o);if(component==null)return [];
+  const designed=validLayout(o.layout,o.w,o.d),publicSurface=o.type==='parkingLot';
+  const p=designed?o.layout:publicSurface?parkingLayout(o.w,o.d):legacyTripLayout(o);
+  return [{o,component,...lotAccess(o,p,streets,designed||publicSurface?parkingSpots(p):[])}];
  });
  refreshAccessVisual732(townAccess);
+ tripTicketDay=-1;parkingDay749=-1;nextParkingDraw749=0;
 }
 const tripNeighbors=r=>adjacent(r).map(o=>tripRoads.get(key(o.x,o.z))).filter(Boolean);
+function syncResidentParking749(){
+ if(parkingDay749===state.date)return;
+ // Existing assignments persist while their cars are out. Do not assign
+ // the same legal space or car to a different home at midnight mid-trip.
+ const stillOut=new Map([...parking749.residents].filter(([id])=>residentOut749.has(id)));
+ parkingDay749=state.date;
+ parking749=assignResidentParking(townAccess,id=>lotActivity.get(id)?.residents||0,
+  (from,to)=>routeLength(walkingRoute(from,to,tripNeighbors)),stillOut,reservedBays);
+ nextParkingDraw749=0;
+}
+function parkedCount749(id){
+ const start=id+':';
+ let n=0;
+ for(const k of parking749.residents.keys())if(k.startsWith(start)&&!residentOut749.has(k))n++;
+ for(const t of townTrips)if(t.active&&(t.parked&&t.bay?.id.startsWith(start)||t.stage===0&&t.origin?.id.startsWith(start)))n++;
+ return n;
+}
+function updateResidentCars749(dt){
+ nextParkingDraw749-=dt;if(nextParkingDraw749>0)return;
+ nextParkingDraw749=.32;
+ const focus=mode==='street'?streetPos:target;
+ const here=[...parking749.residents.values()].filter(a=>!residentOut749.has(a.bay.id)&&trafficVisible660(a.bay.pos.x,a.bay.pos.z,300));
+ here.sort((a,b)=>Math.hypot(a.bay.pos.x-focus.x,a.bay.pos.z-focus.z)-Math.hypot(b.bay.pos.x-focus.x,b.bay.pos.z-focus.z));
+ const count=Math.min(mode==='street'?24:28,here.length,residentCars749.length+4);
+ for(let i=0;i<Math.max(count,residentCars749.length);i++){
+  if(i>=count){residentCars749[i].g.visible=false;continue;}
+  if(!residentCars749[i])residentCars749[i]=car(96+i);
+  const o=residentCars749[i].g,b=here[i].bay;
+  o.position.set(b.pos.x,b.pos.y,b.pos.z);o.rotation.y=b.angle;
+  o.visible=true;
+ }
+}
 function refreshTripTickets(){
  if(tripTicketDay===state.date)return;
  tripTicketDay=state.date;activityTickets.clear();
@@ -6545,26 +6589,34 @@ function launchTrip(t){
  if(!homes.length||!sites.length)return false;
  const near=(a,b)=>Math.hypot(a.o.x-b.o.x,a.o.z-b.o.z);
  sites.sort((a,b)=>Math.hypot(a.o.x-view.x,a.o.z-view.z)-Math.hypot(b.o.x-view.x,b.o.z-view.z));
- const start=tripCycle++%Math.min(sites.length,6);
+ const start=tripCycle++%Math.min(sites.length,8);
  for(const dest of sites.slice(start).concat(sites.slice(0,start)).slice(0,8)){
-  const tickets=activityTickets.get(dest.o.id),purpose=tickets.visit?'visit':'work';
-  const froms=homes.filter(f=>roadConnection(f.o)===roadConnection(dest.o)).sort((a,b)=>near(a,dest)-near(b,dest));
+  const tickets=activityTickets.get(dest.o.id),purpose=tickets.work&&(tripCycle%3!==0||!tickets.visit)?'work':'visit';
+  const froms=homes.filter(f=>f.component===dest.component).sort((a,b)=>near(a,dest)-near(b,dest));
   if(!froms.length)continue;
-  const shift=tripCycle%Math.min(3,froms.length),from=froms[shift],walkingDistance=near(from,dest);
-  let path=null,bay=null;
-  if(walkingDistance>44||tripCycle%3===1){
-   const parks=townAccess.filter(a=>near(a,dest)<=85&&roadConnection(a.o)===roadConnection(dest.o)).sort((a,b)=>near(a,dest)-near(b,dest));
-   for(const p of parks){
-    bay=p.bays.find(candidate=>!reservedBays.has(candidate.id));if(!bay)continue;
-    path=tripPaths(from.walk,dest.walk,bay,tripNeighbors,canDrive);if(path)break;bay=null;
+  const shift=tripCycle%Math.min(3,froms.length);
+  let from=froms[shift],path=null,bay=null,origin=null;
+  const parkingOptions=parkingCandidates(townAccess,dest,reservedBays,parking749.residents);
+  if(parkingOptions.length&&(near(from,dest)>44||tripCycle%3===1)){
+   const motorHomes=froms.filter(f=>parking749.byHome.get(f.o.id)?.some(v=>!residentOut749.has(v.bay.id)));
+   const start=tripCycle%Math.max(1,Math.min(motorHomes.length,4));let tryRoutes=30;
+   outer:for(const f of motorHomes.slice(start).concat(motorHomes.slice(0,start)).slice(0,4)){
+    for(const entry of parking749.byHome.get(f.o.id).filter(v=>!residentOut749.has(v.bay.id)).slice(0,3)){
+     for(const p of parkingOptions.slice(0,22)){
+      if(tryRoutes--<=0)break outer;
+      const r=parkedCommute(f.walk,dest.walk,entry.bay,p,tripNeighbors,canDrive,BAY_MAX_WALK);
+      if(r){from=f;path=r;bay=p;origin=entry.bay;break outer;}
+     }
+    }
    }
   }
-  if(!path){bay=null;if(walkingDistance>360)continue;path=tripPaths(from.walk,dest.walk,null,tripNeighbors,canDrive);}
+  if(!path){if(near(from,dest)>360)continue;path=tripPaths(from.walk,dest.walk,null,tripNeighbors,canDrive);}
   if(!path)continue;
-  tickets[purpose]--;if(bay)reservedBays.add(bay.id);
-  const door={path:path.out,speed:1.8,part:'walk'},inside={wait:purpose==='visit'?5:11,part:'inside'};
-  t.stages=bay?[{path:path.home,speed:1.8,part:'walk'},{path:path.drive,speed:6,part:'drive'},door,inside,{path:path.back,speed:1.8,part:'walk'},{path:path.driveBack,speed:6,part:'drive'},{path:path.home.slice().reverse(),speed:1.8,part:'walk'}]:[door,inside,{path:path.back,speed:1.8,part:'walk'}];
-  Object.assign(t,{active:true,bay,destination:dest.o.id,purpose,stage:0,segment:0,travel:0,parked:false,x:0,z:0});return true;
+  tickets[purpose]--;
+  if(bay){reservedBays.add(bay.id);residentOut749.add(origin.id);nextParkingDraw749=0;}
+  const door={path:path.out,speed:1.8,part:'walk'},inside={wait:purpose==='visit'?22:63,part:'inside'};
+  t.stages=bay?[{path:path.home,speed:1.8,part:'walk'},{path:path.drive,speed:6,part:'drive'},door,inside,{path:path.back,speed:1.8,part:'walk'},{path:path.driveBack,speed:6,part:'drive'},{path:path.home.slice().reverse(),speed:1.8,part:'walk'}]:[door,{...inside,wait:purpose==='visit'?6:13},{path:path.back,speed:1.8,part:'walk'}];
+  Object.assign(t,{active:true,bay,origin,destination:dest.o.id,purpose,stage:0,segment:0,travel:0,parked:false,parkingAngle:bay?.angle||0,x:0,z:0});return true;
  }
  return false;
 }
@@ -6576,9 +6628,13 @@ function advanceTrip(t,dt){
  const step=t.stages[t.stage];if(!step){removeTrip(t);return;}
  const car=t.vehicle.g,guy=t.guy.g;
  if(step.part==='drive')t.parked=false;
+ if(t.origin&&t.stage===0){
+  car.position.set(t.origin.pos.x,t.origin.pos.y,t.origin.pos.z);car.rotation.y=t.origin.angle;
+ }
+ if(t.origin&&t.stage===6&&residentOut749.delete(t.origin.id))nextParkingDraw749=0;
  if(t.bay&&t.stage>=2&&t.stage<=4){t.parked=true;car.position.set(t.bay.pos.x,t.bay.pos.y,t.bay.pos.z);car.rotation.y=t.parkingAngle||0;}
  const visible=(x,z)=>trafficVisible660(x,z,360);
- car.visible=t.parked&&visible(car.position.x,car.position.z);
+ car.visible=(t.parked||!!t.origin&&t.stage===0)&&visible(car.position.x,car.position.z);
  guy.visible=false;
  const next=()=>{
   if(step.part==='drive')t.parkingAngle=car.rotation.y;
@@ -6612,6 +6668,7 @@ function advanceTrip(t,dt){
 }
 function showTownTrips(dt,budget){
  if(tripWorldDirty)refreshTripWorld();
+ if(firstFrameReady)syncResidentParking749();
  nextTripIn-=dt;
  if(nextTripIn<=0){
   const active=townTrips.reduce((n,t)=>n+Number(t.active),0);
@@ -6620,7 +6677,8 @@ function showTownTrips(dt,budget){
   nextTripIn=active<budget.trips&&free&&launchTrip(free)?budget.interval:2.8;
  }
  for(const t of townTrips)if(t.active)advanceTrip(t,dt);
- if(inspectedLot&&$('#parkedNow'))$('#parkedNow').textContent=townTrips.filter(t=>t.active&&t.parked&&t.bay?.id.startsWith(inspectedLot.id+':')).length;
+ updateResidentCars749(dt);
+ if(inspectedLot&&$('#parkedNow'))$('#parkedNow').textContent=parkedCount749(inspectedLot.id);
 }
 // A single instanced contact-shadow pass grounds moving people and cars.
 // Soft rectilinear tyre/body shadows stay underneath the car while driving.
@@ -6679,6 +6737,7 @@ function updateTrafficShade(){
   };
   for(const c of cars)write(c.g,c.g.userData.fleet690?2.57:2.43,(c.g.userData.carLength692||4.1)*1.18);
   for(const t of townTrips)if(t.active){write(t.guy.g,.84,.80,true);write(t.vehicle.g,2.52,(t.vehicle.g.userData.carLength692||4.1)*1.18);}
+  for(const c of residentCars749)write(c.g,2.52,(c.g.userData.carLength692||4.1)*1.18);
  }
  trafficShade.count=n;if(n)trafficShade.instanceMatrix.needsUpdate=true;
  trafficCast693.count=k;if(k)trafficCast693.instanceMatrix.needsUpdate=true;

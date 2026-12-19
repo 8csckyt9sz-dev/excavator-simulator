@@ -35,10 +35,15 @@ export function lotAccess(lot,layout,roads,spots){
   from.sort((a,b)=>a.score-b.score);
   // A connected entry: don't tunnel through buildings or through painted fields.
   if(!from.length)return null;
-  const origin=from[0],queue=[origin.i];paths.set(origin.i,null);roots.set(origin.i,origin);
+  const origin=from[0],queue=[];
+  // Pedestrians keep the chosen building entrance. Parking can be served
+  // by more than one driveway, including separately paved areas.
+  for(const start of (walk?[origin]:from))if(!paths.has(start.i)){
+   paths.set(start.i,null);roots.set(start.i,start);queue.push(start.i);
+  }
   for(let j=0;j<queue.length;j++)for(const n of around(queue[j]))if(pass(n)&&!paths.has(n)){paths.set(n,queue[j]);roots.set(n,origin);queue.push(n);}
   const pathTo=i=>{const out=[];for(let n=i;n!=null;n=paths.get(n))out.push(world(n));return out.reverse();};
-  return {queue,origin,paths,pathTo};
+  return {queue,origin,paths,roots,pathTo};
  };
  const walking=lead(true),driving=spots.length?lead(false):null;
  let walk=null;
@@ -59,9 +64,9 @@ export function lotAccess(lot,layout,roads,spots){
    return x>=0&&z>=0&&x<w&&z<d&&driving.paths.has(n)?[{n,dir}]:[];
   });
   const chosen=ends[0];if(!chosen)continue;
-  const {r,curb}=driving.origin,local=compact([...driving.pathTo(chosen.n),point(pos.x+axis.x*chosen.dir*2.5,pos.z+axis.z*chosen.dir*2.5,.17),pos]);
+  const {r,curb}=driving.roots.get(chosen.n),local=compact([...driving.pathTo(chosen.n),point(pos.x+axis.x*chosen.dir*2.5,pos.z+axis.z*chosen.dir*2.5,.17),pos]);
   const pedestrian=local.slice().reverse().map(p=>({...p,y:.22}));
-  bays.push({id:lot.id+':'+i,road:r,curb,pos,local,pedestrian});
+  bays.push({id:lot.id+':'+i,road:r,curb,pos,local,pedestrian,angle:s.angle||0});
  }
  return {walk,bays};
 }
@@ -81,4 +86,27 @@ export function tripPaths(from,to,bay,neighbors,allowed){
  const parkingWalk={road:bay.road,curb:bay.curb,local:reverse(bay.pedestrian)},out=walk(parkingWalk,to),returnToCar=walk(to,parkingWalk);
  if(!there||!back||!out||!returnToCar)return null;
  return {out,back:returnToCar,drive:compact([from.curb,...onRoad(there,false),bay.curb,...bay.local]),driveBack:compact([...reverse(bay.local),bay.curb,...onRoad(back,false),from.curb]),home:compact([...reverse(from.local),from.curb]),distance:there.length};
+}
+
+
+// Explicitly connect a resident's occupied bay to their destination bay.
+// No new car appears at the building's entrance or on the sidewalk.
+const bayGate=b=>({road:b.road,curb:b.curb,local:reverse(b.pedestrian)});
+export function routeLength(points){
+ if(!points||!points.length)return Infinity;
+ return points.reduce((n,p,i)=>n+(i?distance(p,points[i-1]):0),0);
+}
+export function walkingRoute(from,to,neighbors){
+ if(!from||!to)return null;
+ const road=roadPath(from.road,to.road,neighbors);
+ return road?compact([...reverse(from.local),from.curb,...onRoad(road,true),to.curb,...to.local]):null;
+}
+export function parkedCommute(from,to,origin,dest,neighbors,allowed,maxWalk){
+ if(!origin||!dest||origin.id===dest.id)return null;
+ const start=bayGate(origin),finish=bayGate(dest), toCar=walkingRoute(from,start,neighbors),toDoor=walkingRoute(finish,to,neighbors);
+ if(routeLength(toDoor)>maxWalk||routeLength(toCar)>maxWalk)return null;
+ const there=roadPath(origin.road,dest.road,neighbors,allowed),back=roadPath(dest.road,origin.road,neighbors,allowed);
+ if(!there||!back)return null;
+ return {home:toCar,drive:compact([...reverse(origin.local),origin.curb,...onRoad(there,false),dest.curb,...dest.local]),out:toDoor,
+  back:reverse(toDoor),driveBack:compact([...reverse(dest.local),dest.curb,...onRoad(back,false),origin.curb,...origin.local])};
 }

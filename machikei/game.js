@@ -1152,6 +1152,25 @@ const gridCap762=(r,arm)=>({...arm,sign:-arm.sign,len:MAP_HALF,
  x:r.x-(arm.axis==='x'?arm.sign*MAP_HALF/2:0),z:r.z-(arm.axis==='z'?arm.sign*MAP_HALF/2:0),
  w:arm.axis==='x'?MAP_HALF:arm.width,d:arm.axis==='z'?MAP_HALF:arm.width});
 const junctionArms762=arms=>arms.some(a=>a.axis==='x')&&arms.some(a=>a.axis==='z');
+function bendSpec764(arms){
+ if(arms.length!==2||!junctionArms762(arms))return null;
+ const x=arms.find(a=>a.axis==='x'),z=arms.find(a=>a.axis==='z');
+ const h=x.width/2;
+ return Math.abs(x.width-z.width)<.01&&x.len>=h-.001&&z.len>=h-.001?{h,x:x.sign,z:z.sign}:null;
+}
+function bendClipArm764(r,a,h){
+ const len=Math.max(0,a.len-h),offset=a.sign*(h+len*.5);
+ return {...a,len,x:r.x+(a.axis==='x'?offset:0),z:r.z+(a.axis==='z'?offset:0),
+  w:a.axis==='x'?len:a.width,d:a.axis==='z'?len:a.width};
+}
+function bendBoxes764(r,b){
+ const out=[],R=2*b.h,N=20;
+ for(let i=0;i<N;i++){
+  const a=R*i/N,c=R*(i+1)/N,v=Math.sqrt(R*R-a*a);
+  out.push({x:r.x+b.x*(b.h-(a+c)/2),z:r.z+b.z*(b.h-v/2),w:c-a,d:v});
+ }
+ return out;
+}
 const roadArms760=r=>{
  const arms=currentRoadArms(r,roadNeighbours760(r),roadWidth(r));
  return r.grid762&&arms.length===1?[...arms,gridCap762(r,arms[0])]:arms;
@@ -5455,7 +5474,11 @@ function roadBounds(r,has=(x,z)=>roads.has(key(x,z))){
  if(!ns&&!ew){ns=!!r.outDz;ew=!ns}
  const rw=roadWidth(r);return {x:r.x,z:r.z,w:ns?Math.max(rw,ew?STEP:0):STEP,d:ew?Math.max(rw,ns?STEP:0):STEP}
 }
-function roadFootprints762(r){const a=roadArms760(r);return a.length&&(r.meter760||junctionArms762(a))?a:[roadBounds(r)];}
+function roadFootprints762(r){
+ const a=roadArms760(r),bend=bendSpec764(a);
+ if(bend)return a.map(v=>bendClipArm764(r,v,bend.h)).filter(v=>v.len>.001).concat(bendBoxes764(r,bend));
+ return a.length&&(r.meter760||junctionArms762(a))?a:[roadBounds(r)];
+}
 function roadSettingsForCell(path,i,settings,reverse=false){
  const cur=path[i],before=path[i-1],after=path[i+1];
  const singleNeighbor=!before&&!after?[[STEP,0],[-STEP,0],[0,STEP],[0,-STEP]].find(([dx,dz])=>roads.has(key(cur.x+dx,cur.z+dz))):null;
@@ -5916,22 +5939,63 @@ function clearLegacyJunctionMouth761(g,r){
    bx(g,roadPaint,along?sg*(edge-.68):x,.251,along?x:sg*(edge-.68),along?1.01:.40,.012,along?.40:1.01,false);
  }
 }
+const bendGeoCache764=new Map();
+function renderBendBand764(g,bend,r0,r1,y,material){
+ if(r1-r0<.015)return;
+ const {h,x,z}=bend,k=[h,x,z,r0,r1,y].join(':');
+ let geo=bendGeoCache764.get(k);
+ if(!geo){
+  const p=[],uv=[],idx=[],n=22;
+  for(let i=0;i<=n;i++){
+   const a=i/n*Math.PI*.5;
+   for(const r of [r0,r1]){
+    const xx=x*(h-Math.sin(a)*r),zz=z*(h-Math.cos(a)*r);
+    p.push(xx,y,zz);uv.push(xx*.39,zz*.39);
+   }
+   if(i){const a=2*i-2,b=a+1,c=a+2,d=a+3;
+    if(x*z>0)idx.push(a,b,c,c,b,d);else idx.push(a,c,b,c,d,b);
+   }
+  }
+  geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(p,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();bendGeoCache764.set(k,geo);
+ }
+ const m=new T.Mesh(geo,material);m.receiveShadow=true;g.add(m);
+}
+function renderBend764(g,r,bend,side){
+ const width=bend.h*2,shoulder=Math.min(width*.21,side),asph=width-2*shoulder;
+ renderBendBand764(g,bend,0,width,.135,asphalt);
+ if(shoulder>.02){
+  for(const inner of [true,false]){
+   const from=inner?0:width-shoulder,to=inner?shoulder:width;
+   renderBendBand764(g,bend,from,to,.233,concrete);
+   const border=inner?to:from;
+   renderBendBand764(g,bend,border-.075,border+.075,.239,curbmat);
+  }
+ }
+ const lanes=Math.max(1,Math.round(asph/laneWidth(r)));
+ for(let i=0;i<=lanes;i++){
+  const q=shoulder+.03+(asph-.06)*i/lanes,center=i*2===lanes&&!r.oneWay;
+  renderBendBand764(g,bend,Math.max(shoulder,q-.048),Math.min(width-shoulder,q+.048),.148,center?roadYellow:roadPaint);
+ }
+}
 function metricVisual760(r){
  const k=key(r.x,r.z),old=roadMeshes.get(k);if(old){old.removeFromParent();lamps.delete(old);}
  junctionSignals670.delete(k);
  const g=new T.Group();g.position.set(r.x,0,r.z);
- const arms=roadArms760(r),junction=junctionArms762(arms);
+ const all=roadArms760(r),bend=bendSpec764(all),arms=bend?all.map(a=>bendClipArm764(r,a,bend.h)):all;
+ const junction=junctionArms762(all)&&all.length>=3;
  const reach=axis=>arms.filter(a=>a.axis===axis).reduce((n,a)=>Math.max(n,a.width*.5),0);
  const baseSide=(r.side??ROAD_SIDE),paintAt=(along,at,y,offset,len,wide,material)=>{
   if(len<=.03)return;
   return bx(g,material,along?at:offset,y,along?offset:at,along?len:wide,.021,along?wide:len,false);
  };
  for(const a of arms){
-  const along=a.axis==='x',len=a.len,mid=a.sign*len*.5,w=a.width;
+  if(a.len<.009)continue;
+  const along=a.axis==='x',len=a.len,mid=(a.axis==='x'?a.x-r.x:a.z-r.z),w=a.width;
   const side=Math.min(w*.21,baseSide),asph=w-2*side,lw=laneWidth(r),lanes=Math.max(1,Math.round(asph/lw));
   bx(g,asphalt,a.x-r.x,.075,a.z-r.z,a.w,.119,a.d,false);
   const keep=Math.min(len,reach(along?'z':'x'));
-  const outLength=len-keep,outMid=a.sign*(keep+outLength*.5);
+  const outLength=len-keep,outMid=mid+a.sign*keep*.5;
   if(outLength>.035){
    if(side>=.44)for(const sign of [-1,1])streetShoulder(g,along,outMid,outLength,sign,asph,side,junction);
    else for(const sign of [-1,1])paintAt(along,outMid,.16,sign*(asph/2+side/2),outLength,side,concrete);
@@ -5946,12 +6010,13 @@ function metricVisual760(r){
    for(let z=-asph/2+.45;z<asph/2;z+=1.05)paintAt(along,at,.176,z,stripe,.44,roadPaint);
   }
  }
- // The arm union is the whole junction. Do not add a square pad in the unused corner.
+ // A two-arm corner is a curve, not an intersection and needs no crosswalk.
+ if(bend)renderBend764(g,r,bend,baseSide);
  if(!junction&&arms.some(a=>a.len>=4)&&((Math.abs(r.x*13+r.z*17)%37)<6)){
   const along=arms[0].axis==='x',w=roadWidth(r);
   pole(g,along?0:w/2-.38,along?w/2-.38:0,!along);
  }
- for(const a of arms)clipWoods650(a.x,a.z,a.w/2,a.d/2);
+ for(const a of bend?roadFootprints762(r):arms)clipWoods650(a.x,a.z,a.w/2,a.d/2);
  batch(g);roadGroup.add(g);roadMeshes.set(k,g);renderer.shadowMap.needsUpdate=true;
 }
 function addRoad(x,z,type='road',seed=false,settings={}){x=snap(x);z=snap(z);let k=key(x,z);if(roads.has(k))return false;let r={x,z,type,...settings};roads.set(k,r);state.roads.push(r);if(seed)return true;state.counts.road=(state.counts.road||0)+1;roadVisual(r);for(const [a,b] of [[STEP,0],[-STEP,0],[0,STEP],[0,-STEP]]){let p=roads.get(key(x+a,z+b));if(p)roadVisual(p)}return true}
@@ -6547,12 +6612,12 @@ function roadPlan(a,b){
  const degree=new Map();
  for(const e of plan.edges)for(const k of [e[0],e[1]]){const list=degree.get(k);if(list)list.push(e);else degree.set(k,[e]);}
  for(const k of plan.changed){
-  const e=degree.get(k);if(e?.length!==1)continue;
-  const node=addedNodes.get(k),r=roads.get(k)||node;
-  if(!r||(roads.has(k)?!r.grid762:node.base||r.x%MAP_CELL||r.z%MAP_CELL))continue;
-  const other=roadGraphPoint762(e[0][0]===k?e[0][1]:e[0][0]);
-  const arm=currentRoadArms(r,[[other,e[0]]],roadWidth(roadSettings))[0];
-  preview.push({bounds:gridCap762(r,arm)});
+  const e=degree.get(k),node=addedNodes.get(k),r=roads.get(k)||node;
+  if(!r||!e)continue;
+  const arms=currentRoadArms(r,e.map(edge=>[roadGraphPoint762(edge[0]===k?edge[1]:edge[0]),edge]),roadWidth(roadSettings));
+  const bend=bendSpec764(arms);
+  if(bend)for(const bounds of bendBoxes764(r,bend))preview.push({bounds});
+  if(e.length===1&&(roads.has(k)?r.grid762:!node.base&&r.x%MAP_CELL===0&&r.z%MAP_CELL===0))preview.push({bounds:gridCap762(r,arms[0])});
  }
  return Object.assign(preview,plan);
 }

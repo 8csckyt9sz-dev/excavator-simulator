@@ -1,7 +1,7 @@
 // Stable vendor files and art are shared by releases. Version changed files in their URLs.
-const SHELL='machikei-github-v7.54', SHARED='machikei-art-v1', LEGACY='machikei-github-v5.22';
+const SHELL='machikei-github-v7.55', SHARED='machikei-art-v1', LEGACY='machikei-github-v5.22';
 const scope=new URL(self.registration.scope),root=new URL('index.html',scope);
-const core=['game.js?v=754','city-time.js?v=751','style.css?v=752','resident-needs.js?v=747','layout.js?v=751','lot-fit.js?v=751','lot-activity.js?v=751','town-trips.js?v=754','garage-routes.js?v=754','parking-use.js?v=754','vendor/three.module.js','vendor/three.core.js'];
+const core=['game.js?v=755','city-time.js?v=751','style.css?v=755','resident-needs.js?v=747','layout.js?v=751','lot-fit.js?v=751','lot-activity.js?v=751','town-trips.js?v=754','garage-routes.js?v=754','parking-use.js?v=754','vendor/three.module.js','vendor/three.core.js'];
 const url=(p)=>new URL(p,scope).href;
 const shared=(u)=>u.pathname.startsWith(scope.pathname+'assets/')||u.pathname.startsWith(scope.pathname+'vendor/');
 const openShell=()=>caches.open(SHELL),openShared=()=>caches.open(SHARED);

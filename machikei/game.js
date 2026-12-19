@@ -5393,6 +5393,11 @@ function updatePreviewTexture(){
  for(const use of ['B','G','P','F','S']){ctx.fillStyle=USES[use].world;for(const r of rectangles(p,use))ctx.fillRect(r.x*k,r.z*k,r.w*k+.2,r.d*k+.2)}
  ctx.strokeStyle='rgba(14,32,34,.62)';ctx.lineWidth=1;ctx.beginPath();for(let x=0;x<=p.w;x++){ctx.moveTo(x*k,0);ctx.lineTo(x*k,p.d*k)}for(let z=0;z<=p.d;z++){ctx.moveTo(0,z*k);ctx.lineTo(p.w*k,z*k)}ctx.stroke();planTexture.needsUpdate=true;
 }
+// Snap to 1 m, but keep the current cell while the finger is on its boundary.
+function dragPlacementAnchor755(x,z){
+ if(!hovered){setPlacementAnchor(x,z);return;}
+ setPlacementAnchor(Math.abs(x-hover.x)<.64?hover.x:x,Math.abs(z-hover.z)<.64?hover.z:z);
+}
 function setPlacementAnchor(x,z){if(!placingLot())return;const nx=snapCenter(x,currentLayout.w),nz=snapCenter(z,currentLayout.d);if(hovered&&hover.x===nx&&hover.z===nz)return;hover.set(nx,0,nz);hovered=true;updatePlacementUI()}
 function configurePlacementCamera(){
  if(!placementView)placementView={az,elev};setMode('orbit');moveMode=false;$('#pan').classList.remove('active');
@@ -5460,13 +5465,19 @@ function gridPair(){const [a,b]=[...gridPointers.values()];return {cx:(a.x+b.x)/
 planCanvas.addEventListener('pointerdown',e=>{
  if(!draftLayout)return;e.preventDefault();planCanvas.setPointerCapture(e.pointerId);gridPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(gridPointers.size>1){
-   if(gridDrag?.base){draftLayout=gridDrag.base;planHistory.length=gridDrag.historyStart;drawPlan()}
-   gridDrag={multi:true,pair:gridPair()};return
+   if(gridDrag?.base){draftLayout=gridDrag.base;planHistory=gridDrag.history;}
+   gridDrag={multi:true,pair:gridPair()};drawPlan();return
  }
  if(paintMode==='pan'){gridDrag={id:e.pointerId,pan:true,x:e.clientX,y:e.clientY,l:planViewport.scrollLeft,t:planViewport.scrollTop};return}
- const a=gridCell(e);if(parkingTool750()){gridDrag={id:e.pointerId,slot:a};drawPlan();return;}
- const historyStart=planHistory.length;planUndoPush();gridDrag={id:e.pointerId,base:{...draftLayout},historyStart,a,last:a};draftLayout=paintRect(draftLayout,a,a,planBrush);if((editingLot?.type||selected)==='parkingLot')draftLayout.parkingAuto=false;drawPlan()
+ const a=gridCell(e);if(parkingTool750()){gridDrag={id:e.pointerId,slot:a,x:e.clientX,y:e.clientY};drawPlan();return;}
+ gridDrag={id:e.pointerId,start:a,x:e.clientX,y:e.clientY,slop:e.pointerType==='touch'?5:1};
 });
+function paintPlanGesture755(d,cell){
+ if(!d.base){d.history=planHistory.slice();planUndoPush();d.base={...draftLayout};d.last=d.start;}
+ draftLayout=paintMode==='rect'?paintRect(d.base,d.start,cell,planBrush):paintLine(draftLayout,d.last,cell,planBrush);
+ if((editingLot?.type||selected)==='parkingLot')draftLayout.parkingAuto=false;
+ d.last=cell;drawPlan();
+}
 planCanvas.addEventListener('pointermove',e=>{
  if(!gridDrag||!gridPointers.has(e.pointerId))return;e.preventDefault();gridPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(gridPointers.size>=2){
@@ -5476,15 +5487,21 @@ planCanvas.addEventListener('pointermove',e=>{
  }
  if(gridDrag.multi||gridDrag.id!==e.pointerId)return;
  if(gridDrag.pan){planViewport.scrollLeft=gridDrag.l-(e.clientX-gridDrag.x);planViewport.scrollTop=gridDrag.t-(e.clientY-gridDrag.y);return}
- const cell=gridCell(e);if(gridDrag.slot){gridDrag.slot=cell;drawPlan();return;}
- if(cell.x===gridDrag.last.x&&cell.z===gridDrag.last.z)return;draftLayout=paintMode==='rect'?paintRect(gridDrag.base,gridDrag.a,cell,planBrush):paintLine(draftLayout,gridDrag.last,cell,planBrush);gridDrag.last=cell;drawPlan()
+ if(Math.hypot(e.clientX-gridDrag.x,e.clientY-gridDrag.y)<(gridDrag.slop??5)&&!gridDrag.last)return;
+ const cell=gridCell(e);if(gridDrag.slot){
+  if(cell.x!==gridDrag.slot.x||cell.z!==gridDrag.slot.z){gridDrag.slot=cell;drawPlan();}return;
+ }
+ const last=gridDrag.last||gridDrag.start;
+ if(cell.x===last.x&&cell.z===last.z)return;
+ paintPlanGesture755(gridDrag,cell);
 });
 for(const ev of ['pointerup','pointercancel','lostpointercapture'])planCanvas.addEventListener(ev,e=>{
- const one=gridPointers.size===1&&gridPointers.has(e.pointerId)&&gridDrag?.slot&&gridDrag.id===e.pointerId;
- const bounds=one?planCanvas.getBoundingClientRect():null;
- const slot=one&&ev==='pointerup'&&e.clientX>=bounds.left&&e.clientX<bounds.right&&e.clientY>=bounds.top&&e.clientY<bounds.bottom?gridCell(e):null;
+ const d=gridDrag,one=gridPointers.size===1&&gridPointers.has(e.pointerId)&&d?.id===e.pointerId;
+ if(one&&ev==='pointerup'&&d.start&&!d.base)paintPlanGesture755(d,d.start);
+ const bounds=one&&d.slot?planCanvas.getBoundingClientRect():null;
+ const slot=bounds&&ev==='pointerup'&&e.clientX>=bounds.left&&e.clientX<bounds.right&&e.clientY>=bounds.top&&e.clientY<bounds.bottom?d.slot:null;
  gridPointers.delete(e.pointerId);if(!gridPointers.size)gridDrag=null;else if(gridPointers.size>=2&&gridDrag?.multi)gridDrag.pair=gridPair();
- if(slot)changeBay750(slot);else if(one)drawPlan();
+ if(slot)changeBay750(slot);else if(bounds)drawPlan();
 });
 $$('[data-use]').forEach(b=>b.onclick=()=>{if(b.disabled)return;planBrush=b.dataset.use;bayNotice750='';if(paintMode==='pan')paintMode='rect';refreshPaintButtons();drawPlan()});
 for(const [id,m] of [['#rectPaint','rect'],['#brushPaint','brush'],['#gridPan','pan']])$(id).onclick=()=>{paintMode=m;refreshPaintButtons();drawPlan()};
@@ -6054,21 +6071,24 @@ function mapPoint(e){return groundAt(e.clientX,e.clientY)}
 canvas.addEventListener('pointerdown',e=>{
  e.preventDefault();canvas.setPointerCapture(e.pointerId);
  if(!pointers.size&&e.pointerType==='touch'&&!touchMapUI){touchMapUI=true;syncMapMode748();}
- pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY});
- if(pointers.size===1){touchMoved=false;last=null;const v=mapPoint(e);anchorBefore={x:hover.x,z:hover.z,visible:hovered};
-  if(placingLot()&&!moveMode&&e.button!==2){gesture={kind:'lot',dx:0,dz:0};if(v){if(hovered&&Math.abs(v.x-hover.x)<=currentLayout.w/2&&Math.abs(v.z-hover.z)<=currentLayout.d/2){gesture.dx=hover.x-v.x;gesture.dz=hover.z-v.z}else setPlacementAnchor(v.x,v.z)}} 
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY,slop:e.pointerType==='touch'?8:4});
+ if(pointers.size===1){touchMoved=false;last=null;cam();const v=mapPoint(e);anchorBefore={x:hover.x,z:hover.z,visible:hovered};
+  if(placingLot()&&!moveMode&&e.button!==2){
+   const grabbed=v&&hovered&&Math.abs(v.x-hover.x)<=currentLayout.w/2&&Math.abs(v.z-hover.z)<=currentLayout.d/2;
+   gesture={kind:'lot',dx:grabbed?hover.x-v.x:0,dz:grabbed?hover.z-v.z:0,grabbed};
+  }
   else if(selected&&defs[selected]?.[6]==='road'&&!moveMode&&e.button!==2){gesture={kind:'road'};if(v){hover.copy(v);hovered=true}}
   else gesture={kind:'camera',panTouch:e.pointerType==='touch'&&touchExplore748()&&!touchMapRotate};
- }else{touchMoved=true;if((gesture?.kind==='lot'||gesture?.kind==='road')&&anchorBefore){hover.set(anchorBefore.x,0,anchorBefore.z);hovered=anchorBefore.visible;if(placingLot())updatePlacementUI()}gesture={kind:'multi'};const a=[...pointers.values()];last={d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};}
+ }else{touchMoved=true;if(gesture?.kind==='road'&&anchorBefore){hover.set(anchorBefore.x,0,anchorBefore.z);hovered=anchorBefore.visible;if(placingLot())updatePlacementUI()}gesture={kind:'multi'};const a=[...pointers.values()];last={d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};}
 });
 canvas.addEventListener('pointermove',e=>{
  let p=pointers.get(e.pointerId);if(!p){if(!placingLot()){const v=mapPoint(e);if(v){hover.copy(v);hovered=true}}return}
  let dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
- const firstDrag=!touchMoved&&Math.hypot(p.x-p.ox,p.y-p.oy)>4;
+ const firstDrag=!touchMoved&&Math.hypot(p.x-p.ox,p.y-p.oy)>(gesture?.kind==='lot'?p.slop:4);
  if(firstDrag){touchMoved=true;if(gesture?.panTouch){dx=p.x-p.ox;dy=p.y-p.oy;}}
  if(pointers.size>=2){const a=[...pointers.values()],distance=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),cx=(a[0].x+a[1].x)/2,cy=(a[0].y+a[1].y)/2;if(last){moveCameraGround(last.x,last.y,cx,cy,dist*last.d/Math.max(8,distance))}last={d:distance,x:cx,y:cy};gesture={kind:'multi'};return}
  if(gesture?.kind==='multi')return;
- if(gesture?.kind==='lot'){const v=mapPoint(e);if(v)setPlacementAnchor(v.x+gesture.dx,v.z+gesture.dz);return}
+ if(gesture?.kind==='lot'){if(touchMoved){const v=mapPoint(e);if(v)dragPlacementAnchor755(v.x+gesture.dx,v.z+gesture.dz);}return}
  if(gesture?.kind==='road'){const v=mapPoint(e);if(v){hover.copy(v);hovered=true}return}
  if(touchMoved){if(mode==='street'){heading-=dx*.008;elev=clamp(elev+dy*.006,.25,1.35)}else if(gesture?.panTouch&&!moveMode){dragMap748(e.clientX-dx,e.clientY-dy,e.clientX,e.clientY);}
   else if(moveMode||e.buttons===2){moveCameraGround(e.clientX-dx,e.clientY-dy,e.clientX,e.clientY,dist)}else{az-=dx*.006;elev=TOP_VIEW751;}}
@@ -6097,7 +6117,7 @@ function panCamera(dx,dy){let scale=dist*.0016;target.x=clamp(target.x+(-Math.co
 canvas.addEventListener('pointerup',e=>{
  if(pointers.size===1&&gesture?.kind!=='multi'&&mode==='orbit'){
    const v=mapPoint(e);
-   if(gesture?.kind==='lot'&&v)setPlacementAnchor(v.x+gesture.dx,v.z+gesture.dz);
+   if(gesture?.kind==='lot'&&v){if(touchMoved)dragPlacementAnchor755(v.x+gesture.dx,v.z+gesture.dz);else if(!gesture.grabbed)setPlacementAnchor(v.x,v.z);}
    else if(!placingLot()&&!touchMoved&&!moveMode&&v&&e.button!==2){hover.copy(v);hovered=true;place(v.x,v.z)}
  }
  pointers.delete(e.pointerId);if(!pointers.size){gesture=null;last=null;anchorBefore=null}

@@ -225,3 +225,11 @@ footer{padding-left:max(7px,calc(var(--safe-l) + 5px));padding-right:max(7px,cal
 #inspectActions{display:flex;gap:6px;margin:0 0 .55rem}
 #inspectActions button{width:auto;margin:0;padding:6px 9px;font-size:12px;min-height:34px}
 #movelot{flex:1;border:1px solid #bcd1ae69;color:#e0efcc;background:#294436}
+
+/* Placement controls must not shift the work surface when counts/messages change. */
+#planGridViewport{overflow-anchor:none;scrollbar-width:none}
+#planGridViewport::-webkit-scrollbar{display:none}
+.plan-foot small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.35;height:2.7em}
+#planArea,#planBuildArea,#planCost{white-space:nowrap}
+#placeInfo #area{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#placeStatus{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;height:2.7em;line-height:1.35}

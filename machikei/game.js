@@ -278,8 +278,11 @@ const lessons759=new Set(['cramSchool','musicSchool','sportsSchool']);
 const marketShops763=new Set(['produceShop','butcherShop','fishShop','bakeryShop',...Object.keys(marketFlow776)]);
 const publicHours759={themePark:themeHours,bookShop776:[600,1140],teaShop776:[540,1080],sweetsShop776:[540,1080],dryShop776:[480,1020],tofuShop776:[480,1080],deliShop776:[600,1140],clothesShop776:[600,1200],coffeeShop776:[540,1200],hospital:[510,1020],produceShop:[480,1080],butcherShop:[540,1140],fishShop:[420,1080],bakeryShop:[420,1140],cityHall:[510,1020],cramSchool:[900,1230],musicSchool:[810,1200],sportsSchool:[900,1260],pharmacy:[480,1260],postOffice:[540,1020],bank:[540,900],gameShop:[600,1260],arcade:[600,1320]};
 const visitOpen759=(type,minute)=>!publicHours759[type]||minute>=publicHours759[type][0]&&minute<publicHours759[type][1];
+// Keep simulation categories intact; use the same eligibility for the shelf and the street.
+const arcadeType786=type=>marketShops763.has(type)||/コンビニ|商店|ペットショップ|飲食店|薬局|ゲーム屋|ゲーム店|ゲームセンター/.test(defs[type]?.[0]||'');
 const catalogType759=(type,tab,def)=>tab==='education'?!!education759[type]||lessons759.has(type):
- def[6]===tab&&!lessons759.has(type)&&(!education759[type]||type==='school');
+ tab==='shoppingStreet'?def[6]==='business'&&arcadeType786(type):
+ def[6]===tab&&!lessons759.has(type)&&(!education759[type]||type==='school')&&(tab!=='business'||!arcadeType786(type));
 const services={police:['警察',0x3d9edc],fire:['消防',0xf57858],water:['上水道',0x4de1df],sewage:['下水道',0xb995f2],power:['電力',0xf5d46e]};
 const missionDefs=[
  ['街の基盤づくり',[['road',3,'新しい道路を整備'],['house',2,'戸建住宅を建設']],5000000],
@@ -1369,7 +1372,7 @@ for(const t of state.walkways)walkMap759.set(key(t.x,t.z),t);
 scene.add(walkLayer759,arcadeLayer759);
 const walkPavement759=mat(0xa1947c,.90),walkBand759=mat(0x786953,.85),arcadeStructure759=mat(0xe0e6e2,.58,.21),arcadeFloor776=mat(0x715240,.83),arcadeFloorAlt776=mat(0x82624c,.83),arcadeGlazing759=new T.MeshPhysicalMaterial({color:0xb9dfdc,transparent:true,opacity:.64,roughness:.35,metalness:.04,side:T.DoubleSide,depthWrite:false});
 let walkNetwork759={links:new Map(),connectors:[],joints:new Map()},walkGeometryKey759='';
-const arcadeShop759=o=>!unfinished758(o)&&(marketShops763.has(o.type)||/コンビニ|商店|ペットショップ|飲食店|薬局|ゲーム屋|ゲーム店|ゲームセンター/.test(defs[o.type]?.[0]||''));
+const arcadeShop759=o=>!unfinished758(o)&&arcadeType786(o.type);
 const entrancePanel780=makeLabel('商 店 街','#244854','#fff2cf',320),entrancePlane780=new T.PlaneGeometry(1,1),
  entranceTrim780=mat(0xaf884d,.7,.26),entranceBase780=mat(0x354e55,.77,.13);
 function arcadeEntranceVisual780(e){
@@ -1420,6 +1423,9 @@ function updateWalkGeometry759(){
 }
 function walkwayFacing759(o){
  if(!arcadeShop759(o))return null;
+ return arcadeFrontage786(o);
+}
+function arcadeFrontage786(o){
  let best=null,gap=1.09;
  for(const t of walkMap759.values()){
   const dx=t.x-o.x,dz=t.z-o.z,h=WALK_STEP/2,ax=Math.abs(dx)-o.w/2-h,az=Math.abs(dz)-o.d/2-h;
@@ -6807,7 +6813,7 @@ function legacyUndo773(){
 }
 $('#legacyConfirm773').onclick=legacyApply773;
 $('#legacyCancel773').onclick=()=>{legacyClose773();showCatalog();};
-function showCatalog(){syncMapMode748();let cat=$('#catalog');cat.replaceChildren();$$('#categories button').forEach(x=>x.classList.toggle('active',x.dataset.cat===category));$('#lotsettings').hidden=true;$('#roadsettings').hidden=true;$('#districtsettings').hidden=category!=='district';cat.hidden=!!relocatingLot752;
+function showCatalog(){syncMapMode748();let cat=$('#catalog');cat.replaceChildren();$$('#categories button').forEach(x=>x.classList.toggle('active',x.dataset.cat===category));$('#lotsettings').hidden=true;$('#roadsettings').hidden=true;$('#districtsettings').hidden=category!=='district';cat.hidden=!!relocatingLot752;$('#arcadeCatalogHint786').hidden=category!=='shoppingStreet'||placingLot();
  if(relocatingLot752){$('#lotsettings').hidden=false;updatePlacementUI();return;}
  if(category==='district'){for(const [id,p] of Object.entries(profiles770)){
   const b=document.createElement('button');b.className=zoneMode===id&&zoneLot770==null?'active':'';
@@ -6824,7 +6830,7 @@ function showCatalog(){syncMapMode748();let cat=$('#catalog');cat.replaceChildre
   if(b)add('legacyUndo773','旧道の撤去を戻す',legacyUndo773,!legacyCanUndo773(b));
   $('#legacyPanel773').hidden=!legacyPreview773;updatePlacementUI();return;
  }
- for(let [id,d] of Object.entries(defs)){if(id==='avenue'||!catalogType759(id,category,d))continue;let b=document.createElement('button'),locked=d[2]>state.level;b.className=(selected===id?'active ':'')+(locked?'locked':'');if(facilityNotes759[id])b.title=facilityNotes759[id];b.innerHTML='<span class="ico">'+d[1]+'</span><span class="label">'+d[0]+'<small>'+(locked?'Lv.'+d[2]+'で解放':id==='walkway'?'幅5m・歩行者専用':d[6]==='road'?'車線数・通行方向を設定':moneyFmt(d[3]))+'</small></span>';b.onclick=()=>{if(locked){toast('Lv.'+d[2]+'で解放される');return}if(selected===id){if(placingLot())openPlanner();else cancelPlacement();return}beginConstruction(id)};cat.append(b)}
+ for(let [id,d] of Object.entries(defs)){if(id==='avenue'||!catalogType759(id,category,d))continue;let b=document.createElement('button'),locked=d[2]>state.level;b.className=(selected===id?'active ':'')+(locked?'locked':'');if(facilityNotes759[id])b.title=facilityNotes759[id];b.innerHTML='<span class="ico">'+d[1]+'</span><span class="label">'+d[0]+'<small>'+(locked?'Lv.'+d[2]+'で解放':id==='walkway'?'幅5m・商店街のアーケードに対応':d[6]==='road'?'車線数・通行方向を設定':moneyFmt(d[3]))+'</small>'+(category==='shoppingStreet'?'<small><strong>アーケード対応</strong></small>':'')+'</span>';b.dataset.catalogType=id;b.onclick=()=>{if(locked){toast('Lv.'+d[2]+'で解放される');return}if(selected===id){if(placingLot())openPlanner();else cancelPlacement();return}beginConstruction(id)};cat.append(b)}
  if(placingRoad()){$('#roadsettings').hidden=false;updateRoadSettings();syncRoadProgress()}
  if(placingLot())$('#lotsettings').hidden=false;updatePlacementUI();
 }
@@ -7283,6 +7289,12 @@ function updatePlacementUI(){
   relocateArrow769.scale.setScalar(Math.min(1,Math.min(p.w,p.d)*.25));
  }
  status.textContent=!hovered?(moving?'地図をタップして移す場所を選ぶ':'地図をタップして建てる場所を選ぶ'):!overlapFree?'道路・他の敷地と重複、またはマップの外です':!changed?'移設先を選ぶか「90°回転」。確定までは元の場所のまま':state.money<price?'資金不足':moveMode?'地図移動中：移動ボタンでもどる':moving?(selected==='parkingUnderground'&&!dock?'入口が道路につながっていません':relocateTurn769?relocateTurn769*90+'°回転 ・ 確定まで元の建物はそのまま':'移設可能 ・ 確定で敷地ごと移動'):parkingTemplate760&&parkingPlacementNotice760?parkingPlacementNotice760:selected==='parkingUnderground'&&!dock?'設置可能・車は入口が道路につながってから利用':'設置可能 ・ 矢印で1m調整';
+ const hint=$('#arcadePlacement786');
+ hint.hidden=!arcadeType786(selected);
+ if(!hint.hidden){
+  const frontage=hovered&&overlapFree&&arcadeFrontage786({x:hover.x,z:hover.z,w:p.w,d:p.d})!=null;
+  hint.textContent=frontage?'アーケード対応：歩道に面しています':'アーケード対応：歩道沿いに置けます';
+ }
  status.classList.toggle('invalid',hovered&&!overlapFree);
  $('#planEdit').hidden=!!moving;
  $('#placeMaxFit').hidden=!!moving||['cityHall','parkingUnderground','themePark'].includes(selected);
@@ -7578,6 +7590,7 @@ function inspect(o){if((o.type==='parkingGarage'||workTypes[o.type]||o.layout?.b
   const a=townAccess.find(v=>v.o===o),usable=a?.bays.length||0;
   txt='入口敷地 '+o.w+'m × '+o.d+'m<br>深さ '+parkingDepth(o.layout?.undergroundDepth760)+'m ・ 地下'+parkingBasements(o.layout?.undergroundDepth760)+'階<br>収容 '+fmt(undergroundSpaces(o))+'台<br>駐車中 <span id="parkedNow">'+parkedCount749(o.id)+'</span> / 進入できる枠 '+fmt(usable)+'台'+(usable?'':'<br>入口を車道に面する位置に設置してください');
  }
+ if(arcadeType786(o.type))txt+='<br>アーケード対応'+(arcadeFrontage786(o)==null?'（歩道に面していません）':'（歩道に面しています）');
  const styleName=exteriorType757(o.type,exterior757(o))?.[1];if(styleName)txt+='<br>外観 '+styleName;
  if(c&&(o.type==='parkingGarage'||o.type==='parkingLot')){const garage=o.type==='parkingGarage',p=o.layout,levels=garage?garageFloors(o.floors):1;
  const info=garage?garageAreas(p,levels):parkingAreaBreakdown(p,levels);
@@ -7729,7 +7742,7 @@ function renderResidents747(heard=false){
   +'<details class="civic-notes"><summary>要望の計算</summary><p>通学者は人口から学齢別に推計し、同じ種類の学校の定員に割り当てます。つながった道路・歩道を通う距離で近い学校を優先します。距離の目安を超えても、通える道と空き定員があれば割り当てます。仕事は道路網ごとの住民と就業枠から比較します。人数はゲーム内の推計です。</p></details>';
  bindModal();$('#openFinance').onclick=renderFinance;
  $('#hearResidents785').onclick=()=>renderResidents747(true);
- $$('[data-voice-plan]').forEach(b=>b.onclick=()=>{modal.hidden=true;cancelPlacement();category=b.dataset.voicePlan;showCatalog();});
+ $$('[data-voice-plan]').forEach(b=>b.onclick=()=>{modal.hidden=true;cancelPlacement();category=b.dataset.voicePlan==='business'?'shoppingStreet':b.dataset.voicePlan;showCatalog();$('#categories button.active')?.scrollIntoView({block:'nearest',inline:'nearest'});});
  const schoolBtn=$('#openSchoolPlan');if(schoolBtn)schoolBtn.onclick=()=>{modal.hidden=true;category='service';beginConstruction('school');};
  $$('[data-education-plan]').forEach(b=>b.onclick=()=>{const id=b.dataset.educationPlan;if(defs[id][2]>state.level){toast('Lv.'+defs[id][2]+'で解放');return;}modal.hidden=true;category='education';beginConstruction(id);});
  const jobBtn=$('#openWorkCatalog');if(jobBtn)jobBtn.onclick=()=>{modal.hidden=true;category='business';cancelPlacement();};

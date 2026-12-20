@@ -3,9 +3,9 @@
 export const profiles770={
  police:{label:'警察',color:0x3d9edc,mode:'drive',fast:480,note:'道路で出動できる先が管轄。濃い色は走行8分以内（ゲーム内の目安）、薄い色も出動できます。'},
  fire:{label:'消防',color:0xf57858,mode:'drive',fast:270,note:'道路で出動できる先が管轄。濃い色は消防庁資料の走行4分30秒以内。薄い色も出動できます。'},
- water:{label:'上水道',color:0x4de1df,mode:'network',note:'接続した供給網が対象。ゲームでは道路沿いに管があると仮定し、水圧・流量は未計算です。'},
- sewage:{label:'下水道',color:0xb995f2,mode:'network',note:'接続した処理網が対象。ゲームでは道路沿いに管があると仮定し、勾配・処理量は未計算です。'},
- power:{label:'電力',color:0xf5d46e,mode:'network',note:'接続した配電網が対象。ゲームでは道路沿いに配電線があると仮定し、電圧・容量は未計算です。'},
+ water:{label:'上水道',color:0x4de1df,mode:'network',note:'接続した供給網が対象。ゲームでは車道・歩道の下に管があると仮定し、水圧・流量は未計算です。'},
+ sewage:{label:'下水道',color:0xb995f2,mode:'network',note:'接続した処理網が対象。ゲームでは車道・歩道の下に管があると仮定し、勾配・処理量は未計算です。'},
+ power:{label:'電力',color:0xf5d46e,mode:'network',note:'接続した配電網が対象。ゲームでは車道・歩道の下に配電線があると仮定し、電圧・容量は未計算です。'},
  school:{label:'小学校',color:0xf5c26f,mode:'walk',fast:4000,note:'道路・歩道でつながれば通学可能。濃い色は文科省資料の4km以内、薄い色はそれより遠い範囲。定員は別です。'},
  middleSchool:{label:'中学校',color:0xeeb075,mode:'walk',fast:6000,note:'道路・歩道でつながれば通学可能。濃い色は文科省資料の6km以内、薄い色はそれより遠い範囲。定員は別です。'},
  highSchool:{label:'高校',color:0x9cd5a0,mode:'walk',fast:1900,note:'道路・歩道でつながれば通学可能。1.9kmはゲーム内の色分けの目安で、定員は別です。'},
@@ -34,7 +34,7 @@ export function coverageGraph770(sites,profile,hops,attachment){
   if(id==null||!Number.isFinite(cost)||old&&cmp(old,v)<=0)return;
   best.set(id,v);q.push(v);
  }
- for(const site of sites){const a=attachment(site,profile.mode);if(a)set(a.key,a.access,site);}
+ for(const site of sites){const a=attachment(site,profile.mode);for(const v of Array.isArray(a)?a:a?[a]:[])set(v.key,v.access,site);}
  while(q.q.length){const v=q.pop();if(best.get(v.id)!==v)continue;
   for(const e of hops(v.id,profile))set(e.key,v.cost+e.cost,v.site);
  }

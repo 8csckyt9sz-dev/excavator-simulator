@@ -9,7 +9,7 @@ import {fitParkingLayout} from './parking-fit.js?v=767';
 import {WALK_STEP,walkSnap,walkBounds,walkGraph,planWalk,maxTwoLanes,arcadeBays} from './walkways.js?v=761';
 import {advanceClock,atNight,clockLabel,cityPhase,workCanDepart,workCanLeave,normalizeMinute,CLOCK_SPEEDS} from './city-time.js?v=751';
 import {assessNeeds,schoolPlaces759,education759} from './resident-needs.js?v=772';
-import {profiles770,travel770,coverageGraph770} from './public-coverage.js?v=772';
+import {profiles770,travel770,coverageGraph770} from './public-coverage.js?v=779';
 import * as T from './vendor/three.module.js';
 import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,bayAtCell,selectBay,addParkingBay,removeParkingBay} from './layout.js?v=760';
 import {parkingLayout,fitSurfaceParking,rotateSurfaceParking,parkingAreaBreakdown,streetBudget,lotPeople,readActivity,migrateActivity,nextActivity,saveActivity,visitsForDay, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageRampCell} from './lot-activity.js?v=763';
@@ -6473,10 +6473,35 @@ function accessPoint770(o,mode){
  coverageNear770.set(ck,best);
  return best?{key:best.key,access:walk?best.m:mode==='drive'?travel770(best.m,15):0}:null;
 }
+// Buried pipes and cables follow the existing road/pedestrian network. A
+// property may have more than one frontage; a dead-end alley cannot prevent
+// a real feed from the road on its other side.
+function utilityAccess779(o){
+ const ck='utility:'+o.id;
+ if(coverageNear770.has(ck))return coverageNear770.get(ck);
+ const out=[];
+ for(const [k,row] of coverageNodes770){
+  const b=row.box,bx=(o.w+b.w)/2,bz=(o.d+b.d)/2;
+  const xgap=Math.abs(b.x-o.x)-bx,zgap=Math.abs(b.z-o.z)-bz;
+  const dx=Math.max(0,xgap),dz=Math.max(0,zgap),gap=Math.hypot(dx,dz);
+  if(gap>(row.walk?1.25:14))continue;
+  const horizontal=xgap>=zgap,axis=horizontal?'x':'z',side=horizontal?'z':'x',u=horizontal?'w':'d',v=horizontal?'d':'w';
+  const lo=Math.max(o[side]-o[v]/2,b[side]-b[v]/2),hi=Math.min(o[side]+o[v]/2,b[side]+b[v]/2);
+  if(hi-lo<(row.walk?.45:-.01))continue; // no corner-only supply across diagonals
+  if(gap>.11){
+   const sign=Math.sign(b[axis]-o[axis]),start=o[axis]+sign*o[u]/2,at=(lo+hi)/2;
+   const trench={x:0,z:0,w:horizontal?gap:Math.min(1,hi-lo+.02),d:horizontal?Math.min(1,hi-lo+.02):gap,[axis]:start+sign*gap/2,[side]:at};
+   if(state.lots.some(v=>v!==o&&intersects(trench.x,trench.z,trench.w,trench.d,v)))continue;
+  }
+  const metre=Math.hypot(Math.max(0,Math.abs(row.node.x-o.x)-o.w/2),Math.max(0,Math.abs(row.node.z-o.z)-o.d/2));
+  out.push({key:k,access:Math.max(gap,metre)});
+ }
+ coverageNear770.set(ck,out);return out;
+}
 function coverageHops770(k,profile){
  const row=coverageNodes770.get(k);if(!row)return [];
  const a=row.node,mode=profile.mode;
- const ids=mode==='walk'?networkNeighbors759(a):adjacent(a).map(b=>key(b.x,b.z));
+ const ids=mode!=='drive'?networkNeighbors759(a):adjacent(a).map(b=>key(b.x,b.z));
  const out=[];
  for(const id of ids){
   const b=coverageNodes770.get(id)?.node;if(!b)continue;
@@ -6489,10 +6514,20 @@ function coverageHops770(k,profile){
 function coverageSites770(svc,id=null){return state.lots.filter(o=>coverageKey770(o)===svc&&(id==null||o.id===id)&&coverageState770(o))}
 function reach770(svc,id=null){
  const p=profiles770[svc];
- return p?coverageGraph770(coverageSites770(svc,id),p,coverageHops770,accessPoint770):new Map();
+ return p?coverageGraph770(coverageSites770(svc,id),p,coverageHops770,p.mode==='network'?utilityAccess779:accessPoint770):new Map();
 }
 function lotReach770(o,svc,reach=assignments.get(svc)){
- const p=profiles770[svc],a=p&&accessPoint770(o,p.mode);
+ const p=profiles770[svc];
+ if(p?.mode==='network'){
+  let best=null;
+  for(const a of utilityAccess779(o)){
+   const at=reach?.get(a.key);if(!at)continue;
+   const cost=at.cost+a.access;
+   if(!best||cost<best.cost||cost===best.cost&&at.site.id<best.site.id)best={...at,cost};
+  }
+  return best;
+ }
+ const a=p&&accessPoint770(o,p.mode);
  const at=a&&reach?.get(a.key);return at?{...at,cost:at.cost+a.access}:null;
 }
 let roadComponents=new Map();
@@ -6571,7 +6606,7 @@ function paintCoverage770(){
    if(len>.025)rects.push({x:(a.x+b.x)/2,z:(a.z+b.z)/2,w:Math.max(4,(a.axis?WALK_STEP:roadWidth(a))*.48),d:len,angle:Math.atan2(b.x-a.x,b.z-a.z),slow:!!profile.fast&&Math.min(at.cost,reach.get(e.key).cost)+e.cost>profile.fast});
   }
  }
- const occupied=state.lots.filter(o=>coverageState770(o)&&['home','business','service'].includes(defs[o.type][6]));
+ const occupied=state.lots.filter(o=>coverageState770(o)&&['home','business','service','education'].includes(defs[o.type][6]));
  let covered=0,residents=0,rapid=0;
  for(const o of occupied){
   const row=lotReach770(o,svc,reach);if(!row)continue;

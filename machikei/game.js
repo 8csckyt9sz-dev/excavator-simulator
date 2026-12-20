@@ -1,3 +1,5 @@
+import {storefrontWalk783} from './storefront-walk.js?v=783';
+import {gridShoulder783,fixStoredRoadGrid783,metricShoulder783} from './road-grid.js?v=783';
 import {resizeBySpace} from './parcel-resize.js?v=782';
 import {turnDirection,turnPose,turnTheta} from './road-turn.js?v=781';
 import {ENTRY778,hostCanPark,edgeEntrance,setHostEntrance,invalidHostEntry,entryProxy,rotateHostEntry,reframeHostEntry,basementPlan,hostSpaces,hostBays} from './building-basement.js?v=778';
@@ -5763,7 +5765,7 @@ function roadSettingsForCell(path,i,settings,reverse=false){
  const incoming=before?{x:Math.sign(cur.x-before.x),z:Math.sign(cur.z-before.z)}:after?{x:Math.sign(after.x-cur.x),z:Math.sign(after.z-cur.z)}:singleNeighbor?{x:-Math.sign(singleNeighbor[0]),z:-Math.sign(singleNeighbor[1])}:{x:1,z:0};
  const outgoing=after?{x:Math.sign(after.x-cur.x),z:Math.sign(after.z-cur.z)}:incoming;
  let flowIn=reverse?{x:-outgoing.x,z:-outgoing.z}:incoming,flowOut=reverse?{x:-incoming.x,z:-incoming.z}:outgoing;
- return {lanes:settings.lanes,laneW:ROAD_LANE_W,side:ROAD_SIDE,oneWay:!!settings.oneWay,inDx:flowIn.x,inDz:flowIn.z,outDx:flowOut.x,outDz:flowOut.z}
+ return {lanes:settings.lanes,laneW:ROAD_LANE_W,side:gridShoulder783(settings.lanes,ROAD_LANE_W,ROAD_SIDE,settings.oneWay),oneWay:!!settings.oneWay,inDx:flowIn.x,inDz:flowIn.z,outDx:flowOut.x,outDz:flowOut.z}
 }
 function canDrive(a,b){return driveRoadEdge(roadGraph760(),a,b,canDriveLegacy760);}
 function canDriveLegacy760(a,b){
@@ -6252,7 +6254,7 @@ function paintRoadArrow781(g,x,z,yaw,scale=1){
  m.scale.set(scale,1,scale);g.add(m);
 }
 function renderBend764(g,r,bend,side){
- const width=bend.h*2,shoulder=Math.min(width*.21,side),asph=width-2*shoulder;
+ const width=bend.h*2,shoulder=metricShoulder783(width,laneWidth(r),side,!!bend.flow781),asph=width-2*shoulder;
  renderBendBand764(g,bend,0,width,.135,asphalt);
  if(shoulder>.02){
   for(const inner of [true,false]){
@@ -6288,7 +6290,7 @@ function metricVisual760(r){
  for(const a of arms){
   if(a.len<.009)continue;
   const along=a.axis==='x',w=a.width;
-  const side=Math.min(w*.21,baseSide),asph=w-2*side,lw=laneWidth(r),lanes=Math.max(1,Math.round(asph/lw)),flow=edgeDirection781(r,a);
+  const flow=edgeDirection781(r,a),lw=laneWidth(r),side=metricShoulder783(w,lw,baseSide,!!flow),asph=w-2*side,lanes=Math.max(1,Math.round(asph/lw));
   bx(g,asphalt,a.x-r.x,.075,a.z-r.z,a.w,.119,a.d,false);
   for(const sign of [-1,1])for(const s of decorateSlices771(r,a,decor.inset.get(decorateKey771(r,a.axis,a.sign,sign)))){
    const at=along?s.x-r.x:s.z-r.z;
@@ -6344,7 +6346,7 @@ function addLot(type,x,z,w,d,seed=false,zone,bw,bd,floors,layout,design='',stagi
 function seedTown(){for(let x=-120;x<=140;x+=STEP){addRoad(x,0,'road',true);addRoad(x,70,'road',true)}for(let z=-70;z<=120;z+=STEP){addRoad(-90,z,'road',true);addRoad(30,z,'avenue',true);addRoad(130,z,'avenue',true)}
  for(let x=-68;x<=12;x+=20){addLot('house',x,19,16,22,true);addLot('house',x,53,16,22,true);if(x<0)addLot('house',x,-20,16,24,true)}
  addLot('shop',59,22,28,28,true);addLot('contractor',99,22,36,28,true);addLot('office',58,-25,26,36,true);addLot('tower',99,-28,39,40,true);addLot('mansion',96,53,46,24,true);addLot('park',57,53,24,24,true);addLot('apartment',-110,22,32,30,true);addLot('field',-130,-50,60,70,true);addLot('water',-111,78,34,34,true);addLot('koban',14,-20,16,24,true);addLot('power',-36,-52,28,30,true);}
-if(saved){const rs=state.roads.slice(),ls=state.lots.slice();state.roads=[];state.lots=[];for(let r of rs){let k=key(r.x,r.z);roads.set(k,r);state.roads.push(r)}for(let r of rs)roadVisual(r);for(let o of ls){state.lots.push(o);nextid=Math.max(nextid,o.id+1);buildLot(o)}}else {seedTown();for(const road of roads.values())roadVisual(road);}
+if(saved){const rs=state.roads.slice(),ls=state.lots.slice();const fixedEdges=fixStoredRoadGrid783(rs,state.roadEdges760,ROAD_LANE_W,ROAD_SIDE);if(fixedEdges)state.roadEdges760=fixedEdges;state.roads=[];state.lots=[];for(let r of rs){let k=key(r.x,r.z);roads.set(k,r);state.roads.push(r)}for(let r of rs)roadVisual(r);for(let o of ls){state.lots.push(o);nextid=Math.max(nextid,o.id+1);buildLot(o)}}else {seedTown();for(const road of roads.values())roadVisual(road);}
 let roadSettings={lanes:2,laneW:ROAD_LANE_W,side:ROAD_SIDE,oneWay:false,reverse:false};let selected=null,category='road',zoneMode=null,roadStart=null,lotW=12,lotD=16,zoneSize=0,preview=null,hover=new T.Vector3(),hovered=false,ghost=new T.Mesh(boxGeo,new T.MeshBasicMaterial({color:0xa7eaaa,transparent:true,opacity:.45,depthWrite:false}));ghost.visible=false;ghost.position.y=.22;scene.add(ghost);
 const roadPreview=new T.Group();roadPreview.visible=false;scene.add(roadPreview);
 const placingRoad=()=>defs[selected]?.[6]==='road'&&mode==='orbit';
@@ -6822,7 +6824,7 @@ function updateRoadSettings(){
  if(foot){$('#roadReverse').hidden=$('#roadAlign768').hidden=true;$('#roadtotal').textContent='幅 '+WALK_STEP+'m';$('#roadDetail').textContent='歩行者専用 ・ 横に最大2列';return;}
  const one=roadSettings.oneWay;
  roadSettings.lanes=one?clamp(Math.round(roadSettings.lanes),1,8):clamp(Math.round(roadSettings.lanes/2)*2,2,8);
- roadSettings.laneW=ROAD_LANE_W;roadSettings.side=ROAD_SIDE;
+ roadSettings.laneW=ROAD_LANE_W;roadSettings.side=gridShoulder783(roadSettings.lanes,ROAD_LANE_W,ROAD_SIDE,one);
  $('#laneCount').textContent=roadSettings.lanes;
  $('#laneMinus').disabled=roadSettings.lanes<=(one?1:2);$('#lanePlus').disabled=roadSettings.lanes>=8;
  for(const [id,active] of [['#twoWay',!one],['#oneWay',one]]){$(id).classList.toggle('active',active);$(id).setAttribute('aria-pressed',String(active))}
@@ -9072,7 +9074,8 @@ function refreshTripWorld(){
   const {walk,bays}=lotAccess(o,p,streets,spots,p.bayMarks?.some(b=>Number.isInteger(b.entry760))?{blockers:parkingBlockers767(p,o.x,o.z,o)}:{});
   const proxy=entryProxy(o,p),dock=proxy?getUndergroundGate760(proxy,streets):null;
   const basementBays=hostBays(o,p,dock),loadingBay780=rearLoadingBay780(o,bays,roofs);
-  return [{o,component,walk:walk||basementBays[0]?.walkGate||null,bays:basementBays.length?[...bays,...basementBays]:bays,basementBays,loadingBay780}];
+  const frontage=walkwayFacing759(o),visitorWalk=frontage==null?(walk||basementBays[0]?.walkGate||null):storefrontWalk783(o,p,streets,frontage,WALK_STEP);
+  return [{o,component,walk:visitorWalk,bays:basementBays.length?[...bays,...basementBays]:bays,basementBays,loadingBay780}];
  });
  const workSites=townAccess.map(h=>({...h,workRetail:arcadeShop759(h.o)||['shop','petshop','restaurant','pharmacy','gameShop'].includes(h.o.type),
   workHome:defs[h.o.type][6]==='home',workPublic:h.o.type==='parkingLot'}));

@@ -106,7 +106,16 @@ export function lotAccess(lot,layout,roads,spots,parkingSite={}){
  }
  return {walk,bays,drivewayTo};
 }
-function onRoad(path,walk){
+function onRoad(path,walk,drivePose=null){
+ if(!walk&&drivePose&&path.length>1){
+  const points=[];
+  for(let i=0;i+1<path.length;i++){
+   for(const t of [0,.20,.40,.60,.80,1]){
+    const p=drivePose(path[i-1],path[i],path[i+1],t,0);points.push(point(p.x,p.z,.16));
+   }
+  }
+  return points;
+ }
  return path.flatMap((r,i)=>{let a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z;
   const n=Math.hypot(dx,dz)||1,k=walk?(r.walkOnly?0:r.edge/2-.48):Math.min(2.2,r.edge/4);
   const now=point(r.x+dz/n*k,r.z-dx/n*k,walk?.24:.14),p=path[i-1];
@@ -139,7 +148,7 @@ export function walkingRoute(from,to,neighbors){
  const road=roadPath(from.road,to.road,neighbors);
  return road?compact([...reverse(from.local),from.curb,...onRoad(road,true),to.curb,...to.local]):null;
 }
-export function parkedCommute(from,to,origin,dest,neighbors,allowed,maxWalk){
+export function parkedCommute(from,to,origin,dest,neighbors,allowed,maxWalk,drivePose=null){
  if(!origin||!dest||origin.id===dest.id)return null;
  const start=bayGate(origin),finish=bayGate(dest), toCar=walkingRoute(from,start,neighbors),toDoor=walkingRoute(finish,to,neighbors);
  // A driver can choose this garage based on the walk outside it. The
@@ -149,6 +158,6 @@ export function parkedCommute(from,to,origin,dest,neighbors,allowed,maxWalk){
  if(!toCar||!toDoor||routeLength(outsideDoor)>maxWalk||routeLength(outsideCar)>maxWalk)return null;
  const there=roadPath(origin.road,dest.road,neighbors,allowed),back=roadPath(dest.road,origin.road,neighbors,allowed);
  if(!there||!back)return null;
- return {home:toCar,drive:compact([...reverse(origin.local),origin.curb,...onRoad(there,false),dest.curb,...dest.local]),out:toDoor,
-  back:reverse(toDoor),driveBack:compact([...reverse(dest.local),dest.curb,...onRoad(back,false),origin.curb,...origin.local])};
+ return {home:toCar,drive:compact([...reverse(origin.local),origin.curb,...onRoad(there,false,drivePose),dest.curb,...dest.local]),out:toDoor,
+  back:reverse(toDoor),driveBack:compact([...reverse(dest.local),dest.curb,...onRoad(back,false,drivePose),origin.curb,...origin.local])};
 }

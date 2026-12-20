@@ -273,3 +273,14 @@ footer{padding-left:max(7px,calc(var(--safe-l) + 5px));padding-right:max(7px,cal
 #legacyPanel773 button{min-height:37px;padding:4px 8px}
 #legacyConfirm773{background:#8b413d;color:#fff4ed}
 #legacyOpen773{white-space:nowrap}
+
+#parkTools776{flex:none;border:1px solid #41606b;border-radius:9px;padding:5px 6px;background:#152d34}
+.park-head776{display:flex;align-items:center;gap:5px;margin-bottom:4px}
+.park-head776 strong{font-size:12px;flex:1;padding-left:3px}
+#parkCount776{font-weight:500;color:#abc9b9;padding-left:5px}
+#parkTools776 button{background:#27434b;border:1px solid #42636d;border-radius:6px;color:#e8f1ed;padding:4px 5px;min-height:28px;font-size:11px;line-height:1.10;text-align:center;white-space:normal}
+#parkTools776 button.active{background:#d5e9b6;color:#152b32;border-color:#d5e9b6;font-weight:750}
+#parkTools776 button:disabled{opacity:.46}
+#parkToys776{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+#parkToys776 i{display:inline-block;width:6px;height:6px;border-radius:2px;margin-right:3px;vertical-align:middle}
+@media(max-height:480px) and (orientation:landscape){#parkToys776{grid-template-columns:repeat(8,minmax(0,1fr))}#parkTools776 button{min-height:24px}}

@@ -59,3 +59,25 @@ export function arcadeBays(tiles,lots,isShop){
  }
  return out;
 }
+
+// A roof bay is five metres long. Width can change from one pedestrian lane
+// to two without creating an extra portal in the middle of the arcade.
+export function arcadeEntranceEnds(roofs){
+ const bands=new Map(),id=(axis,value)=>axis+':'+Math.round(value*4096);
+ for(const b of roofs){
+  const k=id(b.axis,b[b.axis]);
+  if(!bands.has(k))bands.set(k,[]);
+  bands.get(k).push(b);
+ }
+ const out=[];
+ for(const b of roofs){
+  const axis=b.axis,cross=axis==='x'?'z':'x',mid=b[cross],span=b.span;
+  for(const dir of [-1,1]){
+   const adj=bands.get(id(axis,b[axis]+dir*WALK_STEP))??[];
+   if(adj.some(q=>Math.min(mid+span/2,q[cross]+q.span/2)-Math.max(mid-span/2,q[cross]-q.span/2)>.5))continue;
+   const x=b.x+(axis==='x'?dir*(WALK_STEP/2-.16):0),z=b.z+(axis==='z'?dir*(WALK_STEP/2-.16):0);
+   out.push({axis,x,z,dir,span,yaw:axis==='x'?dir*Math.PI/2:dir>0?0:Math.PI});
+  }
+ }
+ return out;
+}

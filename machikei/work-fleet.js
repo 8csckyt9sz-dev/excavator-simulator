@@ -111,7 +111,8 @@ export function fleetSystem({visual,scene,pose,neighbors,allowed,key}){
   const n=pool.length?serial++%Math.min(pool.length,4):0;
   for(const h of pool.slice(n).concat(pool.slice(0,n))){
    const free=b=>!b.underground&&!busy.has(b.id)&&!residents.has(b.id);
-   const b=h.bays.find(free)||(many?access.filter(a=>a.workPublic&&a.component===component&&range(a.o,h.o)<70).flatMap(a=>a.bays).find(free):null);
+   const dock=kind==='delivery'?h.bays.find(b=>b.loading780):null;
+   const b=dock?(free(dock)?dock:null):h.bays.find(free)||(many?access.filter(a=>a.workPublic&&a.component===component&&range(a.o,h.o)<70).flatMap(a=>a.bays).find(free):null);
    let dest=b;
    if(!dest&&!many&&h.walk?.road&&!h.walk.road.walkOnly){
     const r=h.walk.road;dest={road:r,curb:h.walk.curb,local:[]};

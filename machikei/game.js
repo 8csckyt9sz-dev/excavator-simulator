@@ -1,3 +1,4 @@
+import {collectVoices785} from './resident-voices.js?v=785';
 import {storefrontWalk783} from './storefront-walk.js?v=783';
 import {gridShoulder783,fixStoredRoadGrid783,metricShoulder783} from './road-grid.js?v=783';
 import {resizeBySpace} from './parcel-resize.js?v=782';
@@ -7675,7 +7676,43 @@ function growthNeeds784(){
  return '<h3 id="growthCivic784">建物の進化・増築</h3>'+(state.clockRate?'':'<p>時間が停止中。次の日にならないと増築判定は進みません。</p>')+
   notes+(rows.length>10?'<small>優先順に10件。ほかの建物は敷地情報で確認できます。</small>':'');
 }
-function renderResidents747(){
+const foodForVoices785=new Set(['shop','produceShop','butcherShop','fishShop','bakeryShop','dryShop776','tofuShop776','deliShop776']);
+function surveyNeighborhood785(){
+ if(tripWorldDirty)refreshTripWorld();
+ syncResidentParking749();
+ const routeMap=new Map(townAccess.map(a=>[a.o.id,a.walk]));
+ const attach=(o)=>{
+  const door=routeMap.get(o.id);
+  if(!door)return accessPoint770(o,'walk');
+  const key0=key(door.road.x,door.road.z);
+  if(!coverageNodes770.has(key0))return accessPoint770(o,'walk');
+  const d=Math.hypot(door.curb.x-door.road.x,door.curb.z-door.road.z);
+  const access=d+(door.local||[]).reduce((n,v,i)=>{
+   const a=i?door.local[i-1]:door.curb;return n+Math.hypot(a.x-v.x,a.z-v.z);
+  },0);
+  return {key:key0,access};
+ };
+ const eligible=state.lots.filter(o=>!unfinished758(o));
+ const make=pred=>coverageGraph770(eligible.filter(pred),{mode:'walk'},coverageHops770,attach);
+ const shops=make(o=>foodForVoices785.has(o.type)),parks=make(o=>o.type==='park'),clinics=reach770('hospital');
+ const homes=state.lots.filter(o=>defs[o.type][6]==='home').map(o=>{
+  const res=lotActivity.get(o.id)?.residents||0,a=res?attach(o):null;
+  const dist=map=>{const at=a&&map.get(a.key);return at?at.cost+a.access:Infinity;};
+  return {id:o.id,residents:res,shops:dist(shops),parks:dist(parks),
+   health:res&&!!lotReach770(o,'hospital',clinics),parking:parking749.unserved.get(o.id)||0,
+   utilities:res&&['water','sewage','power'].every(k=>!!lotReach770(o,k))};
+ });
+ return {num:homes.reduce((n,a)=>n+a.residents,0),voices:collectVoices785(homes)};
+}
+function voiceReport785(){
+ const r=surveyNeighborhood785();
+ if(!r.num)return '<article class="civic-need"><b>まだ聞ける住民がいません</b><p>住宅に住民が入ると、ここに生活の声が出ます。</p></article>';
+ let active=r.voices.filter(v=>v.count>0);
+ if(!active.length)return '<article class="civic-need"><b>今のところ大きな困りごとはありません</b><p>買い物・公園・通院・駐車場・ライフラインを確認しました。</p></article>';
+ active.sort((a,b)=>b.homes-a.homes||b.count-a.count);
+ return active.map(v=>'<article class="civic-need"><b>'+v.label+'：'+fmt(v.count)+(v.unit||'人')+'</b><p>「'+v.quote+'」</p><small>'+v.why+'（'+fmt(v.homes)+'世帯）</small><div><button type="button" data-voice-plan="'+v.tab+'">'+v.action+'</button> <button type="button" data-needs-focus="'+v.focus+'">地図で見る</button></div></article>').join('');
+}
+function renderResidents747(heard=false){
  const r=citizenReport747();
  const schoolIssue=r.unreachable?'通える小学校がない':r.shortSeats?'小学校の定員が足りない':'通学先は足りています';
  const schoolDesc=r.unreachable?fmt(r.unreachable)+'人が道路経由で通学範囲に入っていません。'+(r.shortSeats?' さらに定員が'+fmt(r.shortSeats)+'人分不足。':''):
@@ -7685,11 +7722,14 @@ function renderResidents747(){
  const levelCards=Object.entries(education759).filter(([k])=>k!=='school').map(([k,t])=>{const n=r.levels[k];return '<article class="civic-need"><b>'+t.label+'</b><p>通学 '+fmt(n.assigned)+' / '+fmt(n.pupils)+'人｜道路接続のある定員 '+fmt(n.connectedSeats)+'人</p><div>'+(n.assigned<n.pupils?'<button type="button" data-education-plan="'+k+'">'+t.label+'を建てる</button>':'')+'</div></article>';}).join('');
  const focus=what=>what?' <button type="button" data-needs-focus="'+what.id+'">地図で見る</button>':'';
  modalSec.innerHTML='<button class="close" aria-label="閉じる">×</button><div class="civic-tabs" aria-label="市政"><button type="button" class="active" aria-pressed="true">住民の声</button><button type="button" id="openFinance">財政</button></div><h2>住民の声</h2>'
+  +'<section aria-label="住民への聞き込み"><h3>暮らしの困りごと</h3><button id="hearResidents785" type="button" class="primary">'+(heard===true?'もう一度聞く':'住民に聞く')+'</button>'+(heard===true?voiceReport785():'<p>買い物・公園・通院・駐車場・ライフラインの声を聞けます。</p>')+'</section>'
   +(r.pop?'<article class="civic-need"><b>'+schoolIssue+'</b><p>'+schoolDesc+'</p><small>通学 '+fmt(r.assigned)+' / '+fmt(r.pupils)+'人｜つながった定員 '+fmt(r.connectedSeats)+'人</small><div>'+(r.unreachable||r.shortSeats?'<button type="button" id="openSchoolPlan">小学校を建てる</button>':'')+focus(r.learningFocus)+'</div></article><article class="civic-need"><b>'+workIssue+'</b><p>'+workDesc+'</p><small>市内で就業 '+fmt(r.filled)+' / 定員 '+fmt(r.totalJobs)+'人</small><div>'+(r.jobGap?'<button type="button" id="openWorkCatalog">職場を選ぶ</button>':'')+focus(r.workFocus)+'</div></article>'
    +(r.disconnected?'<article class="civic-need"><b>道路につながっていない住宅</b><p>'+fmt(r.disconnected)+'人の住宅に道路の接続が必要です。</p></article>':''):'<p>住宅に入居すると、通学や仕事の要望が出ます。</p>')
   +growthNeeds784()+staffingNeeds784()+(r.pop?'<details class="civic-notes"><summary>中学校・高校・大学の通学状況</summary>'+levelCards+'</details>':'')
   +'<details class="civic-notes"><summary>要望の計算</summary><p>通学者は人口から学齢別に推計し、同じ種類の学校の定員に割り当てます。つながった道路・歩道を通う距離で近い学校を優先します。距離の目安を超えても、通える道と空き定員があれば割り当てます。仕事は道路網ごとの住民と就業枠から比較します。人数はゲーム内の推計です。</p></details>';
  bindModal();$('#openFinance').onclick=renderFinance;
+ $('#hearResidents785').onclick=()=>renderResidents747(true);
+ $$('[data-voice-plan]').forEach(b=>b.onclick=()=>{modal.hidden=true;cancelPlacement();category=b.dataset.voicePlan;showCatalog();});
  const schoolBtn=$('#openSchoolPlan');if(schoolBtn)schoolBtn.onclick=()=>{modal.hidden=true;category='service';beginConstruction('school');};
  $$('[data-education-plan]').forEach(b=>b.onclick=()=>{const id=b.dataset.educationPlan;if(defs[id][2]>state.level){toast('Lv.'+defs[id][2]+'で解放');return;}modal.hidden=true;category='education';beginConstruction(id);});
  const jobBtn=$('#openWorkCatalog');if(jobBtn)jobBtn.onclick=()=>{modal.hidden=true;category='business';cancelPlacement();};

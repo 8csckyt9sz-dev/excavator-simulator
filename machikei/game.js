@@ -1,3 +1,4 @@
+import {resizeBySpace} from './parcel-resize.js?v=782';
 import {turnDirection,turnPose,turnTheta} from './road-turn.js?v=781';
 import {ENTRY778,hostCanPark,edgeEntrance,setHostEntrance,invalidHostEntry,entryProxy,rotateHostEntry,reframeHostEntry,basementPlan,hostSpaces,hostBays} from './building-basement.js?v=778';
 import {workTypes,defaultFleetYard,fleetVisual,fleetSystem} from './work-fleet.js?v=780';
@@ -7129,15 +7130,18 @@ function resizedParcel(p,q,t,fill){
  if(t==='parkingLot'&&p.parkingAuto!==false&&!p.bayMarks?.some(b=>Number.isInteger(b.entry760)))layout=fitSurfaceParking(layout,p.parkingTurn||0);
  return {...layout,originX:q.left,originZ:q.top};
 }
-function fitParcel(p,t,ignore=null){
- const s={left:p.originX,right:p.originX+p.w,top:p.originZ,bottom:p.originZ+p.d};
+function parcelObstacles782(p,ignore){
  const obstacles=state.lots.filter(o=>o!==ignore).map(o=>lotBounds(o.x,o.z,o.w,o.d));
  for(const r of roads.values()){
   if(Math.abs(r.x-p.originX)>B*2||Math.abs(r.z-p.originZ)>B*2)continue;
   for(const q of roadFootprints762(r))obstacles.push(lotBounds(q.x,q.z,q.w,q.d));
  }
  for(const t of walkMap759.values())obstacles.push(lotBounds(t.x,t.z,WALK_STEP,WALK_STEP));
- const q=constrainedFreeLot(s,obstacles,B,sheetBudget751(p));
+ return obstacles;
+}
+function fitParcel(p,t,ignore=null){
+ const s={left:p.originX,right:p.originX+p.w,top:p.originZ,bottom:p.originZ+p.d};
+ const q=constrainedFreeLot(s,parcelObstacles782(p,ignore),B,sheetBudget751(p));
  if(!q){toast('先に重なりを解消してください');return null}
  if(q.right-q.left===p.w&&q.bottom-q.top===p.d){toast('この位置ではこれ以上広げられません');return null}
  return resizedParcel(p,q,t,ignore?expansionFill(t):t==='parkingLot'?'S':defaultUse(t));
@@ -7148,7 +7152,23 @@ function resizeDraft(){
  const w=clamp(Math.round(Number($('#width').value)||draftLayout.w),min,maxW),d=clamp(Math.round(Number($('#depth').value)||draftLayout.d),min,maxD);
  if(w*d>sheetBudget751(draftLayout)){$('#width').value=draftLayout.w;$('#depth').value=draftLayout.d;drawPlan();$('#planMessage').textContent='この端末で編集できる敷地データ量を超えます。間口か奥行を調整してください。';return false;}
  if(w===draftLayout.w&&d===draftLayout.d){$('#width').value=w;$('#depth').value=d;drawPlan();return}
- if(editingLot){const {originX:left,originZ:top}=draftLayout;setDraft(resizedParcel(draftLayout,{left,top,right:left+w,bottom:top+d},t,expansionFill(t)));}
+ if(editingLot){
+  const p=draftLayout,{originX:left,originZ:top}=p;
+  const q=resizeBySpace({left,top,right:left+p.w,bottom:top+p.d},w,d,parcelObstacles782(p,editingLot),B,sheetBudget751(p));
+  if(!q){
+   $('#width').value=p.w;$('#depth').value=p.d;drawPlan();
+   $('#planSubtitle').textContent='隣の敷地や道路と重なっています。寸法を小さくしてください。';return false;
+  }
+  const aw=q.right-q.left,ad=q.bottom-q.top;
+  if(aw===p.w&&ad===p.d){
+   $('#width').value=p.w;$('#depth').value=p.d;drawPlan();
+   $('#planSubtitle').textContent='周りにこれ以上広げられる空きがありません。';return;
+  }
+  setDraft(resizedParcel(p,q,t,expansionFill(t)));
+  const more=[[q.right-left-p.w,'右'],[q.bottom-top-p.d,'下'],[left-q.left,'左'],[top-q.top,'上']].filter(([n])=>n>.01).map(([n,k])=>k+'へ'+Math.round(n)+'m');
+  const part=aw<w||ad<d;
+  $('#planSubtitle').textContent=more.length?'拡張：'+more.join('・')+(part?'（空いている範囲まで）':''):'寸法を変更。既存の配置は元の場所に維持します。';
+ }
  else setDraft(t==='parkingGarage'?garageLayout(w,d,draftLayout.garageTurn):t==='parkingLot'&&draftLayout.parkingAuto!==false&&!draftLayout.bayMarks?.some(b=>Number.isInteger(b.entry760))?fitSurfaceParking(resizeLayout(draftLayout,w,d,'S'),draftLayout.parkingTurn||0):resizeLayout(draftLayout,w,d,defaultUse(t)));
 }
 function openPlanner(edit=null,initial=false){
@@ -7166,7 +7186,7 @@ function openPlanner(edit=null,initial=false){
  $('#undergroundDepthRow760').hidden=t!=='parkingUnderground';$('#undergroundDepth760').value=parkingDepth(draftLayout.undergroundDepth760);
  syncGrowthForm758();
  planBrush=defaultUse(t);paintMode='rect';gridZoom=1;planHistory=[];gridDrag=null;gridPointers.clear();bayTurn750=0;baySelected750=null;bayNotice750='';
- $('#planTitle').textContent=(edit?'再設計：':'敷地設計：')+defs[t][0];$('#planSubtitle').textContent=t==='parkingUnderground'?'地上に入口のみ・地下の深さを指定':t==='cityHall'?draftLayout.w+'m × '+draftLayout.d+'m ・ 地上5階（固定）':edit?'1マス＝1m × 1m ・ 寸法変更は右／下へ':'1マス＝1m × 1m ・ 外周まで建設可能';
+ $('#planTitle').textContent=(edit?'再設計：':'敷地設計：')+defs[t][0];$('#planSubtitle').textContent=t==='parkingUnderground'?'地上に入口のみ・地下の深さを指定':t==='cityHall'?draftLayout.w+'m × '+draftLayout.d+'m ・ 地上5階（固定）':edit?'1マス＝1m × 1m ・ 右・下を優先。空きがなければ左・上へ':'1マス＝1m × 1m ・ 外周まで建設可能';
  const isGarage=t==='parkingGarage',fixed=t==='cityHall'||t==='parkingUnderground';$('#paintTools').hidden=isGarage||fixed;$('#rectPaint').hidden=$('#brushPaint').hidden=$('#planFill').hidden=$('#planUndo').hidden=isGarage||fixed;if(isGarage||fixed)paintMode='pan';
  $('#width').min=$('#depth').min=planDimLimits('width')[0];$('#width').value=draftLayout.w;$('#depth').value=draftLayout.d;$('#width').max=planDimLimits('width')[1];$('#depth').max=planDimLimits('depth')[1];$('#width').disabled=$('#depth').disabled=$('#floors').disabled=fixed;$('#planMaxFit').hidden=!edit||fixed;$('#planParkFit').hidden=fixed||(!isGarage&&defs[t][6]==='nature');$('#planParkFit').title=isGarage?'車路を残して立駐の駐車枠を引き直す':'建物・緑地・農地を残し、舗装面に駐車枠を引き直す';
  $('#floors').value=draftFloors;$('#floors').min=planDimLimits('floors')[0];$('#floors').max=planDimLimits('floors')[1];$('#floorWrap').hidden=natureType(t)&&!isGarage;

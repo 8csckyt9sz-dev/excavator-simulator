@@ -284,3 +284,12 @@ footer{padding-left:max(7px,calc(var(--safe-l) + 5px));padding-right:max(7px,cal
 #parkToys776{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 #parkToys776 i{display:inline-block;width:6px;height:6px;border-radius:2px;margin-right:3px;vertical-align:middle}
 @media(max-height:480px) and (orientation:landscape){#parkToys776{grid-template-columns:repeat(8,minmax(0,1fr))}#parkTools776 button{min-height:24px}}
+
+#belowTools778{flex:none;background:#182f38;border:1px solid #3c5d69;border-radius:8px;padding:4px 6px;font-size:11px}
+.below-row778{display:flex;align-items:center;gap:5px;min-height:27px}
+.below-row778 strong,#belowStatus778{flex:1;color:#cce5ef}
+#belowTools778 button,#belowDepth778{border:1px solid #446775;border-radius:5px;background:#294751;color:#e7f2f4;padding:3px 7px;min-height:26px;font-size:11px}
+#belowTools778 button.active{background:#cee7f4;color:#172c37}
+#belowDepth778{width:53px;text-align:center}
+#belowCarveRow778{display:flex;align-items:center;gap:4px;line-height:1.2;color:#c5dae0}
+#belowCarveRow778 input{margin:3px 0;width:16px;height:16px;accent-color:#c9e7ec}

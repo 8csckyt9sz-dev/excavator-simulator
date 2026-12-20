@@ -1,4 +1,4 @@
-import {housingType,nextHousingStage} from './housing-types.js?v=759';
+import {HOME_FLOORS,housingType,nextHousingStage} from './housing-types.js?v=759';
 export const canGrow=type=>housingType(type)||type==='office';
 export const firstFloors=(type,target,auto)=>housingType(type)?1:auto&&type==='office'?Math.min(target,3):target;
 export function buildingJob(clock,from,to){
@@ -16,13 +16,21 @@ export function chooseExterior(lots,type,options,x,z,random=Math.random){
  for(let n=0;n<choices.length;n++)if((t-=weights[n])<=0)return choices[n];
  return choices.at(-1)||'';
 }
+export function growthReadiness784(lot,snapshot,capacity,road){
+ const g=lot.growth758,office=lot.type==='office',n=snapshot?.[office?'workers':'residents']||0;
+ const total=capacity?.[office?'jobs':'residentCapacity']||0,required=Math.ceil(total*.84);
+ const info={n,total,required,days:Math.max(0,Math.min(2,g?.ready||0)),goal:g?.goal??null,office};
+ const atLimit=HOME_FLOORS[lot.type]&&lot.floors>=HOME_FLOORS[lot.type];
+ const status=!canGrow(lot.type)?'unsupported':lot.job758?'construction':atLimit?'goal':!g?'off':lot.floors>=g.goal?'goal':
+  !road?'road':!total?'capacity':n<required?'vacant':'waiting';
+ return {...info,status};
+}
 export function considerGrowth(lot,snapshot,capacity,road,day){
  const g=lot.growth758;
  if(!g||lot.job758||lot.floors>=g.goal||g.lastDay===day)return 0;
+ const progress=growthReadiness784(lot,snapshot,capacity,road);
  g.lastDay=day;
- const office=lot.type==='office',n=snapshot?.[office?'workers':'residents']||0;
- const total=capacity?.[office?'jobs':'residentCapacity']||0;
- g.ready=road&&total>0&&n>=Math.ceil(total*.84)?(g.ready||0)+1:0;
+ g.ready=progress.status==='waiting'?(g.ready||0)+1:0;
  if(g.ready<2)return 0;
  g.ready=0;
  return Math.min(g.goal,lot.floors+(housingType(lot.type)?nextHousingStage(lot.type,lot.floors):1));

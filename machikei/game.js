@@ -1,3 +1,4 @@
+import {playZones,insidePlay,createParkPlay} from './park-play.js?v=774';
 import {legacyRemoval773,roadStamp773} from './legacy-road-actions.js?v=773';
 import {legacyRoadEdges,indexRoadEdges,driveRoadEdge,currentRoadArms,roadCollisionBox,planRoadMetres} from './road-metre.js?v=766';
 import {fitParkingLayout} from './parking-fit.js?v=767';
@@ -2660,12 +2661,12 @@ function bench(g,x,z,w=1.66){
  bx(g,frameMat,x-w*.32,.35,z,.083,.39,.43,false);bx(g,frameMat,x+w*.32,.35,z,.083,.39,.43,false);
  bx(g,timber,x,.54,z,w,.075,.48,false);bx(g,timber,x,.80,z-.19,w,.33,.08,false);
 }
-function parcelProps(g,o,p){
+function parcelProps(g,o,p,play=[]){
  if(!['shop','petshop','restaurant','park','apartment','mansion'].includes(o.type))return;
  const park=o.type==='park', planted=rectangles(p,'G').filter(r=>r.w>=2&&r.d>=2).sort((a,b)=>b.w*b.d-a.w*a.d);
  for(const r of planted.slice(0,park?4:2)){
   const x=r.x-p.w/2+Math.min(2,r.w/2),z=r.z-p.d/2+r.d-.65;
-  littlePlanter(g,x,z,Math.min(1.7,r.w-.18));if(park&&r.w>=4){littlePlanter(g,r.x-p.w/2+r.w-1.05,z,1.55);if(r.d>4)bench(g,x,z-1.42,1.52);}
+  if(!insidePlay(play,x,z,1.1))littlePlanter(g,x,z,Math.min(1.7,r.w-.18));if(park&&r.w>=4){const tx=r.x-p.w/2+r.w-1.05;if(!insidePlay(play,tx,z,1))littlePlanter(g,tx,z,1.55);if(r.d>4&&!insidePlay(play,x,z-1.42,1))bench(g,x,z-1.42,1.52);}
  }
  const paved=rectangles(p,'S').filter(r=>r.w>=4&&r.d>=3).sort((a,b)=>b.w*b.d-a.w*a.d)[0];
  if(!paved)return;
@@ -5335,6 +5336,8 @@ function undergroundParkingVisual760(o,g,p){
  }
  batch(portal);
 }
+let playground774;
+function parkSystem774(){return playground774??=createParkPlay({T,mat,bx,mesh,ballGeo,beam,batch});}
 function buildGridLot(o,p=o.layout){
  const g=new T.Group(),n=o.id%6;g.position.set(o.x,0,o.z);g.userData.id=o.id;
  const isNature=['nature','parking'].includes(defs[o.type][6]),c=useCounts(p),b=boundsOf(p),rects=rectangles(p,'B'),edges=perimeter(p),glazed=['office','tower'].includes(o.type),home=o.type==='house';
@@ -5343,6 +5346,7 @@ function buildGridLot(o,p=o.layout){
   clipWoods650(o.x,o.z,o.w/2,o.d/2);for(const a of ambientTrees){if(Math.abs(o.x-a.x)<o.w/2+2&&Math.abs(o.z-a.z)<o.d/2+2)a.t.visible=false}
   batch(g);lotGroup.add(g);lotMeshes.set(o.id,g);buildings.set(o.id,o);applyAsset(()=>foldLotGeometry(g));renderer.shadowMap.needsUpdate=true;return g;
  }
+ const play=o.type==='park'?playZones(p.w,p.d,rectangles(p,'G')):[];
  // A continuous base is the parcel; all four land uses cover the exact grid area.
  bx(g,gravelmat,0,.012,0,p.w,.10,p.d,false);
  for(const kind of ['G','P','F','S'])for(const r of rectangles(p,kind)){
@@ -5355,7 +5359,7 @@ function buildGridLot(o,p=o.layout){
  }
  if(kind==='G'&&!['field','parkingUnderground'].includes(o.type)&&r.w>=4&&r.d>=4){
   const step=o.type==='park'||o.type==='tree'?6:10;
-  for(let xx=2;xx<=r.w-2;xx+=step)for(let zz=2;zz<=r.d-2;zz+=step)tree(g,r.x+xx-p.w/2,r.z+zz-p.d/2,.43+(n%3)*.04);
+  for(let xx=2;xx<=r.w-2;xx+=step)for(let zz=2;zz<=r.d-2;zz+=step){const px=r.x+xx-p.w/2,pz=r.z+zz-p.d/2;if(!insidePlay(play,px,pz,3.35))tree(g,px,pz,.43+(n%3)*.04);}
  }
  }
  for(const spot of parkingSpots(p)){let x=spot.x-p.w/2,z=spot.z-p.d/2;
@@ -5364,7 +5368,8 @@ function buildGridLot(o,p=o.layout){
  }
  if(o.type==='parkingGarage')garageVisual(o,g);
  if(o.type==='parkingLot')surfaceParkingDetail(g,o,p);
- parcelProps(g,o,p);
+ parcelProps(g,o,p,play);
+ if(play.length)parkSystem774().add(g,play,o.id);
  if(b)courtyard(g,o,p,p.w,p.d,b.w,b.d);
  if(b&&!isNature&&!unfinished758(o)){
   fittedGroundContact736(g,p);
@@ -5439,7 +5444,16 @@ function buildLot(o){if(o.type==='parkingUnderground')return buildGridLot(o,vali
   parkPlate(g,x+dx*.063,1.98,z+dz*.063,.50,.39,angle,parkSignFace);
  }
  else if(type==='tree'){tree(g,0,0,1.1)}
- else if(type==='park'){bx(g,grassy,0,.11,0,w,.12,d,false);bx(g,concrete,0,.18,0,w*.15,.07,d);bx(g,concrete,0,.181,0,w,.07,d*.12);for(const x of [-1,1])for(const z of [-1,1]){tree(g,x*w*.33,z*d*.33,.95+(x*z+1)*.14);hedge(g,x*w*.3,z*d*.44,w*.32,.95,.65)}for(let z of [-d*.27,d*.27]){bx(g,timber,w*.12,.48,z,1.85,.1,.45);bx(g,timber,w*.12,.83,z-.20,1.85,.55,.07);for(let x of [-.65,.65])bx(g,frameMat,w*.12+x,.25,z,.07,.5,.36)}}
+ else if(type==='park'){
+  const play=playZones(w,d);
+  bx(g,grassy,0,.11,0,w,.12,d,false);bx(g,concrete,0,.18,0,w*.15,.07,d);bx(g,concrete,0,.181,0,w,.07,d*.12);
+  for(const x of [-1,1])for(const z of [-1,1]){
+   if(!insidePlay(play,x*w*.33,z*d*.33,2.4))tree(g,x*w*.33,z*d*.33,.95+(x*z+1)*.14);
+   if(!insidePlay(play,x*w*.3,z*d*.44,w*.16))hedge(g,x*w*.3,z*d*.44,w*.32,.95,.65);
+  }
+  for(const z of [-d*.27,d*.27])if(!insidePlay(play,w*.12,z,1.25))bench(g,w*.12,z,1.85);
+  if(play.length)parkSystem774().add(g,play,o.id);
+ }
  else if(type==='field'){bx(g,fieldMats[n%5],0,.11,0,w,.12,d,false);for(let x=-w*.43;x<w*.46;x+=3)bx(g,fieldMats[(n+1)%5],x,.175,0,1.1,.08,d*.90,false);bx(g,fieldPaths,0,.16,d*.47,w,.06,d*.07)}
  else if(type==='house'&&Math.min(W,D)>=5.5){
   const face=streetFacing(o),rot=Math.abs(Math.sin(face))>.5;
@@ -8905,6 +8919,7 @@ function animate(t){requestAnimationFrame(animate);let dt=Math.min(.05,Math.max(
   refreshSignals670(liveDt);updateStreetTraffic(liveDt,budget.cars);showTownTrips(liveDt,budget);
  }else if(firstFrameReady){if(tripWorldDirty)refreshTripWorld();syncResidentParking749();updateResidentCars749(dt);}
  if(firstFrameReady&&!document.hidden)updateWorks758(dt);
+ if(firstFrameReady&&!document.hidden&&playground774)playground774.update(state.clockRate?dt:0,state.minute,state.rain,mode==='street'?streetPos:target,mode==='street'||dist<350?(mobileRender?3:5):0,lotGroup);
  updateFarmhands756(!document.hidden&&firstFrameReady?dt:0);updateTrafficShade();if(frame%6===0)updateLamps();for(let a of animals){let u=t*.00025+a.phase;let x=a.x+Math.sin(u)*12,z=a.z+Math.cos(u*.8)*10;a.g.position.set(x,.12,z);a.g.rotation.y=u+Math.PI/2;a.g.visible=dist<900&&Math.hypot(x-target.x,z-target.z)<650}for(let b of birds){let u=t*.0003+b.i*.56;b.g.position.set(Math.cos(u)*100+b.i*9,20+Math.sin(u*1.8)*5+b.i*.5,Math.sin(u)*130);b.g.rotation.y=-u;b.left.rotation.z=Math.sin(t*.014+b.i)*.6;b.right.rotation.z=-b.left.rotation.z;b.g.visible=dist<1200}
  refreshRoadPreview();
  rainLines.visible=state.rain;if(state.rain){let p=mode==='street'?streetPos:target;for(let i=0;i<900;i++){let offset=i*6;let x=p.x+Math.sin(i*17.23)*170,z=p.z+Math.cos(i*11.13)*170,y=((i*2.79-t*.045)%115+115)%115;rainArr[offset]=x;rainArr[offset+1]=y;rainArr[offset+2]=z;rainArr[offset+3]=x+.35;rainArr[offset+4]=y-2;rainArr[offset+5]=z+.2}rainG.attributes.position.needsUpdate=true}

@@ -1,3 +1,4 @@
+import {townView831,startView831,validView831} from './startup-view831.js?v=831';
 import {roadPath as expressStreetPath830} from './town-trips.js?v=781';
 import {normalizeHighway830,highwayWidth830,highwayBoxes830,highwayPathBoxes830,planHighway830,planRamp830,addHighwayPlan830,removeHighway830,pickHighway830,snapHighwayAnchor830,highwayGraph830,highwayRoute830,highwayJourneyPose830,measurePath830} from './highway-network.js?v=830';
 import {createHighwayVisual830} from './highway-visual.js?v=830';
@@ -341,7 +342,8 @@ const mapMetre=n=>Math.floor(n+.5);
 const mapLotCenter=(n,size)=>mapMetre(n-size/2)+size/2;
 const streetPoint762=(x,z)=>({x:mapMetre(x),z:mapMetre(z)});
 const walkAnchor765=n=>Math.floor(n)+.5;
-const B=10000, SAVE='machikei-real-v1';
+const B=10000, SAVE='machikei-real-v1', VIEW831=SAVE+'-view831';
+let resetting831=false;
 let state={money:95000000,level:1,xp:0,mission:0,counts:{},lots:[],roads:[],date:1,night:false,rain:false,taxRate:1,version:1};
 let saved=false;try{const s=JSON.parse(localStorage.getItem(SAVE));if(s&&s.version===1){state=s;saved=true}}catch{}
 // Saved street centres and setbacks remain in place. New maps use a 10 m
@@ -379,6 +381,25 @@ const scene=new T.Scene();scene.background=new T.Color(0xb1c9d4);scene.fog=new T
 let renderer;try{renderer=new T.WebGLRenderer({canvas:$('#world'),antialias:true,powerPreference:'high-performance'});}catch{ $('#loading').innerHTML='<h2>3D表示に対応していません</h2><p>Safari・Chromeで開いてください。</p>';throw Error('WebGL unavailable')}
 renderer.setPixelRatio(Math.min(devicePixelRatio,mobileRender?1.2:1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.NeutralToneMapping;renderer.toneMappingExposure=1.02;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
 const camera=new T.PerspectiveCamera(47,1,.4,40000), target=new T.Vector3(0,0,0);let az=0,elev=TOP_VIEW751,dist=240,mode='orbit',moveMode=false,touchMapRotate=false,touchMapUI=matchMedia('(pointer: coarse)').matches,streetPos=new T.Vector3(0,1.8,36),heading=Math.PI;
+// Restore the view before constructing the scene, so initial road/lot work
+// and the first frame are centered on the saved town rather than (0,0).
+let storedView831=null;
+try{storedView831=JSON.parse(localStorage.getItem(VIEW831)||'null')}catch{}
+const initialView831=startView831(saved,storedView831||state.view831,state.lots,state.roads,B);
+target.set(initialView831.x,0,initialView831.z);az=initialView831.az;dist=initialView831.dist;
+let writtenView831=JSON.stringify(initialView831),viewWriteAt831=0;
+function persistView831(force=false){
+ if(resetting831||!firstFrameReady)return;
+ const now=performance.now();if(!force&&now-viewWriteAt831<1500)return;
+ viewWriteAt831=now;
+ // A street-level camera becomes an aerial view of that same location at launch.
+ const p=mode==='street'?streetPos:target;
+ const v=validView831({x:p.x,z:p.z,dist:mode==='street'?Math.min(dist,180):dist,az:mode==='street'?0:az},B);
+ if(!v)return;
+ state.view831=v;
+ const str=JSON.stringify(v);
+ if(str!==writtenView831){try{localStorage.setItem(VIEW831,str);writtenView831=str}catch{}}
+}
 const hemi=new T.HemisphereLight(0xd5e6f7,0x82887a,.86);scene.add(hemi);
 const sun=new T.DirectionalLight(0xffefdb,2.95);sun.position.set(-260,239,205);sun.castShadow=true;
 const shadowSize=mobileRender?1792:3584;sun.shadow.mapSize.set(shadowSize,shadowSize);sun.shadow.camera.left=-180;sun.shadow.camera.right=180;sun.shadow.camera.top=180;sun.shadow.camera.bottom=-180;sun.shadow.camera.far=1100;sun.shadow.bias=-.000083;sun.shadow.normalBias=.047;sun.shadow.radius=1.45;scene.add(sun,sun.target);
@@ -7340,7 +7361,7 @@ function openCoverage770(svc,lot=null){
 function closeCoverage770(){zoneMode=null;zoneLot770=null;paintCoverage770();showCatalog();}
 function refreshZones(){landDirty830=true;computeZones();updateWalkGeometry759();tripWorldDirty=true;paintCoverage770();pruneParcels830();}
 const moneyFmt=n=>'¥'+fmt(n);function toast(s){$('#toast').textContent=s;$('#toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('show'),2500)}
-function save(silent=true){try{localStorage.setItem(SAVE,JSON.stringify(state));if(!silent)toast('この端末に保存した')}catch{if(!silent)toast('保存できなかった')}}
+function save(silent=true){if(resetting831)return;persistView831(true);try{localStorage.setItem(SAVE,JSON.stringify(state));if(!silent)toast('この端末に保存した')}catch{if(!silent)toast('保存できなかった')}}
 // HUD preference stays separate from city saves and mission progress.
 const MISSION_PREF='machikei-mission-hidden';
 let missionHidden=false;try{missionHidden=localStorage.getItem(MISSION_PREF)==='1'}catch{}
@@ -8256,7 +8277,7 @@ function inspect(o){inspectedParcel830=null;if((o.type==='parkingGarage'||workTy
  }if(arcadeShop759(o)&&loadingStatus780(o))txt+='<br><span id="shopLoading780">'+loadingStatus780(o)+'</span>';if(o.layout?.basement778)txt+='<br><span id="hostBasement778">'+hostBasementSummary778(o)+'</span>';if(workTypes[o.type])txt+='<br><span id="workHud777">'+workHud777(o)+'</span>';if(covKey)txt+='<br>範囲の判定：'+profiles770[covKey].note;else if(defs[o.type][6]==='home'||defs[o.type][6]==='business'){for(let [k,[v]] of Object.entries(services)){
   const row=lotReach770(o,k),rule=profiles770[k];txt+='<br>'+v+'：'+(row?rule.mode==='drive'?(rule.fast&&row.cost>rule.fast?'管轄内・到着に時間（約':'管轄内（約')+Math.max(1,Math.ceil(row.cost/60))+'分）':'供給網に接続':'範囲外');
  }}const parkingNow=parkedCount749(o.id);if(c?.P||o.type==='parkingGarage'||o.type==='parkingLot'){const usable=townAccess.find(a=>a.o===o)?.bays.length||0;txt+='<br>駐車中 <span id="parkedNow">'+parkingNow+'</span> / 進入できる枠 '+fmt(usable)+'台';if(!usable)txt+='<br>駐車枠を道路か、道路につながる舗装に接してください';if(o.type==='parkingGarage'&&usable)txt+='<br><span id=garageUsage>'+garageFloorUsage754(o.id)+'</span>';}if(defs[o.type][6]==='home'&&parking749.unserved.has(o.id))txt+='<br>近隣で未確保の駐車枠 '+fmt(parking749.unserved.get(o.id))+'台';const flow=lotActivity.get(o.id)||describeLot(o);if(flow.jobs||o.job758&&['business','service'].includes(defs[o.type][6])){const staff=staffingReason784(o,staffingDistricts784(),flow);if(staff&&staff.kind!=='full')txt+='<br><b>従業員：</b>'+staff.text;}const prior=state.visitorDay==null?null:(state.lotVisitors?.[o.id]||0);if(education759[o.type]&&!unfinished758(o)){const school=citizenReport747().bySchool[o.id];if(school)txt+='<br>通学 '+fmt(school.enrolled)+' / 定員 '+fmt(school.seats)+'人'+(school.linked?'':'（道路未接続）');}if(facilityNotes759[o.type])txt+='<br>'+facilityNotes759[o.type];if(flow.floorArea)txt+='<br>延べ床面積 '+fmt(flow.floorArea)+'m²';txt+='<dl class="lot-activity"><div><dt>住んでいる人 / 定員</dt><dd>'+fmt(flow.residents||0)+' / '+fmt(flow.residentCapacity)+'人</dd></div><div><dt>働いている人 / 定員</dt><dd>'+fmt(flow.workers||0)+' / '+fmt(flow.jobs)+'人</dd></div><div><dt>来客（'+(prior==null?'集計前':'第'+fmt(state.visitorDay)+'日')+'）</dt><dd>'+(prior==null?'未集計':fmt(prior)+'人')+'</dd></div>'+(flow.visitCapacity?'<div><dt>来客受入目安 / 日</dt><dd>'+fmt(flow.visitCapacity)+'人</dd></div>':'')+'</dl>';$('#inspectdata').innerHTML=txt;bindContractor788(o);bindCompany790(o);if($('#cancelDemolition790'))$('#cancelDemolition790').onclick=()=>{delete o.demolition790;save();inspect(o);};}
-const modal=$('#modal'),modalSec=modal.querySelector('section'),helpMarkup=modalSec.innerHTML;function bindModal(){if(window.machiInstall&&$('#installapp'))$('#installapp').hidden=false;modalSec.querySelector('.close').onclick=()=>modal.hidden=true;let start=$('#start');if(start)start.onclick=()=>modal.hidden=true;let reset=$('#reset');if(reset)reset.onclick=()=>{if(confirm('今の街を消して、最初から始めますか？')){localStorage.removeItem(SAVE);localStorage.removeItem(legacyBackupKey773);location.reload()}}}
+const modal=$('#modal'),modalSec=modal.querySelector('section'),helpMarkup=modalSec.innerHTML;function bindModal(){if(window.machiInstall&&$('#installapp'))$('#installapp').hidden=false;modalSec.querySelector('.close').onclick=()=>modal.hidden=true;let start=$('#start');if(start)start.onclick=()=>modal.hidden=true;let reset=$('#reset');if(reset)reset.onclick=()=>{if(confirm('今の街を消して、最初から始めますか？')){resetting831=true;localStorage.removeItem(SAVE);localStorage.removeItem(VIEW831);localStorage.removeItem(legacyBackupKey773);location.reload()}}}
 function citizenReport747(){
  const rs=coverageStreets770;
  const card=state.lots.map(o=>{
@@ -8428,6 +8449,7 @@ $('#clock').onclick=()=>{
  };draw();
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
+addEventListener('pagehide',()=>save());
 function tickDay(){let m=metrics();state.money+=m.net;snapshotVisits();state.occupancy=nextActivity(state.lots,describeLot,roadConnection,state.occupancy);state.date++;updateBuildingGrowth758();updateUI();if(placingLot())updatePlacementUI();toast('日次収支 '+moneyFmt(m.net))}
 $('#claim').onclick=()=>{if($('#claim').disabled)return;let r=mission()[2];state.money+=r;state.mission++;state.level++;state.xp+=100;state.counts={};toast('レベル '+state.level+' にアップ！ 新しい建設施設を解放');showCatalog();updateUI()};
 $$('#categories button').forEach(b=>b.onclick=()=>{category=b.dataset.cat;cancelPlacement()});
@@ -8492,7 +8514,7 @@ function prepareShadows(t){
 // No new renderer or scene discrepancy for iOS. The shader is optional on slow devices.
 // Standard path keeps the existing warm-lit PBR renderer. On supported devices the
 // high quality pipeline adds view-dependent reflection and near-field light transport.
-let contactPass=null, contactPreference=null, contactProbe=0,contactGood=0,contactLimited=0;
+let contactPass=null, contactPreference=false,contactLimited=0;
 function getContactPass(){
  if(contactPass)return contactPass;
  if(!renderer.extensions.has('EXT_color_buffer_float'))return null;
@@ -8736,13 +8758,6 @@ function renderPremium(){
  return true;
 }
 
-function tryPremiumAutomatically(dt){
- if(contactPreference!==null||!firstFrameReady||motionRecent()||!renderer.extensions.has('EXT_color_buffer_float'))return;
- if(assetRunning>0||assetQueue.length||assetApply.length)return;
- if(contactProbe<24){if(dt<.026)contactGood++;contactProbe++;}
- if(contactProbe===24&&contactGood>19){contactPreference=true;qualityButton.classList.add('active');qualityButton.textContent='高画質';}
- if(contactProbe===24&&contactPreference===null)contactPreference=false;
-}
 let planarTarget=null,mirrorEye=null,wetDrawAt=-Infinity;
 const wetClip=new T.Plane(new T.Vector3(0,1,0),-.155);
 function renderWetStreet(t){
@@ -8867,7 +8882,7 @@ function syncMapMode748(){
  button.classList.toggle('active',on);button.setAttribute('aria-pressed',String(on));
 }
 function setMode(m){resetMapInput787();if(m==='street'&&(relocatingLot752||legacyPreview773))cancelPlacement();mode=m;moveMode=false;touchMapRotate=false;if(m==='orbit'){az=0;elev=TOP_VIEW751;}$('#orbit').classList.toggle('active',m==='orbit');$('#street').classList.toggle('active',m==='street');$('#pan').classList.remove('active');$('#streetcontrols').hidden=m!=='street';if(m==='street'){restorePlacementView();const clear=chooseStreet661(Math.round(target.x),Math.round(target.z)+5);streetPos.set(clear.x,1.8,clear.z);heading=Math.PI;elev=.78;selected=null;resetRoadDraft766();currentLayout=null;hovered=false;ghost.visible=false;showCatalog()}syncMapMode748();if(zoneMode)paintCoverage770();}
-$('#orbit').onclick=()=>setMode('orbit');$('#street').onclick=()=>setMode('street');$('#pan').onclick=()=>{const fromStreet=mode==='street';if(mode!=='orbit')setMode('orbit');if(touchMapUI&&touchExplore748()){if(!fromStreet)touchMapRotate=!touchMapRotate;}else moveMode=!moveMode;syncMapMode748();if(placingRoad())syncRoadProgress();if(placingLot())updatePlacementUI()};$('#plus').onclick=()=>dist=clamp(dist*.7,18,22000);$('#minus').onclick=()=>dist=clamp(dist*1.4,18,22000);$('#home').onclick=()=>{setMode('orbit');target.set(0,0,0);dist=240;elev=TOP_VIEW751;az=0;};$('#sun').onclick=()=>{state.minute=state.night?480:1200;refreshClock751(true);save();};$('#rain').onclick=()=>{state.rain=!state.rain;lighting();updateUI()};function lighting(){
+$('#orbit').onclick=()=>setMode('orbit');$('#street').onclick=()=>setMode('street');$('#pan').onclick=()=>{const fromStreet=mode==='street';if(mode!=='orbit')setMode('orbit');if(touchMapUI&&touchExplore748()){if(!fromStreet)touchMapRotate=!touchMapRotate;}else moveMode=!moveMode;syncMapMode748();if(placingRoad())syncRoadProgress();if(placingLot())updatePlacementUI()};$('#plus').onclick=()=>dist=clamp(dist*.7,18,22000);$('#minus').onclick=()=>dist=clamp(dist*1.4,18,22000);$('#home').onclick=()=>{setMode('orbit');const v=townView831(state.lots,state.roads,B);target.set(v.x,0,v.z);dist=v.dist;elev=TOP_VIEW751;az=0;persistView831(true);};$('#sun').onclick=()=>{state.minute=state.night?480:1200;refreshClock751(true);save();};$('#rain').onclick=()=>{state.rain=!state.rain;lighting();updateUI()};function lighting(){
  const night=state.night,rain=state.rain;
  scene.background.set(night?0x243142:rain?0x8798a3:0xaec4d1);scene.fog.color.copy(scene.background);
  hemi.color.set(night?0x99b7e5:rain?0xcbdbe5:0xc5ddff);hemi.groundColor.set(night?0x586274:0xa8aa94);
@@ -10223,7 +10238,7 @@ function animate(t){requestAnimationFrame(animate);let dt=Math.min(.05,Math.max(
  if(camera.position.distanceToSquared(lastCamera)>.00002||1-Math.abs(lastQuat.dot(camera.quaternion))>.00000002)lastCameraMotion=t;
  lastCamera.copy(camera.position);lastQuat.copy(camera.quaternion);
  prepareShadows(t);
- tryPremiumAutomatically(dt);drawCityFrame(dt);
+ drawCityFrame(dt);persistView831();
  if(!firstFrameReady){firstFrameReady=true;performance.mark('machi-first-frame');$('#loading').hidden=true;loadEnvironment();}
  frame++;if(firstFrameReady&&!motionRecent(t)){flushRoadVisual713(mobileRender?1:3);flushLots717(mobileRender?1:2);}pumpAssets(t);
 }

@@ -1,3 +1,4 @@
+import {CONTRACTOR_RADIUS,CONTRACTOR_INTERVAL,CONTRACTOR_KINDS,autoDemand,choicesFor,createObstacleIndex,findRoadParcel} from './contractor-auto.js?v=788';
 import {collectVoices785} from './resident-voices.js?v=785';
 import {storefrontWalk783} from './storefront-walk.js?v=783';
 import {gridShoulder783,fixStoredRoadGrid783,metricShoulder783} from './road-grid.js?v=783';
@@ -252,6 +253,7 @@ const defs={
  tree:['街路樹','🌳',1,50000,6,6,'nature'], park:['公園','🌿',1,450000,24,24,'nature'], field:['農地','▧',1,160000,30,40,'nature']
 };
 const facilityNotes759={
+ contractor:'半径20kmの道路沿いを民間開発。敷地情報で専門分野と自動建設を設定できます。',
  themePark:'観覧車・メリーゴーランド。10:00〜19:00。道路に近い側が正面。',
  bookShop776:'書籍・雑誌。10:00〜19:00。アーケード対象。',
  teaShop776:'茶葉・茶器。09:00〜18:00。アーケード対象。',
@@ -4908,6 +4910,46 @@ const siteOrange758=mat(0xe79425,.75),siteSteel758=mat(0x5b6572,.69,.13),
 const siteNet758=new T.MeshStandardMaterial({color:0x55797e,transparent:true,opacity:.78,roughness:.90,depthWrite:true});
 const buildNow758=()=>state.constructionClock758||0;
 const unfinished758=o=>!!o.job758&&o.job758.from===0;
+// Small site crew and crawler excavator: foundations, framing and finishing.
+const siteVest788=mat(0xefa73d,.85),siteHelmet788=mat(0xffd450,.66),siteWorkwear788=mat(0x334c62,.9),siteSkin788=mat(0xd2a17e,.9),siteTrack788=mat(0x32383a,.92);
+function siteCrew788(site,r,p){
+ const gx=r.x+r.w/2-p.w/2,gz=r.z+r.d/2-p.d/2;
+ const crew=[];
+ for(const side of [-1,1]){
+  const person=new T.Group(),arms=[];
+  person.position.set(gx+side*Math.min(r.w*.34,4),.15,gz+Math.min(r.d*.36,3));
+  for(const x of [-.11,.11]){
+   bx(person,siteWorkwear788,x,.43,0,.14,.74,.16,false);bx(person,siteTrack788,x,.09,.07,.18,.13,.29,false);
+  }
+  bx(person,siteVest788,0,1.02,0,.37,.58,.24,false);
+  bx(person,offWhite,0,.99,.132,.37,.07,.023,false);
+  mesh(ballGeo,siteSkin788,person,0,1.47,0,.24,.27,.23,false);
+  mesh(ballGeo,siteHelmet788,person,0,1.59,0,.30,.16,.30,false);
+  bx(person,siteHelmet788,0,1.54,.04,.33,.045,.36,false);
+  for(const x of [-.24,.24]){
+   const arm=new T.Group();arm.position.set(x,1.25,0);bx(arm,siteWorkwear788,0,-.22,.03,.13,.43,.13,false);bx(arm,siteSkin788,0,-.46,.04,.12,.15,.12,false);arm.rotation.z=x<0?-.16:.16;person.add(arm);arms.push(arm);
+  }
+  site.add(person);crew.push({person,arms,side});
+ }
+ let excavator=null;
+ if(r.w>=7&&r.d>=7){
+  const base=new T.Group(),upper=new T.Group(),boom=new T.Group(),stick=new T.Group();
+  base.position.set(gx+Math.min(r.w*.25,2),.16,gz-Math.min(r.d*.21,2));site.add(base);
+  for(const x of [-.68,.68]){
+   bx(base,siteTrack788,x,.30,0,.42,.58,2.4,false);
+   for(let j=0;j<6;j++)bx(base,siteSteel758,x,.59,-.99+j*.39,.43,.07,.065,false);
+  }
+  bx(base,siteSteel758,0,.55,0,1.5,.25,1.65,false);
+  upper.position.y=.68;base.add(upper);bx(upper,siteOrange758,0,.33,-.3,1.68,.64,1.68,false);
+  bx(upper,siteSteel758,-.43,1.03,.20,.68,.95,.82,false);bx(upper,siteOrange758,-.43,1.53,.20,.75,.12,.88,false);
+  boom.position.set(.40,.50,.38);upper.add(boom);
+  bx(boom,siteOrange758,0,.68,.60,.24,.22,1.7,false).rotation.x=-.84;
+  stick.position.set(0,1.28,1.14);boom.add(stick);bx(stick,siteOrange758,0,-.55,.27,.20,1.21,.20,false).rotation.x=-.43;
+  bx(stick,siteSteel758,0,-1.22,.57,.61,.29,.56,false);
+  excavator={base,upper,boom,stick};
+ }
+ return {crew,excavator};
+}
 function makeWorks758(root,o,p){
  const job=o.job758;if(!job)return;
  const site=new T.Group(),ground=new T.Group(),rise=new T.Group();site.name='工事現場';root.add(site);site.add(ground,rise);
@@ -4971,7 +5013,8 @@ function makeWorks758(root,o,p){
  const cable=bx(trolley,siteSteel758,0,-.5,0,.027,1,.027,false);
  bx(load,siteUncured758,0,0,0,Math.min(.96,main*.30),.235,.70,false);
  for(const grp of [ground,girders,finishing,crane,jib])batch(grp);
- works758.set(o.id,{root,site,o,rise,finishing,crane,jib,trolley,cable,load,mastH,height,main});
+ const {crew,excavator}=siteCrew788(site,r,p);
+ works758.set(o.id,{root,site,o,rise,finishing,crane,jib,trolley,cable,load,mastH,height,main,crew,excavator});
  poseWorks758(works758.get(o.id),siteProgress(job,buildNow758()));
 }
 function poseWorks758(v,q){
@@ -4983,6 +5026,11 @@ function poseWorks758(v,q){
  v.trolley.position.x=v.main*(.47+.23*Math.sin(q*9+.5));
  const hang=Math.max(.65,v.mastH-v.height*(.12+lift*.83)+Math.sin(q*17)*.62);
  v.cable.position.y=-hang*.5;v.cable.scale.y=hang;v.load.position.y=-hang;
+ for(const {person,arms,side} of v.crew||[]){
+  person.rotation.y=side*.75+Math.sin(q*17+side)*.4;
+  arms[0].rotation.x=-.32+.24*Math.sin(q*65+side);arms[1].rotation.x=-.20+.37*Math.cos(q*65+side);
+ }
+ if(v.excavator){const e=v.excavator;e.base.visible=q<.27&&!v.o.job758.from;e.upper.rotation.y=Math.sin(q*19)*.9;e.boom.rotation.x=.13*Math.sin(q*40);e.stick.rotation.x=.24+.36*Math.sin(q*42);}
 }
 let constructionHud758=0;
 function updateWorks758(dt){
@@ -5004,6 +5052,84 @@ function updateWorks758(dt){
   if(node&&o?.job758)node.textContent=buildingStatus758(o);
   constructionHud758=.23;
  }
+}
+const autoCompany788=o=>o?.type==='contractor'&&o.contractor788?.enabled===true;
+function contractorPlan788(type,w,d,turn){
+ const house=type==='house',parkingDepth=house?5:11;
+ let p=createLayout(w,d,'G');
+ p=paintRect(p,{x:0,z:0},{x:w-1,z:parkingDepth-1},'S');
+ p=paintRect(p,{x:1,z:parkingDepth},{x:w-2,z:d-2},'B');
+ // A 3m entrance remains in front, with a 6m manoeuvring aisle for business.
+ for(let x=1;x+3<=w-3;x+=3){
+  if(house&&x>4)break;
+  const bay={x:x+1.5,z:house?2.5:8.5,w:3,d:5,angle:0};
+  p=addParkingBay(p,bay)||p;
+ }
+ for(let k=0;k<turn;k++)p=rotateLayout(p);
+ return p;
+}
+function contractorDemand788(component){
+ return autoDemand(state.lots.filter(o=>roadConnection(o)===component).map(o=>{
+  const info=describeLot(o.job758?{...o,job758:null}:o),actual=state.occupancy?.[o.id]||{};
+  return {...info,residents:Math.min(info.residentCapacity,actual.residents||0),retail:arcadeType786(o.type)};
+ }));
+}
+let nextAutoCheck788=0;
+function updateContractors788(){
+ if(!state.clockRate||selected||!planner.hidden||!modal.hidden)return;
+ const now=buildNow758();if(now<nextAutoCheck788)return;nextAutoCheck788=now+6;
+ const companies=state.lots.filter(autoCompany788);
+ if(!companies.length)return;
+ const eligible=companies.filter(c=>!c.job758&&now>=(c.contractor788.next||0));
+ if(!eligible.length)return;
+ // Budget the search to a single company per check, so a dense city remains responsive.
+ const c=eligible.sort((a,b)=>(a.contractor788.next||0)-(b.contractor788.next||0)||a.id-b.id)[0],cfg=c.contractor788;
+ if(state.lots.some(o=>o.builtBy788===c.id&&o.job758)){cfg.next=now+24;return;}
+ const component=roadConnection(c);
+ if(component==null){cfg.status='道路未接続';cfg.next=now+48;return;}
+ const demand=contractorDemand788(component);
+ const choices=choicesFor(cfg.kind||'general',demand,state.level,defs);
+ if(!choices.length){cfg.status='需要待ち';cfg.next=now+60;return;}
+ const edges=roadEdges766().filter(e=>roadComponents.get(key(e[0].x,e[0].z))===component);
+ const boxes=[...state.lots,...[...walkMap759.values()].map(walkBounds)];
+ for(const r of roads.values())boxes.push(...roadFootprints762(r));
+ const blockers=createObstacleIndex(boxes);
+ let built=null;
+ // Maintain the demand ranking but alternate businesses of the same class.
+ const recent=state.lots.slice(-20).map(o=>o.type);
+ const ordered=choices.map((v,i)=>({...v,i,dup:recent.filter(t=>t===v.type).length}));
+ if(ordered[0]?.group==='retail'){
+  const retail=ordered.filter(v=>v.group==='retail').sort((a,b)=>a.dup-b.dup||a.i-b.i);
+  ordered.splice(0,retail.length,...retail);
+ }
+ for(const {type} of ordered.slice(0,8)){
+  const def=defs[type],w=def[4],d=def[5];
+  // Wider vacant frontages first; never claim more than the actual building needs.
+  const q=findRoadParcel({company:c,edges,obstacles:blockers,w,d,bound:B,offset:cfg.cursor||0,maxAttempts:1800});
+  if(!q||!free(q.x,q.z,q.w,q.d))continue;
+  const p=contractorPlan788(type,w,d,q.turn),b=boundsOf(p);
+  const auto=canGrow(type),floors=auto?(HOME_FLOORS[type]||defaultFloors[type]||1):defaultFloors[type]||1;
+  built=addLot(type,q.x,q.z,p.w,p.d,false,0,b?.w||0,b?.d||0,floors,p,'random',true,auto);
+  built.builtBy788=c.id;
+  cfg.status='工事開始：'+def[0];cfg.next=now+CONTRACTOR_INTERVAL;
+  cfg.cursor=0;
+  break;
+ }
+ if(!built){cfg.status='空き地を探索中';cfg.next=now+60;cfg.cursor=edges.length?((cfg.cursor||0)+Math.max(1,Math.floor(edges.length/5)))%edges.length:0;save();return;}
+ // Development is paid by private capital. No deduction from municipal funds.
+ refreshZones();updateUI();toast((CONTRACTOR_KINDS[cfg.kind]||CONTRACTOR_KINDS.general)+'：'+defs[built.type][0]+'の工事を開始');
+}
+function contractorInspect788(o){
+ const cfg=o.contractor788||{},kind=CONTRACTOR_KINDS[cfg.kind]?cfg.kind:'general';
+ const active=state.lots.filter(l=>l.builtBy788===o.id&&l.job758).length,complete=state.lots.filter(l=>l.builtBy788===o.id&&!l.job758).length;
+ const status=o.job758?'会社を建設中':!cfg.enabled?'停止中':active?'工事中':!closeRoad(o)?'道路未接続':cfg.status||'需要を確認中';
+ return '<div class="contractor788" style="border-top:1px solid #6e8885;margin:10px 0;padding:8px 0"><b>'+CONTRACTOR_KINDS[kind]+'</b><br>施工範囲：半径 '+(CONTRACTOR_RADIUS/1000)+'km<br>民間開発（市の建設費負担なし）<br>施工中 '+active+'件 / 完成 '+complete+'件<br>状況：'+status+'<br><label for="contractorKind788">専門分野</label> <select id="contractorKind788" style="max-width:100%;padding:7px;margin:4px 0;background:#27444b;color:white;border-radius:6px">'+Object.entries(CONTRACTOR_KINDS).map(([key,label])=>'<option value="'+key+'"'+(key===kind?' selected':'')+'>'+label+'</option>').join('')+'</select><br><button type="button" id="contractorToggle788" style="padding:9px;margin:5px 0">'+(cfg.enabled?'自動建設を停止':'自動建設を開始')+'</button><small style="display:block">停止しても着工済みの工事は完成します。</small></div>';
+}
+function bindContractor788(o){
+ if(o.type!=='contractor')return;
+ const change=patch=>{o.contractor788={kind:'general',enabled:false,...o.contractor788,...patch,next:buildNow758()};delete o.contractor788.status;save();inspect(o);};
+ $('#contractorKind788').onchange=e=>change({kind:e.target.value});
+ $('#contractorToggle788').onclick=()=>change({enabled:!o.contractor788?.enabled});
 }
 function buildingStatus758(o){
  const job=o.job758,q=siteProgress(job,buildNow758());
@@ -6354,6 +6480,7 @@ function addLot(type,x,z,w,d,seed=false,zone,bw,bd,floors,layout,design='',stagi
  if(design==='random')design=chooseExterior(state.lots,type,exteriorOptions757[exteriorGroup757(type)]?.map(v=>v[0]).filter(Boolean),x,z);
  if(exteriorType757(type,design)?.[0])o.exterior757=design;
  if(validLayout(layout,w,d))o.layout={...layout};
+ if(type==='contractor'&&!seed&&staging)o.contractor788={enabled:true,kind:'general',next:buildNow758()};
  if(type!=='themePark'&&staging&&o.layout&&(!natureType(type)||type==='parkingGarage')){
   const target=floorNumber751(floors,defaultFloors[type]||1);
   o.floors=firstFloors(type,target,auto);
@@ -7579,6 +7706,8 @@ function inspectRoad(r){inspectedLot=null;$('#coverageLot770').hidden=true;$('#i
 let lotActivity=new Map(),trafficBudget=streetBudget(0);
 function snapshotVisits(){state.lotVisitors={...state.arrivals};state.arrivals={};state.visitorDay=state.date;}
 function inspect(o){if((o.type==='parkingGarage'||workTypes[o.type]||o.layout?.basement778||arcadeShop759(o))&&tripWorldDirty&&firstFrameReady)refreshTripWorld();inspectedLot=o;const covKey=coverageKey770(o);$('#coverageLot770').hidden=!covKey;$('#inspectActions').hidden=false;$('#inspect').hidden=false;$('#inspectname').textContent=defs[o.type][0];let c=validLayout(o.layout,o.w,o.d)?useCounts(o.layout):null;let txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>敷地面積 '+fmt(o.w*o.d)+'m²<br>'+(c?'建築面積 '+fmt(c.B)+'m² / '+(o.floors||defaultFloors[o.type]||1)+'階<br>緑地 '+fmt(c.G)+'m²<br>駐車場 '+fmt(c.P)+'m²（'+parkingSpots(o.layout).length+'台）<br>農地 '+fmt(c.F)+'m²<br>舗装 '+fmt(c.S)+'m²<br>':(defaultFloors[o.type]?'建物 '+(o.bw||Math.round(o.w*.7))+'m × '+(o.bd||Math.round(o.d*.69))+'m / '+(o.floors||defaultFloors[o.type])+'階<br>':''))+'道路接続 '+(closeRoad(o)?'あり':'なし');if(o.type==='parkingGarage'&&c)txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>'+garageFloors(o.floors)+'階 ・ 収容 '+fmt(garageCapacity(o.layout,o.floors))+'台<br>各階 '+garageSpots(o.layout).length+'台（スロープ除く）<br>道路接続 '+(closeRoad(o)?'あり':'なし'); if(o.job758)txt+='<br><strong id="buildProgress758">'+buildingStatus758(o)+'</strong>';
+ if(o.type==='contractor')txt+=contractorInspect788(o);
+ if(o.builtBy788!=null)txt+='<br>民間開発：建設会社 '+(state.lots.some(l=>l.id===o.builtBy788)?'施工':'（施工会社は撤去済み）');
  if(canGrow(o.type)){
   const g=growthIssue784(o),[head,desc]=growthCardText784(o,g);
   txt+='<br><b>進化：'+head+'</b><br>'+desc+(g.goal&&o.floors<g.goal?' 目標 '+fmt(g.goal)+'階。':'');
@@ -7597,7 +7726,7 @@ function inspect(o){if((o.type==='parkingGarage'||workTypes[o.type]||o.layout?.b
  txt+='<br>駐車枠 '+fmt(info.bayArea)+'m²'+(garage?'<br>スロープ '+fmt(info.rampArea)+'m²・通路ほか '+fmt(info.extraArea)+'m²':info.laneArea!=null?'<br>車路 '+fmt(info.laneArea)+'m²・余り '+fmt(info.extraArea)+'m²':'<br>枠以外 '+fmt(info.extraArea)+'m²');
  }if(arcadeShop759(o)&&loadingStatus780(o))txt+='<br><span id="shopLoading780">'+loadingStatus780(o)+'</span>';if(o.layout?.basement778)txt+='<br><span id="hostBasement778">'+hostBasementSummary778(o)+'</span>';if(workTypes[o.type])txt+='<br><span id="workHud777">'+workHud777(o)+'</span>';if(covKey)txt+='<br>範囲の判定：'+profiles770[covKey].note;else if(defs[o.type][6]==='home'||defs[o.type][6]==='business'){for(let [k,[v]] of Object.entries(services)){
   const row=lotReach770(o,k),rule=profiles770[k];txt+='<br>'+v+'：'+(row?rule.mode==='drive'?(rule.fast&&row.cost>rule.fast?'管轄内・到着に時間（約':'管轄内（約')+Math.max(1,Math.ceil(row.cost/60))+'分）':'供給網に接続':'範囲外');
- }}const parkingNow=parkedCount749(o.id);if(c?.P||o.type==='parkingGarage'||o.type==='parkingLot'){const usable=townAccess.find(a=>a.o===o)?.bays.length||0;txt+='<br>駐車中 <span id="parkedNow">'+parkingNow+'</span> / 進入できる枠 '+fmt(usable)+'台';if(!usable)txt+='<br>駐車枠を道路か、道路につながる舗装に接してください';if(o.type==='parkingGarage'&&usable)txt+='<br><span id=garageUsage>'+garageFloorUsage754(o.id)+'</span>';}if(defs[o.type][6]==='home'&&parking749.unserved.has(o.id))txt+='<br>近隣で未確保の駐車枠 '+fmt(parking749.unserved.get(o.id))+'台';const flow=lotActivity.get(o.id)||describeLot(o);if(flow.jobs||o.job758&&['business','service'].includes(defs[o.type][6])){const staff=staffingReason784(o,staffingDistricts784(),flow);if(staff&&staff.kind!=='full')txt+='<br><b>従業員：</b>'+staff.text;}const prior=state.visitorDay==null?null:(state.lotVisitors?.[o.id]||0);if(education759[o.type]&&!unfinished758(o)){const school=citizenReport747().bySchool[o.id];if(school)txt+='<br>通学 '+fmt(school.enrolled)+' / 定員 '+fmt(school.seats)+'人'+(school.linked?'':'（道路未接続）');}if(facilityNotes759[o.type])txt+='<br>'+facilityNotes759[o.type];if(flow.floorArea)txt+='<br>延べ床面積 '+fmt(flow.floorArea)+'m²';txt+='<dl class="lot-activity"><div><dt>住んでいる人 / 定員</dt><dd>'+fmt(flow.residents||0)+' / '+fmt(flow.residentCapacity)+'人</dd></div><div><dt>働いている人 / 定員</dt><dd>'+fmt(flow.workers||0)+' / '+fmt(flow.jobs)+'人</dd></div><div><dt>来客（'+(prior==null?'集計前':'第'+fmt(state.visitorDay)+'日')+'）</dt><dd>'+(prior==null?'未集計':fmt(prior)+'人')+'</dd></div>'+(flow.visitCapacity?'<div><dt>来客受入目安 / 日</dt><dd>'+fmt(flow.visitCapacity)+'人</dd></div>':'')+'</dl>';$('#inspectdata').innerHTML=txt}
+ }}const parkingNow=parkedCount749(o.id);if(c?.P||o.type==='parkingGarage'||o.type==='parkingLot'){const usable=townAccess.find(a=>a.o===o)?.bays.length||0;txt+='<br>駐車中 <span id="parkedNow">'+parkingNow+'</span> / 進入できる枠 '+fmt(usable)+'台';if(!usable)txt+='<br>駐車枠を道路か、道路につながる舗装に接してください';if(o.type==='parkingGarage'&&usable)txt+='<br><span id=garageUsage>'+garageFloorUsage754(o.id)+'</span>';}if(defs[o.type][6]==='home'&&parking749.unserved.has(o.id))txt+='<br>近隣で未確保の駐車枠 '+fmt(parking749.unserved.get(o.id))+'台';const flow=lotActivity.get(o.id)||describeLot(o);if(flow.jobs||o.job758&&['business','service'].includes(defs[o.type][6])){const staff=staffingReason784(o,staffingDistricts784(),flow);if(staff&&staff.kind!=='full')txt+='<br><b>従業員：</b>'+staff.text;}const prior=state.visitorDay==null?null:(state.lotVisitors?.[o.id]||0);if(education759[o.type]&&!unfinished758(o)){const school=citizenReport747().bySchool[o.id];if(school)txt+='<br>通学 '+fmt(school.enrolled)+' / 定員 '+fmt(school.seats)+'人'+(school.linked?'':'（道路未接続）');}if(facilityNotes759[o.type])txt+='<br>'+facilityNotes759[o.type];if(flow.floorArea)txt+='<br>延べ床面積 '+fmt(flow.floorArea)+'m²';txt+='<dl class="lot-activity"><div><dt>住んでいる人 / 定員</dt><dd>'+fmt(flow.residents||0)+' / '+fmt(flow.residentCapacity)+'人</dd></div><div><dt>働いている人 / 定員</dt><dd>'+fmt(flow.workers||0)+' / '+fmt(flow.jobs)+'人</dd></div><div><dt>来客（'+(prior==null?'集計前':'第'+fmt(state.visitorDay)+'日')+'）</dt><dd>'+(prior==null?'未集計':fmt(prior)+'人')+'</dd></div>'+(flow.visitCapacity?'<div><dt>来客受入目安 / 日</dt><dd>'+fmt(flow.visitCapacity)+'人</dd></div>':'')+'</dl>';$('#inspectdata').innerHTML=txt;bindContractor788(o)}
 const modal=$('#modal'),modalSec=modal.querySelector('section'),helpMarkup=modalSec.innerHTML;function bindModal(){if(window.machiInstall&&$('#installapp'))$('#installapp').hidden=false;modalSec.querySelector('.close').onclick=()=>modal.hidden=true;let start=$('#start');if(start)start.onclick=()=>modal.hidden=true;let reset=$('#reset');if(reset)reset.onclick=()=>{if(confirm('今の街を消して、最初から始めますか？')){localStorage.removeItem(SAVE);localStorage.removeItem(legacyBackupKey773);location.reload()}}}
 function citizenReport747(){
  const rs=coverageStreets770;
@@ -9512,7 +9641,7 @@ function animate(t){requestAnimationFrame(animate);let dt=Math.min(.05,Math.max(
   const budget={...trafficBudget,cars:Math.ceil(trafficBudget.cars*(quiet?.27:busy?1:.68)),interval:trafficBudget.interval*(quiet?3:busy?.77:1)};
   refreshSignals670(liveDt);updateStreetTraffic(liveDt,budget.cars);showTownTrips(liveDt,budget);
  }else if(firstFrameReady){if(tripWorldDirty)refreshTripWorld();syncResidentParking749();updateResidentCars749(dt);}
- if(firstFrameReady&&!document.hidden){updateWorks758(dt);updateWorkFleet777(liveDt);}
+ if(firstFrameReady&&!document.hidden){updateWorks758(dt);updateWorkFleet777(liveDt);updateContractors788();}
  if(firstFrameReady&&!document.hidden&&playground774)playground774.update(state.clockRate?dt:0,state.minute,state.rain,mode==='street'?streetPos:target,mode==='street'||dist<350?(mobileRender?3:5):0,lotGroup);
  if(themeRender784&&firstFrameReady&&!document.hidden)themeRender784.update(liveDt,state.minute,mode==='street'?streetPos:target,lotGroup);
  updateFarmhands756(!document.hidden&&firstFrameReady?dt:0);updateTrafficShade();if(frame%6===0)updateLamps();for(let a of animals){let u=t*.00025+a.phase;let x=a.x+Math.sin(u)*12,z=a.z+Math.cos(u*.8)*10;a.g.position.set(x,.12,z);a.g.rotation.y=u+Math.PI/2;a.g.visible=dist<900&&Math.hypot(x-target.x,z-target.z)<650}for(let b of birds){let u=t*.0003+b.i*.56;b.g.position.set(Math.cos(u)*100+b.i*9,20+Math.sin(u*1.8)*5+b.i*.5,Math.sin(u)*130);b.g.rotation.y=-u;b.left.rotation.z=Math.sin(t*.014+b.i)*.6;b.right.rotation.z=-b.left.rotation.z;b.g.visible=dist<1200}

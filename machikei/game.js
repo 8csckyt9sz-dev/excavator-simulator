@@ -1,3 +1,4 @@
+import {ARCHITECTURE_VERSION,freshArchitecture840,NON_BUILDING840,createArchitecture840} from './architecture840.js?v=840';
 import {townView831,startView831,validView831} from './startup-view831.js?v=831';
 import {roadPath as expressStreetPath830} from './town-trips.js?v=781';
 import {normalizeHighway830,highwayWidth830,highwayBoxes830,highwayPathBoxes830,planHighway830,planRamp830,addHighwayPlan830,removeHighway830,pickHighway830,snapHighwayAnchor830,highwayGraph830,highwayRoute830,highwayJourneyPose830,measurePath830} from './highway-network.js?v=830';
@@ -3739,7 +3740,7 @@ function addLotVisual717(g){
  row.members.add(g);g.userData.range717=key;dirtyLotRange717(key);
 }
 function forgetLotVisual717(g){
- g?.traverse(o=>{if(o.userData.stackedWall751)o.geometry.dispose();});
+ g?.traverse(o=>{if(o.userData.stackedWall751)o.geometry.dispose();if(o.name==='architecture-840'&&o.isInstancedMesh)o.dispose();if(o.name==='840-sign')o.geometry.dispose();});
  const decal=g?.getObjectByName('fitted-shadow-736');
  if(decal)decal.geometry.dispose();
  const key=g?.userData.range717;if(!key)return;
@@ -5990,6 +5991,23 @@ function hostEntryVisual778(o,g,p){
  undergroundParkingVisual760(e,host,{w:ENTRY778,d:ENTRY778});
 }
 let themeRender784;
+let architectureRenderer840;
+const architectureLabels840=new Map();
+function freshRenderer840(){
+ return architectureRenderer840??=createArchitecture840(T,{boxGeometry:boxGeo,labelFor:type=>{if(!defs[type])return null;if(!architectureLabels840.has(type))architectureLabels840.set(type,makeLabel(defs[type][0],type==='parkingGarage'?'#315c75':'#354e52'));return architectureLabels840.get(type);},lightWindow:warmWindow});
+}
+function drawFreshLot840(g,o,p,b,rects,width,depth,frontX,frontZ,angle,floors){
+ const render=freshRenderer840();
+ if(b.rectangular)return render(g,o,width,depth,frontX,frontZ,angle,floors);
+ // Use the exact grid decomposition; each wing stays within the B cells.
+ const turned=Math.abs(Math.sin(angle))>.5;
+ for(const r of rects)render(g,o,turned?r.d:r.w,turned?r.w:r.d,r.x+r.w/2-p.w/2,r.z+r.d/2-p.d/2,angle,floors);
+}
+function garageFresh840(o,g,p){
+ const turn=p.garageTurn||0,sideways=turn%2===1,w=sideways?p.d:p.w,d=sideways?p.w:p.d;
+ const floors=garageFloors(o.floors),marks=garageMarks(w,d,p);
+ return freshRenderer840().garage(g,o,{w,d,turn,floors,marks,deckWidth:w-GARAGE_RAMP_W+DECK_LANE,rampWidth:RAMP_LANE,landing:RAMP_LANDING,step:GARAGE_FLOOR_H});
+}
 function buildGridLot(o,p=o.layout){
  const g=new T.Group(),n=o.id%6;g.position.set(o.x,0,o.z);g.userData.id=o.id;
  const isNature=['nature','parking'].includes(defs[o.type][6]),c=useCounts(p),b=boundsOf(p),rects=rectangles(p,'B'),edges=perimeter(p),glazed=['office','tower'].includes(o.type),home=o.type==='house';
@@ -6024,7 +6042,7 @@ function buildGridLot(o,p=o.layout){
    if(spot.angle===0){for(const s of [-1,1])bx(g,white,x+s*(spot.w/2-.045),.166,z,.09,.015,spot.d-.15,false);bx(g,white,x,.166,z-spot.d/2+.045,spot.w-.08,.015,.09,false)}
    else{for(const s of [-1,1])bx(g,white,x,.166,z+s*(spot.d/2-.045),spot.w-.15,.015,.09,false);bx(g,white,x-spot.w/2+.045,.166,z,.09,.015,spot.d-.08,false)}
  }
- if(o.type==='parkingGarage')garageVisual(o,g);
+ if(o.type==='parkingGarage'){if(freshArchitecture840(o))garageFresh840(o,g,p);else garageVisual(o,g);}
  if(o.type==='parkingLot')surfaceParkingDetail(g,o,p);
  if(!unfinished758(o)||p.autoExterior790==null){
   parcelProps(g,o,p,play);
@@ -6049,7 +6067,8 @@ function buildGridLot(o,p=o.layout){
   const h=home?floors*2.9+.30:o.type==='factory'?Math.max(6.5,floors*4.2):o.type==='fire'?Math.max(5.8,floors*3.4):floors*(glazed||multiHome(o.type)?3.1:3.8);
   const angle=streetFacing(o), turned=Math.abs(Math.sin(angle))>.5,width=turned?b.d:b.w,depth=turned?b.w:b.d;
   const frontX=b.x+b.w/2-p.w/2,frontZ=b.z+b.d/2-p.d/2;
-  if(facilityProfiles759[o.type]&&b.rectangular&&width>=4.2&&depth>=3.8)facilityBuilding759(g,o,width,depth,frontX,frontZ,angle,floors);
+  if(freshArchitecture840(o)&&!NON_BUILDING840.has(o.type))drawFreshLot840(g,o,p,b,rects,width,depth,frontX,frontZ,angle,floors);
+  else if(facilityProfiles759[o.type]&&b.rectangular&&width>=4.2&&depth>=3.8)facilityBuilding759(g,o,width,depth,frontX,frontZ,angle,floors);
   else if(b.rectangular&&width>=9&&depth>=8&&['highMansion','superMansion'].includes(o.type))tallHome759(g,o,width,depth,floors,frontX,frontZ,angle);
   else if(exterior757(o)&&floors>32||floors>(home?3:glazed||multiHome(o.type)?60:4))stackedLot751(g,o,p,edges,rects,h,h/floors);
   else if(exterior757(o)&&b.rectangular&&width>=7&&depth>=6&&floors<=32)masterBlock(g,o,width,depth,floors,frontX,frontZ,angle,'brick');
@@ -6104,7 +6123,7 @@ function buildGridLot(o,p=o.layout){
  batch(g);lotGroup.add(g);lotMeshes.set(o.id,g);buildings.set(o.id,o);applyAsset(()=>foldLotGeometry(g));renderer.shadowMap.needsUpdate=true;return g;
 }
 
-function buildLot(o){if(o.type==='themePark')return buildGridLot(o,validLayout(o.layout,o.w,o.d)?o.layout:createLayout(o.w,o.d,'S'));if(o.type==='parkingUnderground')return buildGridLot(o,validLayout(o.layout,o.w,o.d)?o.layout:createLayout(o.w,o.d,'S'));if(validLayout(o.layout,o.w,o.d))return buildGridLot(o);if(exterior757(o))return buildGridLot(o,legacyTripLayout(o));if(o.type==='parkingLot')return buildGridLot(o,parkingLayout(o.w,o.d));if(o.type!=='parkingGarage'&&floorNumber751(o.floors)>(o.type==='house'?3:['apartment','mansion','office','tower'].includes(o.type)?60:4))return buildGridLot(o,legacyTripLayout(o));let g=new T.Group();g.position.set(o.x,0,o.z);g.userData.id=o.id;const {w,d,type}=o,n=o.id%6;const W=Math.max(3,Math.min(w-.5,o.bw||w*.7)),D=Math.max(3,Math.min(d-.5,o.bd||d*.69));let base=wallMats[n];const isGreen=['tree','park','field'].includes(type);
+function buildLot(o){if(freshArchitecture840(o)&&!NON_BUILDING840.has(o.type)&&!validLayout(o.layout,o.w,o.d))return buildGridLot(o,legacyTripLayout(o));if(o.type==='themePark')return buildGridLot(o,validLayout(o.layout,o.w,o.d)?o.layout:createLayout(o.w,o.d,'S'));if(o.type==='parkingUnderground')return buildGridLot(o,validLayout(o.layout,o.w,o.d)?o.layout:createLayout(o.w,o.d,'S'));if(validLayout(o.layout,o.w,o.d))return buildGridLot(o);if(exterior757(o))return buildGridLot(o,legacyTripLayout(o));if(o.type==='parkingLot')return buildGridLot(o,parkingLayout(o.w,o.d));if(o.type!=='parkingGarage'&&floorNumber751(o.floors)>(o.type==='house'?3:['apartment','mansion','office','tower'].includes(o.type)?60:4))return buildGridLot(o,legacyTripLayout(o));let g=new T.Group();g.position.set(o.x,0,o.z);g.userData.id=o.id;const {w,d,type}=o,n=o.id%6;const W=Math.max(3,Math.min(w-.5,o.bw||w*.7)),D=Math.max(3,Math.min(d-.5,o.bd||d*.69));let base=wallMats[n];const isGreen=['tree','park','field'].includes(type);
  courtyard(g,o,null,w,d,W,D);streetCourt(g,o,w,d,W,D);
  if(!isGreen&&!['parkingLot','parkingGarage'].includes(type))grounding(g,0,0,Math.min(w-.1,W+2.0),Math.min(d-.1,D+2.0));
  bx(g,type==='parkingLot'?asphalt:isGreen||type==='house'?grassy:gravelmat,0,.015,0,w,.12,d,false);
@@ -6928,7 +6947,7 @@ function addLot(type,x,z,w,d,seed=false,zone,bw,bd,floors,layout,design='',stagi
   w=UNDERGROUND_WIDTH;d=UNDERGROUND_LENGTH;bw=bd=0;floors=1;
   layout={...createLayout(w,d,'G'),undergroundDepth760:parkingDepth(layout?.undergroundDepth760)};
  }
- let o={id:nextid++,type,x,z,w,d,bw,bd,floors,zone:zone||defs[type][7]||0};
+ let o={id:nextid++,type,x,z,w,d,bw,bd,floors,zone:zone||defs[type][7]||0,architectureVersion:ARCHITECTURE_VERSION};
  if(Number.isFinite(facing))o.facing769=facing;
  if(design==='random')design=chooseExterior(state.lots,type,exteriorOptions757[exteriorGroup757(type)]?.map(v=>v[0]).filter(Boolean),x,z);
  if(exteriorType757(type,design)?.[0])o.exterior757=design;

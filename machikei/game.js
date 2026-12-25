@@ -1,5 +1,5 @@
 import {companyRoles790,newPlaces790,newRetail790,ROAD_PHASE790,roadJobStep790} from './city-companies.js?v=790';
-import {findBlock,compileBlock,blockCorridors,validateBlock,mergeFrontages} from './block-development.js?v=790';
+import {findBlock,compileBlock,blockCorridors,validateBlock,mergeFrontages,baseRoadExists} from './block-development.js?v=791';
 import {developParcel} from './parcel-development.js?v=790';
 import {CONTRACTOR_RADIUS,CONTRACTOR_INTERVAL,CONTRACTOR_KINDS,autoDemand,choicesFor,createObstacleIndex,findRoadParcel} from './contractor-auto.js?v=790';
 import {collectVoices785} from './resident-voices.js?v=785';
@@ -5158,6 +5158,7 @@ function roadBlockObstacles790(exclude=null){
  return {land,street};
 }
 function blockStillValid790(job,c){
+ if(!baseRoadExists(job,roadEdges766()))return false;
  const {land,street}=roadBlockObstacles790(job);
  return validateBlock(job,c,B,createObstacleIndex(land),createObstacleIndex(street));
 }

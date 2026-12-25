@@ -66,7 +66,13 @@ export function findBlock({company,edges,lotBoxes,roadBoxes,bound=10000,serial=0
  }
  return null;
 }
+export function baseRoadExists(job,edges){
+ const a=job.points[0],b=job.points[3],axis=job.axis,cross=axis==='x'?'z':'x';
+ return mergeFrontages(edges).some(l=>l.axis===axis&&l.c===a[cross]&&l.lo<=Math.min(a[axis],b[axis])&&l.hi>=Math.max(a[axis],b[axis]));
+}
 export function compileBlock(job,roadMap,existing,settings){
+ const segments=existing.flatMap(e=>{const a=roadMap.get(e[0]),b=roadMap.get(e[1]);return a&&b?[[a,b,e[2],e[3]||W]]:[];});
+ if(!baseRoadExists(job,segments))return null;
  const roads=new Map(roadMap),nodes=new Map(),changed=new Set(),added=[],parts=[];let edges=existing,metres=0;
  for(let i=1;i<job.points.length;i++){
   const r=planRoadMetres(job.points[i-1],job.points[i],roads,edges,W,0,false);

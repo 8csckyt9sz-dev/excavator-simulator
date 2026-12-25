@@ -1,6 +1,7 @@
+import {buildSignalPlan842,signalColor842,signalStopMarker842,sampleSignalRoad842,compactSignalPath842} from './traffic-signals842.js?v=842';
 import {ARCHITECTURE_VERSION,freshArchitecture840,NON_BUILDING840,createArchitecture840,chooseArchitecture841} from './architecture840.js?v=841';
 import {townView831,startView831,validView831} from './startup-view831.js?v=831';
-import {roadPath as expressStreetPath830} from './town-trips.js?v=781';
+import {roadPath as expressStreetPath830} from './town-trips.js?v=842';
 import {normalizeHighway830,highwayWidth830,highwayBoxes830,highwayPathBoxes830,planHighway830,planRamp830,addHighwayPlan830,removeHighway830,pickHighway830,snapHighwayAnchor830,highwayGraph830,highwayRoute830,highwayJourneyPose830,measurePath830} from './highway-network.js?v=830';
 import {createHighwayVisual830} from './highway-visual.js?v=830';
 import {splineEdge830,roadCubic830,cubicSamples830,curvePose830,edgeLength830,snapRoad830,edgeParts830,intersectsBox830,planSpline830,splineConflict830} from './spline-roads.js?v=830';
@@ -16,7 +17,7 @@ import {gridShoulder783,fixStoredRoadGrid783,metricShoulder783} from './road-gri
 import {resizeBySpace} from './parcel-resize.js?v=782';
 import {turnDirection,turnPose,turnTheta} from './road-turn.js?v=781';
 import {ENTRY778,hostCanPark,edgeEntrance,setHostEntrance,invalidHostEntry,entryProxy,rotateHostEntry,reframeHostEntry,basementPlan,hostSpaces,hostBays} from './building-basement.js?v=778';
-import {workTypes,defaultFleetYard,fleetVisual,fleetSystem} from './work-fleet.js?v=830';
+import {workTypes,defaultFleetYard,fleetVisual,fleetSystem} from './work-fleet.js?v=842';
 import {parkCatalog,MAX_PLAY,parkBounds,hasParkPlan,parkCheck,parkItemAt,parkMark,parkSeed,parkInvalid,parkReframe,parkRotate,renderParkZones} from './park-plan.js?v=776';
 import {garageLayout,rotateGarage,garageCapacity,garageSpots,garageMarks,garageParking,garageAreas} from './garage-fit.js?v=775';
 import {THEME_W,THEME_D,themeHours,themeCapacity,createThemePark,themeGateWalk} from './theme-park.js?v=784';
@@ -31,7 +32,7 @@ import {profiles770,travel770,coverageGraph770} from './public-coverage.js?v=779
 import * as T from './vendor/three.module.js';
 import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,bayAtCell,selectBay,addParkingBay,removeParkingBay} from './layout.js?v=760';
 import {parkingLayout,fitSurfaceParking,rotateSurfaceParking,parkingAreaBreakdown,streetBudget,lotPeople,readActivity,migrateActivity,nextActivity,saveActivity,visitsForDay, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageRampCell} from './lot-activity.js?v=763';
-import {lotAccess,tripPaths,walkingRoute,routeLength,parkedCommute} from './town-trips.js?v=781';
+import {lotAccess,tripPaths,walkingRoute,routeLength,parkedCommute} from './town-trips.js?v=842';
 import {HOME_FLOORS,housingType,multiHome,unitBasedApartment,APARTMENT_DEFAULT_ROOMS,MAX_APARTMENT_ROOMS,cleanRooms,apartmentEnvelope} from './housing-types.js?v=759';
 import {canGrow,firstFloors,buildingJob,siteProgress,constructionPhase,chooseExterior,considerGrowth,growthReadiness784} from './site-growth.js?v=784';
 import {UNDERGROUND_WIDTH,UNDERGROUND_LENGTH,MIN_PARKING_DEPTH,MAX_PARKING_DEPTH,DEFAULT_PARKING_DEPTH,parkingDepth,parkingBasements,undergroundSpaces,undergroundGate,undergroundAccess} from './underground-parking.js?v=769';
@@ -6613,33 +6614,53 @@ function signalPhase670(r,axis){
  if(axis==='x')return t<13?0:t<15?1:2;
  return t>=16&&t<30?0:t>=30&&t<32?1:2;
 }
-function stopAtSignal670(a){
- if(!a.from||!a.to||!junctionSignals670.has(key(a.to.x,a.to.z)))return false;
- const axis=Math.abs(a.from.x-a.to.x)>=Math.abs(a.from.z-a.to.z)?'x':'z';
- return signalPhase670(a.to,axis)!==0;
+function signalOffset842(r){
+ return (Math.abs(Math.round(r.x/STEP)*3+Math.round(r.z/STEP)*5)%6)*.34;
 }
-function signalHead670(g,r,ax,corner,rw){
- const half=rw*.5-.43,ns=ax==='z',x=corner*half,z=(ns?-corner:corner)*half,rot=ns?(corner>0?0:Math.PI):(corner>0?Math.PI/2:-Math.PI/2);
- const pole=localBoxGroup(g,x,z,rot),metal=signalBody;
+function stopAtSignal670(a){
+ if(!a.from||!a.to)return false;
+ const item=junctionSignals670.get(key(a.to.x,a.to.z));if(!item)return false;
+ const approach=item.byFrom?.get(key(a.from.x,a.from.z));
+ if(approach)return signalColor842(item.plan,approach.group,roadClock670,signalOffset842(item.r))!==0;
+ return false;
+}
+function routeSignal842(from,to){return signalStopMarker842(junctionSignals670,from,to);}
+function markerRed842(marker){
+ if(!marker)return false;
+ const item=junctionSignals670.get(marker.toKey),a=item?.byFrom?.get(marker.fromKey);
+ return !!a&&signalColor842(item.plan,a.group,roadClock670,signalOffset842(item.r))!==0;
+}
+function signalHead670(g,r,a){
+ const pole=localBoxGroup(g,a.pole.x,a.pole.z,a.angle),metal=signalBody,span=a.reach,mid=span*.55;
  mesh(cylGeo,metal,pole,0,2.72,0,.154,5.44,.154,false);
- // Satin-gray bent arm and backing plate; three separate shrouded lenses.
- beam(pole,metal,[0,5.23,0],[-1.22,5.46,0],.087);
- beam(pole,metal,[-1.22,5.46,0],[-2.21,5.46,0],.081);
- bx(pole,frameMat,-1.93,5.26,0,1.04,.342,.216,false);
+ // Pole on the sidewalk; cantilever points IN toward actual inbound lanes.
+ beam(pole,metal,[0,5.23,0],[mid,5.46,0],.087);
+ beam(pole,metal,[mid,5.46,0],[span,5.46,0],.081);
+ bx(pole,frameMat,span,5.26,0,1.04,.342,.216,false);
  const lenses=[];
  for(let i=0;i<3;i++){
-  const u=-1.93+(i-1)*.292;
+  const u=span+(i-1)*.292;
   const lit=mesh(cylGeo,inactiveSignal670[i],pole,u,5.26,.127,.181,.045,.181,false);lit.rotation.x=Math.PI/2;
   bx(pole,frameMat,u,5.361,.167,.235,.058,.12,false);lenses.push(lit);
  }
- return {lenses,axis:ax,r,g,last:-1};
+ const line=a.line,stop=bx(g,roadPaint,line.x,.184,line.z,line.width,.021,.17,false);stop.rotation.y=line.heading;
+ stop.name='signal-stop-line-842';
+ return {lenses,axis:a.axis,group:a.group,r,g,last:-1};
+}
+function drawSignals842(g,r,k){
+ if(!r.signal790)return;
+ const plan=buildSignalPlan842(r,roadNeighbours760(r),{roadWidth,laneWidth,laneCount,canDrive});
+ if(!plan)return;
+ const heads=plan.approaches.map(a=>signalHead670(g,r,a));
+ const byFrom=new Map(plan.approaches.map(a=>[a.fromKey,a]));
+ junctionSignals670.set(k,{g,heads,plan,byFrom,r});
 }
 function refreshSignals670(dt){
  roadClock670+=dt;
  for(const [k,item] of junctionSignals670){
   if(!roads.has(k)||roadMeshes.get(k)!==item.g){junctionSignals670.delete(k);continue;}
   for(const h of item.heads){
-   const next=signalPhase670(h.r,h.axis);
+   const next=signalColor842(item.plan,h.group,roadClock670,signalOffset842(item.r));
    if(next!==h.last){h.last=next;for(let i=0;i<3;i++)h.lenses[i].material=i===next?signalLit670[i]:inactiveSignal670[i];}
   }
  }
@@ -6746,9 +6767,7 @@ function roadVisual(r){
   }
  }
  if(ns&&ew){
-  if(n&&s&&e&&w&&lanes>=4&&sw>.55){
-   junctionSignals670.set(k,{g,heads:[signalHead670(g,r,'z',1,rw),signalHead670(g,r,'z',-1,rw),signalHead670(g,r,'x',1,rw),signalHead670(g,r,'x',-1,rw)]});
-  }
+  drawSignals842(g,r,k);
   crossingDetails(g,aw,rw,n,s,e,w);bx(g,asphalt,0,.053,0,aw,.13,aw,false);for(let sg of [-1,1]){let cp=sg*Math.min(aw/2+1.0,6.4);for(let i=-aw/2+.45;i<aw/2;i+=1.05){if(sg===1?s:n)bx(g,roadPaint,i,.181,cp,.49,.016,1.8,false);if(sg===1?e:w)bx(g,roadPaint,cp,.181,i,1.8,.016,.49,false)}
   if(sw>=1&&aw<17){let side=sg*(aw/2+sw*.58);for(let b of [-1,1]){bx(g,roadYellow,side,.271,b*(aw/2+.57),.78,.04,.56,false);bx(g,roadYellow,b*(aw/2+.57),.271,side,.56,.04,.78,false)}}
 
@@ -6880,11 +6899,7 @@ function metricSplineVisual830(r){
   const radius=Math.max(...links.map(([q,e])=>(e[3]||roadWidth(r))/2));
   const mesh=new T.Mesh(new T.CircleGeometry(radius,48).rotateX(-Math.PI/2),asphalt);mesh.position.y=.088;mesh.receiveShadow=true;g.add(mesh);
  }
- if(r.signal790&&junction){const approaches=new Map();for(const [q,e] of links){
-  const f=e[0]===k,points=cubicSamples830(roadCubic830(f?r:q,f?q:r,e),f?0:1,.5,2),v=points[0],ax=Math.abs(v.dx)>=Math.abs(v.dz)?'x':'z',sign=Math.sign(ax==='x'?v.dx:v.dz);
-  approaches.set(ax+'|'+sign,[ax,sign]);}
-  const heads=[...approaches.values()].map(([ax,sign])=>signalHead670(g,r,ax,sign,roadWidth(r)));junctionSignals670.set(k,{g,heads});
- }
+ if(junction)drawSignals842(g,r,k);
  for(const a of splineFootprints830(r))clipWoods650(a.x,a.z,a.w/2,a.d/2);
  batch(g);roadGroup.add(g);roadMeshes.set(k,g);renderer.shadowMap.needsUpdate=true;
 }
@@ -6931,9 +6946,7 @@ function metricVisual760(r){
  }
  // A two-arm corner is a curve, not an intersection and needs no crosswalk.
  if(bend)renderBend764(g,r,bend,baseSide);
- if(r.signal790&&all.length>=3&&junctionArms762(all)){
-  const heads=all.map(a=>signalHead670(g,r,a.axis,a.sign,roadWidth(r)));junctionSignals670.set(k,{g,heads});
- }
+ if(all.length>=3&&junctionArms762(all))drawSignals842(g,r,k);
  if(!nearJunction&&arms.some(a=>a.len>=4)&&(r.light790||((Math.abs(r.x*13+r.z*17)%37)<6))){
   const along=arms[0].axis==='x',w=roadWidth(r);
   pole(g,along?0:w/2-.38,along?w/2-.38:0,!along);
@@ -9402,7 +9415,7 @@ function moveTraffic(a,dt,walk=false){
  if(!a.from||!a.to||!roads.has(key(a.from.x,a.from.z))||!roads.has(key(a.to.x,a.to.z))||(!walk&&!canDrive(a.from,a.to))){
   if(!startTraffic(a,a.idx||0,walk)){a.g.visible=false;return;}
  }
- const len=edgeLength830(a.from,a.to,edgePair830(a.from,a.to))||STEP,stop=.23;
+ const len=edgeLength830(a.from,a.to,edgePair830(a.from,a.to))||STEP,stop=routeSignal842(a.from,a.to)?.t??1;
  if(walk)a.t+=a.speed*dt/len;
  else{
   const behind=leaders692.get(a),gap=behind?vehicleGap692(a,behind.other,len,behind.extra):Infinity;
@@ -9655,7 +9668,7 @@ function releaseResidentCar756(obj){
 }
 const townTrips=[], reservedBays=new Set(), activityTickets=new Map(), residentCars749=[];
 const workFleet777=fleetSystem({scene,key,neighbors:r=>tripNeighbors(r).filter(n=>!n.walkOnly),allowed:canDrive,
- pose:flowingPose660,visual:k=>fleetVisual(k,{T,mat,bx,mesh,cylGeo,batch})});
+ pose:flowingPose660,signalFor:routeSignal842,signalRed:markerRed842,visual:k=>fleetVisual(k,{T,mat,bx,mesh,cylGeo,batch})});
 function workHud777(o){
  const u=workFleet777.counts(o.id);
  return u.total?'業務車両：待機 '+u.parked+'台 ・ 外出 '+(u.total-u.parked)+'台':'業務車両：道路から入れる駐車枠が必要';
@@ -10039,12 +10052,12 @@ function expressCommute830(base,origin,dest){
  const best=(from,to,ordinary)=>{
   const a=r.slice().sort((x,y)=>Math.hypot(x.street.x-from.road.x,x.street.z-from.road.z)-Math.hypot(y.street.x-from.road.x,y.street.z-from.road.z)).slice(0,2);
   const b=r.slice().sort((x,y)=>Math.hypot(x.street.x-to.road.x,x.street.z-to.road.z)-Math.hypot(y.street.x-to.road.x,y.street.z-to.road.z)).slice(0,2);
-  const roads=(path)=>{if(path.length===1)return [{x:path[0].x,z:path[0].z,y:.16,speed:6}];let pts=[];for(let i=0;i+1<path.length;i++)for(const t of [0,.25,.5,.75,1]){const p=flowingPose660(path[i-1],path[i],path[i+1],t,0);pts.push({x:p.x,z:p.z,y:.16,speed:6});}return pts;};
+  const roads=(path)=>path.length===1?[{x:path[0].x,z:path[0].z,y:.16,speed:6}]:sampleSignalRoad842(path,flowingPose660,routeSignal842,[0,.25,.5,.75,1],6);
   const time=pts=>pts.reduce((n,p,i)=>i?n+Math.hypot(p.x-pts[i-1].x,p.y-pts[i-1].y,p.z-pts[i-1].z)/(pts[i-1].speed||6):0,0);
   let winner=ordinary,cost=time(ordinary);
   for(const x of a){const p=expressStreetPath830(from.road,tripRoads.get(key(x.street.x,x.street.z)),tripNeighbors,canDrive);if(!p)continue;
    for(const y of b){const route=highwayRoute830(expressGraph830,x.id,y.id,0);if(!route)continue;const q=expressStreetPath830(tripRoads.get(key(y.street.x,y.street.z)),to.road,tripNeighbors,canDrive);if(!q)continue;
-    const candidate=[...from.local.slice().reverse(),from.curb,...roads(p),...route.path.map(v=>({...v,y:v.y+.13})),...roads(q),to.curb,...to.local].filter((v,i,a)=>!i||Math.hypot(v.x-a[i-1].x,v.z-a[i-1].z,v.y-a[i-1].y)>.02);
+    const candidate=compactSignalPath842([...from.local.slice().reverse(),from.curb,...roads(p),...route.path.map(v=>({...v,y:v.y+.13})),...roads(q),to.curb,...to.local]);
     const t=time(candidate);if(t+12<cost){winner=candidate;cost=t;}
    }
   }
@@ -10078,7 +10091,7 @@ function launchTrip(t){
     for(const entry of parking749.byHome.get(f.o.id).filter(v=>!residentOut749.has(v.bay.id)).slice(0,3)){
      for(const p of parkingOptions.slice(0,22)){
       if(tryRoutes--<=0)break outer;
-      const r=parkedCommute(f.walk,dest.walk,entry.bay,p,tripNeighbors,canDrive,BAY_MAX_WALK,flowingPose660);
+      const r=parkedCommute(f.walk,dest.walk,entry.bay,p,tripNeighbors,canDrive,BAY_MAX_WALK,flowingPose660,routeSignal842);
       if(r){from=f;path=expressCommute830(r,entry.bay,p);bay=p;origin=entry.bay;break outer;}
      }
     }
@@ -10128,6 +10141,7 @@ function advanceTrip(t,dt){
    }
    next();return;
   }
+  if(step.part==='drive'&&a.signal842&&t.travel<.00001&&markerRed842(a.signal842)){car.position.set(a.x,a.y,a.z);car.rotation.set(0,Math.atan2(b.x-a.x,b.z-a.z),0,'YXZ');car.visible=visible(a.x,a.z);return;}
   const len=Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);
   const speed=a.speed||step.speed,remaining=remainingTime*speed;
   if(t.travel+remaining>=len){remainingTime-=(len-t.travel)/speed;t.segment++;t.travel=0;continue;}

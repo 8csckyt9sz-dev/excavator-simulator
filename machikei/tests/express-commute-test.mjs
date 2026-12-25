@@ -1,3 +1,5 @@
+import {sampleSignalRoad842,compactSignalPath842} from '../traffic-signals842.js';
+const routeSignal842=()=>null;
 import fs from 'node:fs';import assert from 'node:assert/strict';
 import {normalizeHighway830,planHighway830,planRamp830,addHighwayPlan830,highwayGraph830,highwayRoute830} from '../highway-network.js';
 import {roadPath as expressStreetPath830} from '../town-trips.js';

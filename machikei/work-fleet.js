@@ -1,4 +1,5 @@
-import {roadPath} from './town-trips.js?v=767';
+import {sampleSignalRoad842,compactSignalPath842} from './traffic-signals842.js?v=842';
+import {roadPath} from './town-trips.js?v=842';
 import {paintRect,withBayMarks} from './layout.js?v=760';
 export const workTypes={
  contractor:['dump',2],warehouse:['delivery',2],factory:['delivery',1],
@@ -13,18 +14,16 @@ export function defaultFleetYard(type,p){
 }
 const range=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const rev=a=>a.slice().reverse();
-const compact=a=>a.filter((p,i)=>!i||Math.hypot(p.x-a[i-1].x,p.y-a[i-1].y,p.z-a[i-1].z)>.025);
-function buildRoadMotion(nodes,out,pose){
- for(let i=0;i<nodes.length-1;i++)for(const t of [0,.35,.72,1]){
-  const r=pose(nodes[i-1],nodes[i],nodes[i+1],t,0);out.push({x:r.x,y:.16,z:r.z});
- }
+const compact=a=>compactSignalPath842(a,.025);
+function buildRoadMotion(nodes,out,pose,signalFor){
+ out.push(...sampleSignalRoad842(nodes,pose,signalFor||(()=>null),[0,.35,.72,1]));
 }
-export function fleetTrip(from,to,neighbors,allowed,pose){
+export function fleetTrip(from,to,neighbors,allowed,pose,signalFor=null){
  if(!to||from.id===to.id&&to.id!=null)return null;
  const there=roadPath(from.road,to.road,neighbors,allowed),back=roadPath(to.road,from.road,neighbors,allowed);
  if(!there||!back||there.length<2||back.length<2)return null;
  const out=[...rev(from.local),from.curb],ret=[...rev(to.local||[]),to.curb];
- buildRoadMotion(there,out,pose);buildRoadMotion(back,ret,pose);
+ buildRoadMotion(there,out,pose,signalFor);buildRoadMotion(back,ret,pose,signalFor);
  out.push(to.curb,...(to.local||[]));ret.push(from.curb,...from.local);
  return {out:compact(out),back:compact(ret)};
 }
@@ -78,7 +77,7 @@ export function fleetVisual(kind,{T,mat,bx,mesh,cylGeo,batch}){
  batch(g);return g;
 }
 
-export function fleetSystem({visual,scene,pose,neighbors,allowed,key}){
+export function fleetSystem({visual,scene,pose,neighbors,allowed,key,signalFor=()=>null,signalRed=()=>false}){
  let roster=[],draws=new Map(),claimed=new Set(),hosts=new Map(),access=[],serial=0,tick=0;
  const pool=new Map();
  const recycle=g=>{g.removeFromParent();g.visible=false;const q=pool.get(g.name)??[];q.push(g);pool.set(g.name,q);};
@@ -120,7 +119,7 @@ export function fleetSystem({visual,scene,pose,neighbors,allowed,key}){
     const r=h.walk.road;dest={road:r,curb:h.walk.curb,local:[]};
    }
    if(!dest)continue;
-   const route=fleetTrip(v.b,dest,neighbors,allowed,pose);if(!route||route.out.length<3)continue;
+   const route=fleetTrip(v.b,dest,neighbors,allowed,pose,signalFor);if(!route||route.out.length<3)continue;
    if(dest.id)busy.add(dest.id);
    Object.assign(v,{dest,route,stage:1,seg:0,travel:0,at:0});return true;
   }
@@ -131,7 +130,7 @@ export function fleetSystem({visual,scene,pose,neighbors,allowed,key}){
    for(const h of far){
     const r=h.walk.road;if(key(a.x,a.z)===key(r.x,r.z))continue;
     // Turn on a connected road; no stopping in a drive lane.
-    const d={road:r,curb:{x:r.x,z:r.z,y:.16},local:[]},route=fleetTrip(v.b,d,neighbors,allowed,pose);
+    const d={road:r,curb:{x:r.x,z:r.z,y:.16},local:[]},route=fleetTrip(v.b,d,neighbors,allowed,pose,signalFor);
     if(route){Object.assign(v,{dest:d,route,stage:1,seg:0,travel:0,at:0});return true;}
    }
   }
@@ -155,6 +154,7 @@ export function fleetSystem({visual,scene,pose,neighbors,allowed,key}){
     }
     return;
    }
+   if(a.signal842&&v.travel<.00001&&signalRed(a.signal842)){v.pos=a;v.angle=Math.atan2(b.x-a.x,b.z-a.z);return;}
    const len=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
    if(step+v.travel>=len){step-=len-v.travel;v.seg++;v.travel=0;continue;}
    v.travel+=step;const t=v.travel/len;

@@ -20,8 +20,8 @@ export function autoDemand(rows){
 export function choicesFor(kind,demand,level,defs){
  const groups={
   housing:level>=4&&demand.housing>8?['mansion','danchi','apartment','house']:level>=2&&demand.housing>2?['apartment','house']:['house'],
-  retail:['shop','restaurant','produceShop','bakeryShop','pharmacy','petshop','butcherShop','fishShop','bookShop776','coffeeShop776'],
-  office:level>=4&&demand.office>8?['tower','office','factory']:['office','factory']
+  retail:['shop','supermarket790','salon790','laundry790','familyRestaurant790','restaurant','produceShop','bakeryShop','pharmacy','clinic790','petshop','butcherShop','fishShop','bookShop776','coffeeShop776','homeCenter790','clothesShop776','teaShop776','sweetsShop776','dryShop776','tofuShop776','deliShop776','gameShop','arcade'],
+  office:level>=4&&demand.office>8?['tower','office','hotel790','warehouse','factory','repair790']:['office','hotel790','warehouse','repair790','factory']
  };
  return Object.keys(groups).filter(k=>(kind==='general'||kind===k)&&demand[k]>.10)
   .sort((a,b)=>demand[b]-demand[a])

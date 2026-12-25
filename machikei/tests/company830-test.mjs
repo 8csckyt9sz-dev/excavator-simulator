@@ -5,13 +5,14 @@ import {findBlock,compileBlock,blockCorridors as legacyBlockCorridors,validateBl
 import {createObstacleIndex,CONTRACTOR_RADIUS} from '../contractor-auto.js';
 import {roadKey} from '../road-metre.js';
 import {findAlignedBlock,compileAlignedBlock,validateAlignedBlock} from '../land-subdivision810.js';
+import {cityDefault850,cityBarrierBoxes850,civicActive850,changeReview850,blockArea850,districtNeeds850} from '../civic-plans850.js';
 import {splineEdge830,edgeParts830,edgeLength830,curvePose830} from '../spline-roads.js';
 const src=fs.readFileSync('game.js','utf8');
 const code=src.slice(src.indexOf('const blockCorridors=j=>'),src.indexOf('function buildingStatus758('));
 let clock=100,nextid=10,roads=new Map(),edges=[],B=10000;
 const key=roadKey,buildNow758=()=>clock,walkMap759=new Map(),roadComponents=new Map();
 for(let x=0;x<=150;x+=10){const r={x,z:0,w:10,d:10,lanes:2,laneW:3,side:2};roads.set(key(x,0),r);roadComponents.set(key(x,0),1);if(x)edges.push([key(x-10,0),key(x,0),0,10]);}
-const state={clockRate:1,lots:[],roadJobs790:[],parcels830:[],minute:540,money:1000};
+const state={clockRate:1,lots:[],roadJobs790:[],parcels830:[],minute:540,money:1000,date:1,city850:cityDefault850(),civicPlans850:[]};
 const privateNow830=()=>clock,companyHours830=()=>state.minute>=480&&state.minute<1020,landAvailable830=p=>p.status==='available'||p.status==='sold',plotComponent830=()=>1,highwayObstacleBoxes830=()=>[],localBoxGroup=()=>({});
 const selected=null,planner={hidden:true},modal={hidden:true};let inspectedLot=null;const $=()=>({hidden:true}),document={activeElement:null};
 const roadConnection=o=>o.connected===false?null:1,closeRoad=o=>roadConnection(o)!==null,walkBounds=v=>v;
@@ -29,9 +30,20 @@ const save=()=>{},toast=()=>{},refreshZones=()=>{},updateUI=()=>{},inspect=()=>{
 const lotMeshes=new Map(),forgetLotVisual717=()=>{},free=()=>true;
 function connectRoadPlan760(plan){for(const n of plan.nodes){roads.set(key(n.x,n.z),n);roadComponents.set(key(n.x,n.z),1);}edges=plan.edges;}
 function create(type,x,z){const c={id:nextid++,type,x,z,w:20,d:20};state.lots.push(c);return c;}
+const districtSnapshot850=()=>districtNeeds850({population:100,housingCapacity:101,jobs:40});
+const plannedParcels850=()=>[];
+const syncCivicBadge850=()=>{};
+const maybeMergeProposal850=()=>{};
+const queueBlockProposal850=eval(src.slice(src.indexOf('function queueBlockProposal850'),src.indexOf('function maybeMergeProposal850'))+'\nqueueBlockProposal850');
 const {updateSpecialCompanies790:update,refreshElectricNetwork790:wire}=eval(code+'\n({updateSpecialCompanies790,refreshElectricNetwork790})');
 const paver=create('paving790',90,-18);update();assert.equal(state.roadJobs790.length,0,'paver cannot create roadbed');
-const civil=create('civil790',30,-18);clock+=20;update();assert.equal(state.roadJobs790.length,1);let job=state.roadJobs790[0];assert.equal(job.phase,'earth');assert.equal(job.aligned810,true);
+const civil=create('civil790',30,-18);clock+=20;update();
+assert.equal(state.roadJobs790.length,0,'civil proposal cannot start without approval');
+assert.equal(state.civicPlans850.length,1);assert.equal(state.civicPlans850[0].status,'pending');
+const pending=JSON.parse(JSON.stringify(state.civicPlans850));state.civicPlans850=pending;clock+=20;update();assert.equal(state.roadJobs790.length,0,'still waiting after reload');
+changeReview850(state.civicPlans850[0],'approved',clock,state.date);
+clock+=20;state.minute=22*60;update();assert.equal(state.roadJobs790.length,0,'authorized private road rests at night');
+state.minute=540;clock+=20;update();assert.equal(state.roadJobs790.length,1);let job=state.roadJobs790[0];assert.equal(job.phase,'earth');assert.equal(job.aligned810,true);
 const baseSize=roads.size;assert.equal(baseSize,16,'not a completed road');
 state.lots=state.lots.filter(o=>o!==paver);clock=job.due+20;state.minute=22*60;update();assert.equal(job.phase,'earth','private road construction rests at night');state.minute=540;update();assert.equal(job.phase,'base');assert.equal(roads.size,baseSize);
 clock+=60;update();assert.equal(job.phase,'base','wait for paver');

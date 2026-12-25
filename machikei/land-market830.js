@@ -96,7 +96,7 @@ export function chooseBuyer830(plots,choices,defs,recent=[],now=0,neighbors=[]){
      group==='retail'?same*1.85+family*.23+(['supermarket790','homeCenter790'].includes(type)?wide*.55:0):
        same*.55+family*.12;
    const score=Math.abs(Math.log(Math.max(.1,ratio)))+groupRanks.get(group)*.43+rank*.022+
-    repeats*(group==='housing'?.035:.11)+competitionCost+(idHash(p.id+type)%100)*.0003;
+    repeats*(group==='housing'?.035:.11)+competitionCost-(p.preferredGroup850===group?.55:0)+(idHash(p.id+type)%100)*.0003;
    candidate.push({p,type,group,turn,score});
   }
  }

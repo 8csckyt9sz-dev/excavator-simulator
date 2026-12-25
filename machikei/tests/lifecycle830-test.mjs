@@ -8,7 +8,7 @@ import {boundsOf,useCounts} from '../layout.js';
 const src=fs.readFileSync('game.js','utf8'),code=src.slice(src.indexOf('const autoCompany788='),src.indexOf('function contractorInspect788('));
 const defs={house:['戸建て','',1,1,12,16,'home'],apartment:['アパート','',2,1,24,28,'home'],contractor:['建設会社','',2,3,30,36,'business']};
 const newRetail790=new Set(),arcadeType786=()=>false,HOME_FLOORS={house:3,apartment:2},defaultFloors={house:2,apartment:2},canGrow=t=>t==='house'||t==='apartment';
-const c={id:1,type:'contractor',x:30,z:-20,w:30,d:30,contractor788:{enabled:false,kind:'housing',next:0}},state={clockRate:1,lots:[c],parcels830:[],plannedBlocks830:[],privateLandSales830:0,occupancy:{},level:3,money:999};
+const c={id:1,type:'contractor',x:30,z:-20,w:30,d:30,contractor788:{enabled:false,kind:'housing',next:0}},state={clockRate:1,lots:[c],parcels830:[],plannedBlocks830:[],privateLandSales830:0,civicPlans850:[{id:'approved',kind:'block',status:'started',completedDay:0,preferredGroup:'housing',area:{x:35,z:35,w:70,d:70}}],occupancy:{},level:3,money:999};
 let clock=100,minute=540,id=2;
 const selected=null,planner={hidden:true},modal={hidden:true},inspectedLot=null,$=()=>({hidden:true});
 const companyHours830=()=>minute>=480&&minute<1020,privateNow830=()=>clock;
@@ -24,7 +24,7 @@ const addLot=(type,x,z,w,d,_seed,_z,_bw,_bd,floors,layout,_style,_staging,_auto,
  const o={id:id++,type,x,z,w,d,layout,floors,facing769:facing,job758:{private830:priv}};state.lots.push(o);return o;
 };
 const {updateLandMarket830,updateContractors788,syncParcels830}=eval(code+'\n({updateLandMarket830,updateContractors788,syncParcels830})');
-updateLandMarket830();assert.ok(state.parcels830.length>=4,'contiguous planned plots');const sold=state.parcels830.find(p=>p.status==='sold');assert.ok(sold);assert.ok(state.privateLandSales830>0);
+updateLandMarket830();assert.ok(state.parcels830.length>=4,'contiguous planned plots');assert.ok(state.parcels830.every(p=>p.preferredGroup850==='housing'&&p.civicPlan850==='approved'),'approved neighborhood demand affects the actual surveyed parcels');const sold=state.parcels830.find(p=>p.status==='sold');assert.ok(sold);assert.ok(state.privateLandSales830>0);
 updateContractors788();assert.equal(state.lots.length,1,'no build until sale ready');
 clock=sold.readyAt+100;minute=22*60;updateContractors788();assert.equal(state.lots.length,1,'no private works at night');
 minute=9*60;updateContractors788();assert.equal(state.lots.length,2);assert.equal(c.contractor788.enabled,undefined);assert.equal(state.lots[1].parcel830,sold.id);assert.equal(state.lots[1].w,sold.w);assert.equal(state.lots[1].d,sold.d);assert.ok(state.lots[1].job758.private830);assert.equal(state.money,999);assert.equal(sold.status,'building');

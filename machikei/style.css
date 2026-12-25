@@ -295,3 +295,19 @@ footer{padding-left:max(7px,calc(var(--safe-l) + 5px));padding-right:max(7px,cal
 #belowCarveRow778 input{margin:3px 0;width:16px;height:16px;accent-color:#c9e7ec}
 
 #roadShape830:not([hidden]){display:flex;gap:4px;flex-wrap:wrap}#roadShape830 button{padding:6px 8px;font-size:12px}#roadShape830 .active{background:#cfe6ae;color:#1a3027}
+
+/* Municipal review: a compact overlay leaves the map visible during review. */
+.new-civic850{background:#ae672f!important;color:#fff6e4!important;font-weight:800}
+#civicReview850{position:absolute;z-index:38;left:12px;right:62px;bottom:calc(15px + env(safe-area-inset-bottom));padding:13px 11px;background:#162d34ee;border:1px solid #81beb9;border-radius:13px;box-shadow:0 4px 20px #0008;max-height:45vh;overflow:auto;touch-action:pan-y;font-size:13px}
+#civicReview850>strong{display:block;font-size:15px;padding-right:28px}
+#civicReview850>small{display:block;margin:6px 0;color:#cde8db}
+#civicReview850 details{padding:4px 0 7px}
+#civicReview850 summary{cursor:pointer;font-weight:700}
+#civicReview850 p{margin:6px 0}
+.review-close850{position:absolute;top:5px;right:6px;min-width:32px;min-height:32px;color:#fff;background:#314b51;border-radius:6px}
+.review-actions850{display:flex;gap:6px;flex-wrap:wrap}
+.review-actions850 button{flex:1 0 25%;min-height:35px;padding:6px;background:#426966;color:#fff;border-radius:7px}
+#civicApprove850{background:#28734d}
+#civicReject850{background:#815443}
+.civic-grid850{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:3px 7px;color:#e0edce}
+.review-civic850 #catalog,.review-civic850 #categories,.review-civic850 #mission{visibility:hidden}

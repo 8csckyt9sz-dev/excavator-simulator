@@ -5085,11 +5085,12 @@ function updateContractors788(){
  // Budget the search to a single company per check, so a dense city remains responsive.
  const c=eligible.sort((a,b)=>(a.contractor788.next||0)-(b.contractor788.next||0)||a.id-b.id)[0],cfg=c.contractor788;
  if(state.lots.some(o=>o.builtBy788===c.id&&o.job758)){cfg.next=now+24;return;}
+ const setStatus=v=>{if(cfg.status===v)return;cfg.status=v;if(inspectedLot===c&&!$('#inspect').hidden)inspect(c);};
  const component=roadConnection(c);
- if(component==null){cfg.status='道路未接続';cfg.next=now+48;return;}
+ if(component==null){setStatus('道路未接続');cfg.next=now+48;return;}
  const demand=contractorDemand788(component);
  const choices=choicesFor(cfg.kind||'general',demand,state.level,defs);
- if(!choices.length){cfg.status='需要待ち';cfg.next=now+60;return;}
+ if(!choices.length){setStatus('需要待ち');cfg.next=now+60;return;}
  const edges=roadEdges766().filter(e=>roadComponents.get(key(e[0].x,e[0].z))===component);
  const boxes=[...state.lots,...[...walkMap759.values()].map(walkBounds)];
  for(const r of roads.values())boxes.push(...roadFootprints762(r));
@@ -5103,10 +5104,18 @@ function updateContractors788(){
   ordered.splice(0,retail.length,...retail);
  }
  for(const {type} of ordered.slice(0,8)){
-  const def=defs[type],w=def[4],d=def[5];
-  // Wider vacant frontages first; never claim more than the actual building needs.
-  const q=findRoadParcel({company:c,edges,obstacles:blockers,w,d,bound:B,offset:cfg.cursor||0,maxAttempts:1800});
-  if(!q||!free(q.x,q.z,q.w,q.d))continue;
+  const def=defs[type],baseW=def[4],baseD=def[5],house=type==='house';
+  // Private surveyors choose a frontage and depth that suit this vacant site.
+  // Alternate between compact, regular and deeper plots to avoid identical blocks.
+  const variations=[[baseW,baseD],[baseW+3,baseD+5],[Math.max(house?11:14,baseW-3),Math.max(house?14:18,baseD-4)]];
+  const order=(c.id+state.lots.length)%variations.length;
+  const profiles=[variations[order],variations[(order+1)%3],variations[(order+2)%3]];
+  let q=null,w=baseW,d=baseD;
+  for(const [ww,dd] of profiles){
+   const candidate=findRoadParcel({company:c,edges,obstacles:blockers,w:ww,d:dd,bound:B,offset:cfg.cursor||0,maxAttempts:900});
+   if(candidate&&free(candidate.x,candidate.z,candidate.w,candidate.d)){q=candidate;w=ww;d=dd;break;}
+  }
+  if(!q)continue;
   const p=contractorPlan788(type,w,d,q.turn),b=boundsOf(p);
   const auto=canGrow(type),floors=auto?(HOME_FLOORS[type]||defaultFloors[type]||1):defaultFloors[type]||1;
   built=addLot(type,q.x,q.z,p.w,p.d,false,0,b?.w||0,b?.d||0,floors,p,'random',true,auto);
@@ -5115,7 +5124,7 @@ function updateContractors788(){
   cfg.cursor=0;
   break;
  }
- if(!built){cfg.status='空き地を探索中';cfg.next=now+60;cfg.cursor=edges.length?((cfg.cursor||0)+Math.max(1,Math.floor(edges.length/5)))%edges.length:0;save();return;}
+ if(!built){setStatus('空き地を探索中');cfg.next=now+60;cfg.cursor=edges.length?((cfg.cursor||0)+Math.max(1,Math.floor(edges.length/5)))%edges.length:0;save();return;}
  // Development is paid by private capital. No deduction from municipal funds.
  refreshZones();updateUI();toast((CONTRACTOR_KINDS[cfg.kind]||CONTRACTOR_KINDS.general)+'：'+defs[built.type][0]+'の工事を開始');
 }

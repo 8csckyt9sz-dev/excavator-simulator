@@ -41,23 +41,64 @@ export function quoteLand830(plot,group){
  const rate=group==='housing'?13500:group==='retail'?24000:19000;
  return Math.round((plot.w*plot.d)*rate/1000)*1000;
 }
-export function chooseBuyer830(plots,choices,defs,recent=[],now=0){
+// Nearby competition uses all completed structures and all already purchased
+// sites, not the last 24 citywide buildings. Spatial buckets keep this local.
+const competitionFamily841=type=>({
+ shop:'food-market',supermarket790:'food-market',produceShop:'fresh-food',fishShop:'fresh-food',butcherShop:'fresh-food',tofuShop776:'fresh-food',
+ deliShop776:'fresh-food',bakeryShop:'snacks',sweetsShop776:'snacks',teaShop776:'snacks',
+ restaurant:'dining',familyRestaurant790:'dining',coffeeShop776:'dining',gameShop:'games',arcade:'games',
+ clinic790:'health',pharmacy:'health',office:'offices',tower:'offices',hotel790:'lodging',warehouse:'industry',factory:'industry',repair790:'industry'
+})[type]||type;
+function localCompetition841(plots,neighbors){
+ const size=240,bins=new Map();
+ for(const n of neighbors){
+  const type=n.type||n.buildingType;
+  if(!type||n.demolition790||!Number.isFinite(n.x)||!Number.isFinite(n.z))continue;
+  const key=Math.floor(n.x/size)+','+Math.floor(n.z/size);
+  if(!bins.has(key))bins.set(key,[]);bins.get(key).push({...n,type});
+ }
+ const byPlot=new Map();
+ for(const p of plots){
+  const exact=new Map(),family=new Map(),wideExact=new Map();
+  const x=Math.floor(p.x/size),z=Math.floor(p.z/size);
+  for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++)for(const n of bins.get((x+i)+','+(z+j))||[]){
+   // Use edge-to-edge distance, so adjacent large lots count as neighbors.
+   const d=Math.hypot(Math.max(0,Math.abs(p.x-n.x)-(p.w+(n.w||0))/2),Math.max(0,Math.abs(p.z-n.z)-(p.d+(n.d||0))/2));
+   if(d>560)continue;
+   const narrow=Math.max(0,1-d/250),wide=Math.max(0,1-d/560),f=competitionFamily841(n.type);
+   exact.set(n.type,(exact.get(n.type)||0)+narrow+(d<60?.7:0));
+   wideExact.set(n.type,(wideExact.get(n.type)||0)+wide);
+   family.set(f,(family.get(f)||0)+narrow);
+  }
+  byPlot.set(p.id,{exact,family,wideExact});
+ }
+ return byPlot;
+}
+export function chooseBuyer830(plots,choices,defs,recent=[],now=0,neighbors=[]){
  const distinct=new Map();for(const c of choices)if(!distinct.has(c.type))distinct.set(c.type,c);
- const candidate=[];
- let rank=0;
- for(const {type,group} of distinct.values()){
+ const candidate=[],groupRanks=new Map(),typeRanks=new Map(),competition=localCompetition841(plots.filter(p=>p.status==='available'),neighbors);
+ for(const {type,group:rawGroup} of distinct.values()){
   const def=defs[type];if(!def)continue;
+  const group=rawGroup||typeClass(type,defs);
+  if(!groupRanks.has(group))groupRanks.set(group,groupRanks.size);
+  const rank=typeRanks.get(group)||0;typeRanks.set(group,rank+1);
   const repeats=recent.filter(t=>t===type).length;
   for(const p of plots){
    if(p.status!=='available')continue;
    const turn=plotFront830(p,type,defs);if(turn===null)continue;
-   const size=plotDimensions830(p,turn),area=size.w*size.d,reference=def[4]*def[5];
-   const ratio=area/reference;
-   // Prefer the correct scale of parcel, never cram a major building onto a tiny lot.
-   const score=Math.abs(Math.log(Math.max(.1,ratio)))+rank*.11+repeats*.19+(idHash(p.id+type)%100)*.0003;
-   candidate.push({p,type,group:group||typeClass(type,defs),turn,score});
+   const size=plotDimensions830(p,turn),area=size.w*size.d,reference=def[4]*def[5],ratio=area/reference;
+   const local=competition.get(p.id),same=local?.exact.get(type)||0,family=local?.family.get(competitionFamily841(type))||0,
+    wide=local?.wideExact.get(type)||0;
+   // Detached housing naturally clusters, as do offices and industrial
+   // districts. Retail duplicates, on the other hand, cannibalize the local
+   // catchment. Prefer complementary shops without hard-blocking lawful fits.
+   let competitionCost=group==='housing'?(type==='house'?.07:.20)*Math.min(5,same):
+     group==='retail'?same*1.85+family*.23+(['supermarket790','homeCenter790'].includes(type)?wide*.55:0):
+       same*.55+family*.12;
+   const score=Math.abs(Math.log(Math.max(.1,ratio)))+groupRanks.get(group)*.43+rank*.022+
+    repeats*(group==='housing'?.035:.11)+competitionCost+(idHash(p.id+type)%100)*.0003;
+   candidate.push({p,type,group,turn,score});
   }
-  rank++;
  }
  candidate.sort((a,b)=>a.score-b.score||String(a.p.id).localeCompare(String(b.p.id)));
  const c=candidate[0];if(!c)return null;

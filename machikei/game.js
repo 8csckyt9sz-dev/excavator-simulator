@@ -1,11 +1,11 @@
-import {ARCHITECTURE_VERSION,freshArchitecture840,NON_BUILDING840,createArchitecture840} from './architecture840.js?v=840';
+import {ARCHITECTURE_VERSION,freshArchitecture840,NON_BUILDING840,createArchitecture840,chooseArchitecture841} from './architecture840.js?v=841';
 import {townView831,startView831,validView831} from './startup-view831.js?v=831';
 import {roadPath as expressStreetPath830} from './town-trips.js?v=781';
 import {normalizeHighway830,highwayWidth830,highwayBoxes830,highwayPathBoxes830,planHighway830,planRamp830,addHighwayPlan830,removeHighway830,pickHighway830,snapHighwayAnchor830,highwayGraph830,highwayRoute830,highwayJourneyPose830,measurePath830} from './highway-network.js?v=830';
 import {createHighwayVisual830} from './highway-visual.js?v=830';
 import {splineEdge830,roadCubic830,cubicSamples830,curvePose830,edgeLength830,snapRoad830,edgeParts830,intersectsBox830,planSpline830,splineConflict830} from './spline-roads.js?v=830';
 import {closedBlocks,subdivideBlock,findAlignedBlock,compileAlignedBlock,validateAlignedBlock} from './land-subdivision810.js?v=830';
-import {chooseBuyer830,makePurchasedLayout830,facingFor830,quoteLand830,LAND_BUY_INTERVAL830,nextMoveIn830} from './land-market830.js?v=830';
+import {chooseBuyer830,makePurchasedLayout830,facingFor830,quoteLand830,LAND_BUY_INTERVAL830,nextMoveIn830} from './land-market830.js?v=841';
 import {companyRoles790,newPlaces790,newRetail790,ROAD_PHASE790,roadJobStep790} from './city-companies.js?v=790';
 import {findBlock,compileBlock,blockCorridors as legacyBlockCorridors,validateBlock,mergeFrontages,baseRoadExists} from './block-development.js?v=830';
 import {developParcel} from './parcel-development.js?v=790';
@@ -5213,7 +5213,8 @@ function updateLandMarket830(){
   if(pending.length>=Math.max(1,builders.length))continue;
   const vacant=state.parcels830.filter(p=>p.status==='available'&&plotComponent830(p)===component&&builders.some(c=>Math.hypot(p.x-c.x,p.z-c.z)<=CONTRACTOR_RADIUS));
   const demand=contractorDemand788(component),choices=choicesFor('general',demand,state.level,defs).filter(v=>builders.some(c=>(c.contractor788?.kind||'general')==='general'||(c.contractor788?.kind||'general')===v.group));
-  const buyer=chooseBuyer830(vacant,choices,defs,state.lots.slice(-24).map(o=>o.type),now);
+  const reserved=state.parcels830.filter(p=>p.status==='sold'&&p.buildingType).map(p=>({...p,type:p.buildingType}));
+  const buyer=chooseBuyer830(vacant,choices,defs,state.lots.slice(-24).map(o=>o.type),now,[...state.lots,...reserved]);
   if(!buyer)continue;
   const p=state.parcels830.find(v=>v.id===buyer.id);Object.assign(p,buyer);
   state.privateLandSales830+=buyer.price;state.nextSale830=now+LAND_BUY_INTERVAL830;sold=true;
@@ -6949,8 +6950,9 @@ function addLot(type,x,z,w,d,seed=false,zone,bw,bd,floors,layout,design='',stagi
  }
  let o={id:nextid++,type,x,z,w,d,bw,bd,floors,zone:zone||defs[type][7]||0,architectureVersion:ARCHITECTURE_VERSION};
  if(Number.isFinite(facing))o.facing769=facing;
- if(design==='random')design=chooseExterior(state.lots,type,exteriorOptions757[exteriorGroup757(type)]?.map(v=>v[0]).filter(Boolean),x,z);
+ if(design==='random')design='';
  if(exteriorType757(type,design)?.[0])o.exterior757=design;
+ if(!NON_BUILDING840.has(type)||type==='parkingGarage')o.architectureChoice841=chooseArchitecture841(o,state.lots);
  if(validLayout(layout,w,d))o.layout={...layout};
  if(type==='contractor')o.contractor788={kind:'general',next:privateNow830()};
  if(type!=='themePark'&&staging&&o.layout&&(!natureType(type)||type==='parkingGarage')){

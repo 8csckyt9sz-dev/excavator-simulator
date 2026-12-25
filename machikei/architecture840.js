@@ -33,8 +33,37 @@ const signalColors={shop:0x376d60,supermarket790:0x376744,postOffice:0xa74239,po
 function hash840(n){n=Math.imul(n^n>>>16,0x45d9f3b);n=Math.imul(n^n>>>16,0x45d9f3b);return (n^n>>>16)>>>0;}
 export function architectureProfile840(o){
  const role=roleOf(o.type),id=Number.isFinite(o.id)?o.id:0;
+ const chosen=o.architectureChoice841;
+ if(chosen&&chosen.design===(o.exterior757||'')&&Number.isInteger(chosen.style)&&chosen.style>=0&&chosen.style<palettes.length&&Number.isInteger(chosen.variant)&&chosen.variant>=0&&chosen.variant<4)return {role,style:chosen.style,variant:chosen.variant};
  const explicit={brick:6,gray:1,glass:3,terrace:5}[o.exterior757],style=explicit??hash840(id+53)%palettes.length,variant=o.exterior757==='terrace'?2:o.exterior757==='glass'?0:o.exterior757==='brick'&&role==='office'?2:(id+hash840(Math.floor(id/4)+71))%4;
  return {role,style,variant};
+}
+// A fixed design token is chosen only when the new address is built. Existing
+// v8.4 saves without the token retain their original id-derived model.
+export function chooseArchitecture841(o,lots=[]){
+ const old=architectureProfile840(o),design=o.exterior757||'';
+ if(design)return {style:old.style,variant:old.variant,design};
+ const role=old.role,close=[];
+ const radius=role==='house'?105:145;
+ for(const a of lots){
+  if(!freshArchitecture840(a)||a.id===o.id||a.demolition790)continue;
+  if(roleOf(a.type)!==role)continue;
+  const distance=Math.hypot(a.x-o.x,a.z-o.z);
+  if(!Number.isFinite(distance)||distance>radius)continue;
+  const q=architectureProfile840(a);
+  close.push({q,weight:1-Math.min(.94,distance/radius),adjacent:distance<Math.max(35,(Math.max(a.w||0,a.d||0)+Math.max(o.w||0,o.d||0))/2+10)});
+ }
+ let best=null,bestScore=Infinity;
+ for(let v=0;v<4;v++)for(let style=0;style<palettes.length;style++){
+  let score=(hash840((o.id||0)*131+v*37+style*13)%1000)/10000;
+  for(const {q,weight,adjacent} of close){
+   if(q.variant===v)score+=weight*2.1+(adjacent?1.8:0);
+   if(q.style===style)score+=weight*.92+(adjacent?.5:0);
+   if(q.variant===v&&q.style===style)score+=weight*8+(adjacent?5:0);
+  }
+  if(score<bestScore){bestScore=score;best={style,variant:v,design};}
+ }
+ return best;
 }
 export function createArchitecture840(T,{boxGeometry, labelFor, lightWindow}={}){
  const cube=boxGeometry||new T.BoxGeometry(1,1,1);

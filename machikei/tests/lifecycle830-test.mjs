@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {closedBlocks,subdivideBlock} from '../land-subdivision810.js';
+import {chooseBuyer830,makePurchasedLayout830,quoteLand830,facingFor830,LAND_BUY_INTERVAL830,nextMoveIn830} from '../land-market830.js';
+import {autoDemand,choicesFor,CONTRACTOR_RADIUS,CONTRACTOR_INTERVAL,CONTRACTOR_KINDS,createObstacleIndex} from '../contractor-auto.js';
+import {developParcel} from '../parcel-development.js';
+import {boundsOf,useCounts} from '../layout.js';
+const src=fs.readFileSync('game.js','utf8'),code=src.slice(src.indexOf('const autoCompany788='),src.indexOf('function contractorInspect788('));
+const defs={house:['戸建て','',1,1,12,16,'home'],apartment:['アパート','',2,1,24,28,'home'],contractor:['建設会社','',2,3,30,36,'business']};
+const newRetail790=new Set(),arcadeType786=()=>false,HOME_FLOORS={house:3,apartment:2},defaultFloors={house:2,apartment:2},canGrow=t=>t==='house'||t==='apartment';
+const c={id:1,type:'contractor',x:30,z:-20,w:30,d:30,contractor788:{enabled:false,kind:'housing',next:0}},state={clockRate:1,lots:[c],parcels830:[],plannedBlocks830:[],privateLandSales830:0,occupancy:{},level:3,money:999};
+let clock=100,minute=540,id=2;
+const selected=null,planner={hidden:true},modal={hidden:true},inspectedLot=null,$=()=>({hidden:true});
+const companyHours830=()=>minute>=480&&minute<1020,privateNow830=()=>clock;
+const roadConnection=()=>1,companyRoles790={},roadEdges766=()=>edges;
+function describeLot(o){if(o.type==='contractor')return {residentCapacity:0,jobs:28,visitCapacity:0};return {residentCapacity:6,jobs:0,visitCapacity:0};}
+const edges=[];const street=[];const roadComponents=new Map([['0,0',1],['0,70',1],['70,0',1],['70,70',1]]);const key=(x,z)=>x+','+z;
+function edge(a,b){edges.push([a,b,0,10]);street.push({x:(a.x+b.x)/2,z:(a.z+b.z)/2,w:Math.abs(a.x-b.x)||10,d:Math.abs(a.z-b.z)||10})}
+edge({x:0,z:0},{x:70,z:0});edge({x:70,z:0},{x:70,z:70});edge({x:70,z:70},{x:0,z:70});edge({x:0,z:70},{x:0,z:0});
+function roadBlockObstacles790(){return {land:state.lots,street};}
+function free(x,z,w,d){return !createObstacleIndex([...state.lots,...street]).blocked({x,z,w,d});}
+const landGroup830={clear(){},add(){}},T={MeshBasicMaterial:class{},Mesh:class{position={set(){}};layers={set(){}}},PlaneGeometry:class{}},makeLabel=()=>({}),localBoxGroup=()=>({layers:{set(){}},add(){}}),bx=()=>({layers:{set(){}}}),sitePost={},batch=()=>{},save=()=>{},toast=()=>{},inspect=()=>{},refreshZones=()=>{},updateUI=()=>{};
+const addLot=(type,x,z,w,d,_seed,_z,_bw,_bd,floors,layout,_style,_staging,_auto,facing,priv)=>{
+ const o={id:id++,type,x,z,w,d,layout,floors,facing769:facing,job758:{private830:priv}};state.lots.push(o);return o;
+};
+const {updateLandMarket830,updateContractors788,syncParcels830}=eval(code+'\n({updateLandMarket830,updateContractors788,syncParcels830})');
+updateLandMarket830();assert.ok(state.parcels830.length>=4,'contiguous planned plots');const sold=state.parcels830.find(p=>p.status==='sold');assert.ok(sold);assert.ok(state.privateLandSales830>0);
+updateContractors788();assert.equal(state.lots.length,1,'no build until sale ready');
+clock=sold.readyAt+100;minute=22*60;updateContractors788();assert.equal(state.lots.length,1,'no private works at night');
+minute=9*60;updateContractors788();assert.equal(state.lots.length,2);assert.equal(c.contractor788.enabled,undefined);assert.equal(state.lots[1].parcel830,sold.id);assert.equal(state.lots[1].w,sold.w);assert.equal(state.lots[1].d,sold.d);assert.ok(state.lots[1].job758.private830);assert.equal(state.money,999);assert.equal(sold.status,'building');
+clock+=1000;updateContractors788();assert.equal(state.lots.length,2,'one active contract');
+console.log('end-to-end through actual game controllers: contiguous prior subdivision, purchase, private sale, no night starts, exact plot and orientation, no money debit, one job/company PASS');

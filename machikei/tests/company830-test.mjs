@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {companyRoles790,newPlaces790,ROAD_PHASE790,roadJobStep790} from '../city-companies.js';
+import {findBlock,compileBlock,blockCorridors as legacyBlockCorridors,validateBlock,mergeFrontages,baseRoadExists} from '../block-development.js';
+import {createObstacleIndex,CONTRACTOR_RADIUS} from '../contractor-auto.js';
+import {roadKey} from '../road-metre.js';
+import {findAlignedBlock,compileAlignedBlock,validateAlignedBlock} from '../land-subdivision810.js';
+import {splineEdge830,edgeParts830,edgeLength830,curvePose830} from '../spline-roads.js';
+const src=fs.readFileSync('game.js','utf8');
+const code=src.slice(src.indexOf('const blockCorridors=j=>'),src.indexOf('function buildingStatus758('));
+let clock=100,nextid=10,roads=new Map(),edges=[],B=10000;
+const key=roadKey,buildNow758=()=>clock,walkMap759=new Map(),roadComponents=new Map();
+for(let x=0;x<=150;x+=10){const r={x,z:0,w:10,d:10,lanes:2,laneW:3,side:2};roads.set(key(x,0),r);roadComponents.set(key(x,0),1);if(x)edges.push([key(x-10,0),key(x,0),0,10]);}
+const state={clockRate:1,lots:[],roadJobs790:[],parcels830:[],minute:540,money:1000};
+const privateNow830=()=>clock,companyHours830=()=>state.minute>=480&&state.minute<1020,landAvailable830=p=>p.status==='available'||p.status==='sold',plotComponent830=()=>1,highwayObstacleBoxes830=()=>[],localBoxGroup=()=>({});
+const selected=null,planner={hidden:true},modal={hidden:true};let inspectedLot=null;const $=()=>({hidden:true}),document={activeElement:null};
+const roadConnection=o=>o.connected===false?null:1,closeRoad=o=>roadConnection(o)!==null,walkBounds=v=>v;
+const roadFootprints762=r=>[{x:r.x,z:r.z,w:10,d:10}],roadEdges766=()=>edges.map(e=>[roads.get(e[0]),roads.get(e[1]),e[2],e[3]]);
+const roadEdges760=()=>edges;
+const roadNeighbours760=r=>edges.filter(e=>e[0]===key(r.x,r.z)||e[1]===key(r.x,r.z)).map(e=>[roads.get(e[0]===key(r.x,r.z)?e[1]:e[0]),e]);
+const roadArms760=r=>edges.filter(e=>e[0]===key(r.x,r.z)||e[1]===key(r.x,r.z)).map(e=>{const o=roads.get(e[0]===key(r.x,r.z)?e[1]:e[0]);return {axis:o.x===r.x?'z':'x',sign:Math.sign(o.x-r.x||o.z-r.z)};});
+const junctionArms762=a=>a.some(p=>p.axis==='x')&&a.some(p=>p.axis==='z');
+const riverBend=z=>500;
+const mat=()=>({}),bx=()=>{},batch=()=>{},beam=()=>{},utility=()=>{},siteOrange758={},renderer={shadowMap:{}};
+const T={Group:class{position={set(){}};rotation={};add(){}}},siteCrew788=()=>({}),mesh=()=>({rotation:{}}),siteSteel758={},cylGeo={};
+const roadWorkGroup790={clear(){},add(){}},electricNetwork790={clear(){}};
+const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+const save=()=>{},toast=()=>{},refreshZones=()=>{},updateUI=()=>{},inspect=()=>{},roadVisual=r=>{};
+const lotMeshes=new Map(),forgetLotVisual717=()=>{},free=()=>true;
+function connectRoadPlan760(plan){for(const n of plan.nodes){roads.set(key(n.x,n.z),n);roadComponents.set(key(n.x,n.z),1);}edges=plan.edges;}
+function create(type,x,z){const c={id:nextid++,type,x,z,w:20,d:20};state.lots.push(c);return c;}
+const {updateSpecialCompanies790:update,refreshElectricNetwork790:wire}=eval(code+'\n({updateSpecialCompanies790,refreshElectricNetwork790})');
+const paver=create('paving790',90,-18);update();assert.equal(state.roadJobs790.length,0,'paver cannot create roadbed');
+const civil=create('civil790',30,-18);clock+=20;update();assert.equal(state.roadJobs790.length,1);let job=state.roadJobs790[0];assert.equal(job.phase,'earth');assert.equal(job.aligned810,true);
+const baseSize=roads.size;assert.equal(baseSize,16,'not a completed road');
+state.lots=state.lots.filter(o=>o!==paver);clock=job.due+20;state.minute=22*60;update();assert.equal(job.phase,'earth','private road construction rests at night');state.minute=540;update();assert.equal(job.phase,'base');assert.equal(roads.size,baseSize);
+clock+=60;update();assert.equal(job.phase,'base','wait for paver');
+job.pipesDone=false;state.lots.push(paver);create('waterworks790',40,-18);create('sewerworks790',50,-18);create('paint790',60,-18);clock+=20;update();assert.equal(job.phase,'pipes');assert.equal(roads.size,baseSize);
+clock=job.due+20;update();assert.equal(job.phase,'base');clock+=20;update();assert.equal(job.phase,'pave');assert.equal(roads.size,baseSize);
+const saved=JSON.parse(JSON.stringify(state.roadJobs790));state.roadJobs790=saved;job=state.roadJobs790[0];clock=job.due+20;update();assert.equal(job.phase,'paint');assert.equal(roads.size,baseSize);clock=job.due+20;update();assert.ok(roads.size>baseSize,'only after painting');assert.ok(!state.roadJobs790.some(j=>j.id===job.id));assert.ok([...roads.values()].some(r=>r.waterPipe790&&r.sewerPipe790));
+const elec=create('electric790',20,-15);clock+=60;update();assert.ok([...roads.values()].some(r=>r.electric790),'electric network installed on accepted roads');for(let i=0;i<20;i++){clock+=60;update();}assert.ok([...roads.values()].some(r=>r.signal790),'electric company installs real junction signals');
+assert.equal(Object.keys(companyRoles790).length,8);assert.equal(Object.keys(newPlaces790).length,8);
+console.log('Actual scheduler: paver alone cannot create roads; civil earthwork, wait, paving, mid-job save/reload, and electrical installation passed');

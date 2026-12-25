@@ -1,6 +1,6 @@
 // Inspired by Kyoto's street grid, Manhattan's long blocks, and Barcelona's
 // square blocks (not a copy of those real-world street maps).
-import {planRoadMetres,roadKey} from './road-metre.js?v=766';
+import {planRoadMetres,roadKey} from './road-metre.js?v=830';
 import {createObstacleIndex,CONTRACTOR_RADIUS} from './contractor-auto.js?v=790';
 export const BLOCK_PROFILES=Object.freeze([
  {name:'田の字街区',width:64,depth:70},

@@ -103,7 +103,9 @@ export function fleetSystem({visual,scene,pose,neighbors,allowed,key}){
  }
  function started(v,minute,busy,residents){
   const {o,component}=v.home,many=v.kind==='delivery'||v.kind==='dump'||v.kind==='utility';
-  if(many&&(minute<420||minute>=1140))return false;
+  const contractor=v.kind==='dump'||v.kind==='utility'&&(/790$/.test(o.type)||o.type==='contractor');
+  if(contractor&&(minute<480||minute>=1020))return false;
+  if(many&&!contractor&&(minute<420||minute>=1140))return false;
   const kind=v.kind;
   const preferred=h=>kind==='delivery'?h.workRetail:kind==='dump'?h.workActive:kind==='utility'&&workTypes[h.o.type]?.[0]==='utility';
   const pool=access.filter(h=>h.o.id!==o.id&&h.component===component&&range(h.o,o)<460&&(many?preferred(h):h.workHome))

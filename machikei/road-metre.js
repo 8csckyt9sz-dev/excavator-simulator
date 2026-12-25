@@ -1,3 +1,4 @@
+import {splineEdge830,splineConflict830,edgeParts830,edgeLength830} from './spline-roads.js?v=830';
 // Metric position is independent of the decorative segment length and legacy lattice.
 export const roadMetre=n=>Math.round(n);
 export const roadKey=(x,z)=>x+','+z;
@@ -39,6 +40,11 @@ export function driveRoadEdge(ix,a,b,legacyRule){
 export function currentRoadArms(node,neighbors,width){
  if(!neighbors.length)return [];
  return neighbors.map(([q,e])=>{
+  if(splineEdge830(node,q,e)){
+   const f=e[0]===roadKey(node.x,node.z),a=f?node:q,b=f?q:node;
+   const p=edgeParts830(a,b,e,f?0:.5,f?.5:1),r=roadCollisionBox(p,node,width);
+   return {...r,axis:'curve',sign:1,len:edgeLength830(a,b,e)/2,width:e[3]||width};
+  }
   const axis0=axis(node,q),len=Math.abs(q[axis0]-node[axis0])*.5,w=e[3]||width,dir=Math.sign(q[axis0]-node[axis0]);
   return {axis:axis0,sign:dir,len,width:w,x:node.x+(axis0==='x'?dir*len*.5:0),z:node.z+(axis0==='z'?dir*len*.5:0),
    w:axis0==='x'?len:w,d:axis0==='z'?len:w};
@@ -54,9 +60,10 @@ export function planRoadMetres(a,b,roads,existing,width,flow=0,extendEndpoints=t
  const w=width;
  let arms=same(a,b)?[]:a.x===b.x||a.z===b.z?[[a,b]]:[[a,{x:b.x,z:a.z}],[{x:b.x,z:a.z},b]];
  if(!arms.length)return {parts:[],nodes:[],edges:existing,metres:0,blocked:false,changed:[]};
+ if(arms.some(([p,q])=>splineConflict830(p,q,roads,existing,width)))return {parts:[],nodes:[],edges:existing,metres:0,blocked:true,changed:[]};
  const edges=existing.flatMap(e=>{
   const pa=roads.get(e[0]),pb=roads.get(e[1]);
-  return pa&&pb&&axis(pa,pb)?[{a:pa,b:pb,e,cut:new Map()}]:[];
+  return pa&&pb&&axis(pa,pb)&&!splineEdge830(pa,pb,e)?[{a:pa,b:pb,e,cut:new Map()}]:[];
  });
  // If the tap is on the asphalt but short of its centreline, finish the short connector inside the old road.
  const extend=(p,other)=>{
@@ -107,7 +114,7 @@ export function planRoadMetres(a,b,roads,existing,width,flow=0,extendEndpoints=t
   }
  }
  if(!metres)return {parts:[],nodes:[],edges:existing,metres:0,blocked,changed:[]};
- const merged=[];
+ const merged=existing.filter(e=>{const a=roads.get(e[0]),b=roads.get(e[1]);return a&&b&&splineEdge830(a,b,e)});
  for(const o of edges){
   if(!o.cut.size){merged.push(o.e);continue;}
   const dir=axis(o.a,o.b),sign=Math.sign(o.b[dir]-o.a[dir]),pa=o.e[0],pb=o.e[1];
@@ -115,7 +122,7 @@ export function planRoadMetres(a,b,roads,existing,width,flow=0,extendEndpoints=t
   let k=pa;
   for(const p of points){
    const l=roadKey(p.x,p.z);if(l===k)continue;
-   use(p,o.a);merged.push([k,l,o.e[2],o.e[3]]);changed.add(k);changed.add(l);k=l;
+   use(p,o.a);merged.push([k,l,o.e[2],o.e[3],...o.e.slice(4)]);changed.add(k);changed.add(l);k=l;
   }
   if(k!==pb)throw Error('Road link split did not reach its saved end');
  }

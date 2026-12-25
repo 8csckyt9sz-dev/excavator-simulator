@@ -293,3 +293,5 @@ footer{padding-left:max(7px,calc(var(--safe-l) + 5px));padding-right:max(7px,cal
 #belowDepth778{width:53px;text-align:center}
 #belowCarveRow778{display:flex;align-items:center;gap:4px;line-height:1.2;color:#c5dae0}
 #belowCarveRow778 input{margin:3px 0;width:16px;height:16px;accent-color:#c9e7ec}
+
+#roadShape830:not([hidden]){display:flex;gap:4px;flex-wrap:wrap}#roadShape830 button{padding:6px 8px;font-size:12px}#roadShape830 .active{background:#cfe6ae;color:#1a3027}

@@ -1,0 +1,17 @@
+import fs from 'node:fs';import assert from 'node:assert/strict';
+const src=fs.readFileSync('game.js','utf8');
+const defs={house:['house','',1,0,12,16,'home']};
+const state={minute:22*60,clockRate:1,constructionClock758:100,privateClock830:100,lots:[],parcels830:[],occupancy:{}};
+const phaseClock=src.slice(src.indexOf('const buildNow758='),src.indexOf('const unfinished758='));
+const workCode=src.slice(src.indexOf('let constructionHud758='),src.indexOf('const autoCompany788='));
+const works758=new Map(),siteProgress=(j,n)=>Math.min(1,(n-j.start)/j.span);
+const root={parent:true,removeFromParent(){}},forgetLotVisual717=()=>{},buildLot=()=>{},refreshZones=()=>{},updateUI=()=>{},$=()=>null,inspectedLot=null;
+const poseWorks758=(v,q)=>{v.q=q;};
+const describeLot=()=>({residentCapacity:4}),nextMoveIn830=()=>({residents:3,workers:0});
+const {updateWorks758,privateNow830,buildNow758,companyHours830}=eval(phaseClock+'\n'+workCode+'\n({updateWorks758,privateNow830,buildNow758,companyHours830})');
+const manual={id:1,floors:1,job758:{start:100,span:60,to:2}},auto={id:2,floors:1,job758:{private830:true,start:100,span:60,to:2}};state.lots.push(manual,auto);works758.set(1,{o:manual,root});works758.set(2,{o:auto,root});
+updateWorks758(5);assert.equal(buildNow758(),130);assert.equal(privateNow830(),100);assert.equal(works758.get(1).q,.5);assert.equal(works758.get(2).q,0);
+state.minute=480;updateWorks758(5);assert.equal(manual.job758,undefined);assert.ok(auto.job758);assert.equal(works758.get(2).q,.5);assert.equal(privateNow830(),130);
+state.minute=1020;updateWorks758(5);assert.equal(privateNow830(),130);assert.ok(auto.job758);
+state.minute=540;updateWorks758(5);assert.equal(auto.job758,undefined);assert.equal(auto.floors,2);
+console.log('actual construction controller: manual works anytime, private works freeze at night and resume exactly PASS');

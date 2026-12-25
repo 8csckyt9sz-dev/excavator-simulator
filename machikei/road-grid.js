@@ -18,7 +18,7 @@ export function fixStoredRoadGrid783(nodes,edges,lw,side){
  return edges.map(e=>{
   const [a,b,d,width]=e;
   const directed=d===1||d===-1||d==null&&oldOdd.has(a)&&oldOdd.has(b);
-  return directed&&oddMetres(width)&&gridNode(keys.get(a))&&gridNode(keys.get(b))?[a,b,d,width-1]:e;
+  return directed&&oddMetres(width)&&gridNode(keys.get(a))&&gridNode(keys.get(b))?[a,b,d,width-1,...e.slice(4)]:e;
  });
 }
 export function metricShoulder783(width,laneWidth,base,oneWay){

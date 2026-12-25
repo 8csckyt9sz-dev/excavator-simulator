@@ -33,9 +33,9 @@ export function expandMunicipality850(city,direction){
  const x=direction==='east'?(prior.east+after.east)/2:direction==='west'?(prior.west+after.west)/2:(prior.west+prior.east)/2;
  const z=direction==='north'?(prior.north+after.north)/2:direction==='south'?(prior.south+after.south)/2:(prior.north+prior.south)/2;
  const area=cityArea850(after)-cityArea850(prior),strip={x,z,w:['east','west'].includes(direction)?MERGE_STEP850:prior.east-prior.west,d:['north','south'].includes(direction)?MERGE_STEP850:prior.south-prior.north};
- return {direction,prior,after,strip,area,maintenance:Math.round(area*2500)};
+ return {direction,prior,after,strip,area,maintenance:Math.round(area*250)};
 }
-export const municipalMaintenance850=city=>Math.round(Math.max(0,cityArea850(city)-400)*2500);
+export const municipalMaintenance850=city=>Math.round(Math.max(0,cityArea850(city)-400)*250);
 export function mergeOption850(city,anchor){
  let choices=['east','west','north','south'].map(d=>expandMunicipality850(city,d)).filter(Boolean);
  const p=anchor||{x:0,z:0};

@@ -1,5 +1,6 @@
+import {facilityExpense851,infrastructureExpense851,financeTotals851} from './municipal-finance851.js?v=851';
 import {buildSignalPlan842,signalColor842,signalStopMarker842,sampleSignalRoad842,compactSignalPath842} from './traffic-signals842.js?v=842';
-import {normalizeCity850,cityRadius850,cityArea850,cityContains850,citySizeLabel850,cityBarrierBoxes850,expandMunicipality850,municipalMaintenance850,mergeOption850,normalizeCivicPlans850,civicActive850,civicPending850,changeReview850,blockArea850,districtNeeds850} from './civic-plans850.js?v=850';
+import {normalizeCity850,cityRadius850,cityArea850,cityContains850,citySizeLabel850,cityBarrierBoxes850,expandMunicipality850,municipalMaintenance850,mergeOption850,normalizeCivicPlans850,civicActive850,civicPending850,changeReview850,blockArea850,districtNeeds850} from './civic-plans850.js?v=851';
 import {ARCHITECTURE_VERSION,freshArchitecture840,NON_BUILDING840,createArchitecture840,chooseArchitecture841} from './architecture840.js?v=841';
 import {townView831,startView831,validView831} from './startup-view831.js?v=831';
 import {roadPath as expressStreetPath830} from './town-trips.js?v=842';
@@ -7379,7 +7380,21 @@ function describeLot(o){const p=validLayout(o.layout,o.w,o.d)?o.layout:null,bw=c
  const floors=o.floors||defaultFloors[o.type]||1;
  return housingPeople759({...o,floors},defs[o.type][6],p?useCounts(p).B:bw*bd,p?(o.type==='parkingGarage'?garageCapacity(p,floors):parkingSpots(p).length):0);
 }
-function metrics(){let pop=0,jobs=0,jobCapacity=0,resident=0,asset=0,business=0,maintenance=0,num=0,cov=0;for(let o of state.lots){let a=o.w*o.d;let d=defs[o.type];let {residents:p=0,workers:j=0,jobs:cap}=lotActivity.get(o.id)||describeLot(o);pop+=p;jobs+=j;jobCapacity+=cap;resident+=p*12000;asset+=d[3]*.008*a/(d[4]*d[5]);business+=(d[6]==='business'?j:0)*18000;if(d[6]==='service')maintenance+=d[3]*.009;else if(d[6]==='nature')maintenance+=1000;if(p||(j&&d[6]==='business')){num+=5;for(const svc of Object.keys(services))if(coverageFor(o,svc))cov++}}const annexMaintenance=municipalMaintenance850(state.city850);maintenance+=roads.size*1000+annexMaintenance;return {pop,jobs,jobCapacity,resident,asset,business,maintenance,annexMaintenance,cov:num?Math.round(cov/num*100):0,net:Math.round((resident+asset+business)*state.taxRate-maintenance)}}
+function metrics(){
+ let pop=0,jobs=0,jobCapacity=0,resident=0,asset=0,business=0,num=0,cov=0;
+ const facilities=[];
+ for(const o of state.lots){
+  const a=o.w*o.d,d=defs[o.type];if(!d)continue;
+  const info=lotActivity.get(o.id)||describeLot(o),{residents:p=0,workers:j=0,jobs:cap=0}=info;
+  pop+=p;jobs+=j;jobCapacity+=cap;resident+=p*12000;asset+=d[3]*.008*a/(d[4]*d[5]);business+=(d[6]==='business'?j:0)*18000;
+  if(d[6]==='service'||d[6]==='nature')facilities.push(facilityExpense851({type:o.type,category:d[6],area:a,floorArea:info.floorArea??describeLot(o).floorArea,workers:j,unfinished:!!(o.job758&&o.job758.from===0)}));
+  if(p||(j&&d[6]==='business')){num+=5;for(const svc of Object.keys(services))if(coverageFor(o,svc))cov++}
+ }
+ const annexMaintenance=municipalMaintenance850(state.city850);
+ const costs=financeTotals851(facilities,infrastructureExpense851({edges:roadEdges766(),nodes:roads.values(),walkArea:walkMap759.size*WALK_STEP*WALK_STEP,highway:state.highway830,pop,annexMaintenance,isolatedLength:STEP}));
+ const maintenance=costs.total;
+ return {pop,jobs,jobCapacity,resident,asset,business,maintenance,annexMaintenance,costs,cov:num?Math.round(cov/num*100):0,net:Math.round((resident+asset+business)*state.taxRate)-maintenance};
+}
 function clearCoverageVisual770(){
  for(const obj of zoneGroup.children){obj.dispose?.();obj.material?.dispose?.();}
  zoneGroup.clear();
@@ -8514,7 +8529,7 @@ function civicSnapshotHtml850(p){
 function civicPlanDetails850(p){
  if(p.kind==='merge'){
   const v=p.option;
-  return '<p>市域 '+cityArea850(v.prior)+' → '+cityArea850(v.after)+'km²（+'+v.area+'km²）</p><p>追加管理維持費 '+moneyFmt(v.maintenance)+' / 日</p><p>承認直後の住民税・事業所税増加：¥0（未開発の隣接地域）<br>従来と同じ開発密度に達した場合の参考税収 '+moneyFmt(p.potential)+' / 日。実収入は新規入居・就業・固定資産に応じて変わります。</p>'+civicSnapshotHtml850(p);
+  return '<p>市域 '+cityArea850(v.prior)+' → '+cityArea850(v.after)+'km²（+'+v.area+'km²）</p><p>追加管理維持費 '+moneyFmt(municipalMaintenance850(v.after)-municipalMaintenance850(v.prior))+' / 日</p><p>承認直後の住民税・事業所税増加：¥0（未開発の隣接地域）<br>従来と同じ開発密度に達した場合の参考税収 '+moneyFmt(p.potential)+' / 日。実収入は新規入居・就業・固定資産に応じて変わります。</p>'+civicSnapshotHtml850(p);
  }
  const group={housing:'住宅',office:'事業所',retail:'店舗'}[p.preferredGroup]||'需要に応じた用途';
  return '<p>道路予定延長 '+fmt(Math.round(p.job.plannedMetres810||0))+'m・区画案 '+fmt(p.plots.length)+'件</p><p>民間工事のため市の直接建設費はなし。優先誘致：'+group+'（購入希望がある場合）。公共施設・公園は市長が別途配置してください。</p>'+civicSnapshotHtml850(p);
@@ -8621,7 +8636,20 @@ function renderResidents747(heard=false){
  });
  modal.hidden=false;
 }
-function renderFinance(){let m=metrics();modalSec.innerHTML='<button class="close">×</button><div class="civic-tabs"><button type="button" id="openResidents">住民の声</button><button type="button" class="active" aria-pressed="true">財政</button><button type="button" id="openCivicPlans850">計画審査</button></div><h2>都市財政</h2><p>第 '+state.date+' 日　人口 '+fmt(m.pop)+'人 / 就業 '+fmt(m.jobs)+' / '+fmt(m.jobCapacity)+'人</p><div style="display:grid;grid-template-columns:1fr auto;gap:8px"><span>住民税</span><b>'+moneyFmt(m.resident*state.taxRate)+'</b><span>固定資産税</span><b>'+moneyFmt(m.asset*state.taxRate)+'</b><span>事業所税</span><b>'+moneyFmt(m.business*state.taxRate)+'</b><span>施設・道路維持費（合併分を除く）</span><b>−'+moneyFmt(m.maintenance-m.annexMaintenance)+'</b><span>合併地域の管理維持費</span><b>−'+moneyFmt(m.annexMaintenance)+'</b><span>日次純収支</span><b style="color:#cbefa1">'+moneyFmt(m.net)+'</b></div><p>税率倍率 <input id="tax" type="range" min="0.5" max="1.5" step=".05" value="'+state.taxRate+'"> <b id="taxval">'+Math.round(state.taxRate*100)+'%</b></p><p>ゲーム内の税収は1日ごとに入ります。現実の税制を簡略化した値です。</p><button id="collect">翌日へ進む</button>';bindModal();$('#openResidents').onclick=renderResidents747;$('#openCivicPlans850').onclick=renderCivicPlans850;$('#tax').oninput=e=>{state.taxRate=+e.target.value;$('#taxval').textContent=Math.round(state.taxRate*100)+'%';save()};$('#tax').onchange=renderFinance;$('#collect').onclick=()=>{tickDay();renderFinance()};modal.hidden=false}
+function renderFinance(){
+ const m=metrics(),c=m.costs,prev=state.finance851;
+ const income=(label,value)=>'<span>'+label+'</span><b>'+moneyFmt(value)+'</b>';
+ const fee=(label,value)=>'<span>'+label+'</span><b>−'+moneyFmt(value)+'</b>';
+ modalSec.innerHTML='<button class="close">×</button><div class="civic-tabs"><button type="button" id="openResidents">住民の声</button><button type="button" class="active" aria-pressed="true">財政</button><button type="button" id="openCivicPlans850">計画審査</button></div><h2>都市財政</h2><p>第 '+state.date+' 日　人口 '+fmt(m.pop)+'人 / 就業 '+fmt(m.jobs)+' / '+fmt(m.jobCapacity)+'人</p>'+
+ '<p>毎日の収支見込み</p><div style="display:grid;grid-template-columns:1fr auto;gap:8px">'+
+ income('住民税',m.resident*state.taxRate)+income('固定資産税',m.asset*state.taxRate)+income('事業所税',m.business*state.taxRate)+
+ fee('市道・歩道の維持 ('+(c.roadMetres/1000).toFixed(2)+'km)',c.road)+fee('上下水道管路の維持',c.water+c.sewer)+fee('公共施設の維持・光熱費',c.facility)+fee('公共施設の運営・人件費',c.operations)+fee('公園・街路樹の維持',c.nature)+fee('合併地域の管理維持費',c.annex)+fee('県との共同事業負担金',c.prefecture)+fee('国との高速道路共同負担金 ('+(c.highwayMetres/1000).toFixed(2)+'km)',c.national)+
+ fee('支出合計',m.maintenance)+'<span>日次純収支</span><b style="color:'+(m.net>=0?'#cbefa1':'#ffb3a9')+'">'+moneyFmt(m.net)+'</b></div>'+
+ (prev&&Number.isFinite(prev.day)?'<p>第 '+fmt(prev.day)+' 日の精算済支出 '+moneyFmt(prev.total)+'（県 '+moneyFmt(prev.prefecture)+'／国 '+moneyFmt(prev.national)+'）</p>':'<p>次の日次精算から支払い履歴を表示します。</p>')+
+ '<p>税率倍率 <input id="tax" type="range" min="0.5" max="1.5" step=".05" value="'+state.taxRate+'"> <b id="taxval">'+Math.round(state.taxRate*100)+'%</b></p>'+
+ '<p>税収は従来のゲーム倍率のまま。維持費は熊本市・菊池市の予算を参考に日額化したゲーム用概算です。国・県が管理する道路を市が一律負担する制度ではなく、ゲームでは共同事業の負担を簡略化しています。毎日自動精算します。</p><button id="collect">翌日へ進む</button>';
+ bindModal();$('#openResidents').onclick=renderResidents747;$('#openCivicPlans850').onclick=renderCivicPlans850;$('#tax').oninput=e=>{state.taxRate=+e.target.value;$('#taxval').textContent=Math.round(state.taxRate*100)+'%';save()};$('#tax').onchange=renderFinance;$('#collect').onclick=()=>{tickDay();renderFinance()};modal.hidden=false;
+}
 function renderClock751(){
  const clock=$('#clock');clock.textContent=clockLabel(state.minute)+(state.clockRate===0?' ⏸':'');
  clock.title='第'+fmt(state.date)+'日・速度 '+(state.clockRate||'停止')+(state.clockRate?'倍':'');
@@ -8639,7 +8667,7 @@ $('#clock').onclick=()=>{
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
 addEventListener('pagehide',()=>save());
-function tickDay(){let m=metrics();state.money+=m.net;snapshotVisits();state.occupancy=nextActivity(state.lots,describeLot,roadConnection,state.occupancy);state.date++;updateBuildingGrowth758();updateUI();if(placingLot())updatePlacementUI();toast('日次収支 '+moneyFmt(m.net))}
+function tickDay(){let m=metrics();state.money+=m.net;state.finance851={day:state.date,...m.costs,net:m.net};snapshotVisits();state.occupancy=nextActivity(state.lots,describeLot,roadConnection,state.occupancy);state.date++;updateBuildingGrowth758();updateUI();if(placingLot())updatePlacementUI();toast('日次収支 '+moneyFmt(m.net))}
 $('#claim').onclick=()=>{if($('#claim').disabled)return;let r=mission()[2];state.money+=r;state.mission++;state.level++;state.xp+=100;state.counts={};toast('レベル '+state.level+' にアップ！ 新しい建設施設を解放');showCatalog();updateUI()};
 $$('#categories button').forEach(b=>b.onclick=()=>{category=b.dataset.cat;cancelPlacement()});
 $('#rotate').onclick=rotatePlacement;$('#cancel').onclick=()=>{const o=relocatingLot752;cancelPlacement();if(o&&state.lots.includes(o))inspect(o);};$('#cleardistrict').onclick=$('#closeCoverage770').onclick=closeCoverage770;$('#coverageLot770').onclick=()=>{if(inspectedLot)openCoverage770(coverageKey770(inspectedLot),inspectedLot);};$('#closeinspect').onclick=()=>{inspectedParcel830=null;inspectedLot=null;$('#inspect').hidden=true;};$('#save').onclick=()=>save(false);$('#help').onclick=()=>{modalSec.innerHTML=helpMarkup;bindModal();modal.hidden=false};

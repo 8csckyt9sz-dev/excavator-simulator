@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import * as T from '../vendor/three.module.js';
 import {planRoadMetres} from '../road-metre.js';
 import {cityDefault850,normalizeCity850,cityRadius850,cityArea850,cityContains850,cityBarrierBoxes850,expandMunicipality850,municipalMaintenance850,normalizeCivicPlans850,civicActive850,civicPending850,changeReview850,districtNeeds850,mergeOption850,blockArea850} from '../civic-plans850.js';
+import {facilityExpense851,infrastructureExpense851,financeTotals851} from '../municipal-finance851.js';
 const city=cityDefault850();
 assert.equal(cityArea850(city),400);assert.equal(cityRadius850(city),10000);
 const e=expandMunicipality850(city,'east');
@@ -13,10 +14,10 @@ assert.equal(cityContains850(e.after,-11000,0,20,20),false,'west remains outside
 assert.equal(cityContains850(e.after,11998,0,20,20),false,'building footprint must remain inside');
 assert.equal(cityBarrierBoxes850(e.after).length,3);
 assert.deepEqual(normalizeCity850(JSON.parse(JSON.stringify(e.after))),e.after);
-assert.equal(municipalMaintenance850(e.after),100000);
+assert.equal(municipalMaintenance850(e.after),10000);
 const n=expandMunicipality850(e.after,'north');assert.equal(cityArea850(n.after),484);
 assert.equal(cityContains850(n.after,11000,-11000,20,20),true);
-assert.equal(municipalMaintenance850(n.after),210000);
+assert.equal(municipalMaintenance850(n.after),21000);
 assert.equal(expandMunicipality850(expandMunicipality850(e.after,'east').after,'east'),null,'further annexation bound');
 assert.equal(mergeOption850(city,{x:9990,z:20}).direction,'east');
 const need=districtNeeds850({population:200,housingCapacity:204,homes:60,jobs:80,schoolGap:16,voices:[{key:'shops',count:90},{key:'parks',count:110}]});
@@ -41,13 +42,14 @@ const block={id:'b',kind:'block',status:'pending',civilId:2,job:{}};review(block
 assert.equal(terrain,1);
 // Actual finance calculation charges ongoing annexed-area maintenance.
 state.lots=[];state.taxRate=1;
+const roadEdges766=()=>[],walkMap759=new Map(),WALK_STEP=5,STEP=10;
 const roads=new Map(),lotActivity=new Map(),describeLot=()=>({}),defs={},services={},coverageFor=()=>false;
 const metrics=eval(src.slice(src.indexOf('function metrics(){'),src.indexOf('function clearCoverageVisual770'))+'\nmetrics');
-assert.equal(metrics().net,-100000);assert.equal(metrics().annexMaintenance,100000);
+assert.equal(metrics().net,-10000);assert.equal(metrics().annexMaintenance,10000);
 state.lots.push({id:1,type:'house',x:11000,z:0,w:12,d:16});defs.house=['住宅','',1,1000000,12,16,'home'];lotActivity.set(1,{residents:5,workers:0,jobs:0});
-assert.equal(metrics().resident,60000);assert.equal(metrics().net,-32000,'real new housing starts generating resident and property tax in annexed land');
+assert.equal(metrics().resident,60000);assert.equal(metrics().net,57976,'real new housing starts generating resident and property tax in annexed land');
 state.lots=[];
-const highwayObstacleBoxes830=()=>[],blockCorridors=()=>[],walkMap759=new Map(),walkBounds=o=>o,roadFootprints762=()=>[],intersectsBox830=()=>false;
+const highwayObstacleBoxes830=()=>[],blockCorridors=()=>[],walkBounds=o=>o,roadFootprints762=()=>[],intersectsBox830=()=>false;
 const fns=eval(src.slice(src.indexOf('function intersects(x,z,w,d,o)'),src.indexOf('function roadGraphPoint762'))+'\n({free})');
 assert.equal(fns.free(11000,0,20,20),true);assert.equal(fns.free(-11000,0,20,20),false);assert.equal(fns.free(11998,0,20,20),false);
 const free=fns.free,canBuildRoad=eval(src.slice(src.indexOf('function canBuildRoad(plan)'),src.indexOf('function inspectRoad('))+'\ncanBuildRoad');

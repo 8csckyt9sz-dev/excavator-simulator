@@ -1,4 +1,4 @@
-import {sampleSignalRoad842,compactSignalPath842} from './traffic-signals842.js?v=857';
+import {sampleSignalRoad842,compactSignalPath842} from './traffic-signals842.js?v=858';
 import {autoParkingRoutes} from './parking-fit.js?v=767';
 const DELTAS=[[1,0],[-1,0],[0,1],[0,-1]];
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);

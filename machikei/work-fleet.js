@@ -1,5 +1,5 @@
-import {sampleSignalRoad842,compactSignalPath842} from './traffic-signals842.js?v=857';
-import {roadPath,sameTripGate856} from './town-trips.js?v=857';
+import {sampleSignalRoad842,compactSignalPath842} from './traffic-signals842.js?v=858';
+import {roadPath,sameTripGate856} from './town-trips.js?v=858';
 import {paintRect,withBayMarks} from './layout.js?v=760';
 export const workTypes={
  contractor:['dump',2],warehouse:['delivery',2],factory:['delivery',1],

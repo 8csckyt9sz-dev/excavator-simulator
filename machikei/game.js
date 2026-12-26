@@ -5,11 +5,11 @@ import {roadsideLines853,roadsideFrontageValid853,surveyRoadside853,planInventor
 import {plotFront830} from './land-market830.js?v=856';
 import {urbanPressure852,mergerAllowed852,withdrawPremature852,findRoadExtension852,compileExtension852,validateExtension852,extensionArea852} from './civic-development852.js?v=852';
 import {facilityExpense851,infrastructureExpense851,financeTotals851} from './municipal-finance851.js?v=851';
-import {buildSignalPlan842,signalColor842,signalStopMarker842,sampleSignalRoad842,compactSignalPath842} from './traffic-signals842.js?v=857';
+import {buildSignalPlan842,signalColor842,signalStopMarker842,sampleSignalRoad842,compactSignalPath842,roadMarkingDistances858,signalMarkerFor858} from './traffic-signals842.js?v=858';
 import {normalizeCity850,cityRadius850,cityArea850,cityContains850,citySizeLabel850,cityBarrierBoxes850,expandMunicipality850,municipalMaintenance850,mergeOption850,normalizeCivicPlans850,civicActive850,civicPending850,changeReview850,blockArea850,districtNeeds850} from './civic-plans850.js?v=851';
 import {ARCHITECTURE_VERSION,freshArchitecture840,NON_BUILDING840,createArchitecture840,chooseArchitecture841} from './architecture840.js?v=841';
 import {townView831,startView831,validView831} from './startup-view831.js?v=831';
-import {roadPath as expressStreetPath830} from './town-trips.js?v=857';
+import {roadPath as expressStreetPath830} from './town-trips.js?v=858';
 import {normalizeHighway830,highwayWidth830,highwayBoxes830,highwayPathBoxes830,planHighway830,planRamp830,addHighwayPlan830,removeHighway830,pickHighway830,snapHighwayAnchor830,highwayGraph830,highwayRoute830,highwayJourneyPose830,measurePath830} from './highway-network.js?v=830';
 import {createHighwayVisual830} from './highway-visual.js?v=830';
 import {splineEdge830,roadCubic830,cubicSamples830,curvePose830,edgeLength830,snapRoad830,edgeParts830,intersectsBox830,planSpline830,splineConflict830} from './spline-roads.js?v=830';
@@ -25,7 +25,7 @@ import {gridShoulder783,fixStoredRoadGrid783,metricShoulder783} from './road-gri
 import {resizeBySpace} from './parcel-resize.js?v=782';
 import {turnDirection,turnPose,turnTheta} from './road-turn.js?v=781';
 import {ENTRY778,hostCanPark,edgeEntrance,setHostEntrance,invalidHostEntry,entryProxy,rotateHostEntry,reframeHostEntry,basementPlan,hostSpaces,hostBays} from './building-basement.js?v=778';
-import {workTypes,defaultFleetYard,fleetVisual,fleetSystem} from './work-fleet.js?v=857';
+import {workTypes,defaultFleetYard,fleetVisual,fleetSystem} from './work-fleet.js?v=858';
 import {parkCatalog,MAX_PLAY,parkBounds,hasParkPlan,parkCheck,parkItemAt,parkMark,parkSeed,parkInvalid,parkReframe,parkRotate,renderParkZones} from './park-plan.js?v=776';
 import {garageLayout,rotateGarage,garageCapacity,garageSpots,garageMarks,garageParking,garageAreas} from './garage-fit.js?v=775';
 import {THEME_W,THEME_D,themeHours,themeCapacity,createThemePark,themeGateWalk} from './theme-park.js?v=784';
@@ -40,7 +40,7 @@ import {profiles770,travel770,coverageGraph770} from './public-coverage.js?v=779
 import * as T from './vendor/three.module.js';
 import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,bayAtCell,selectBay,addParkingBay,removeParkingBay} from './layout.js?v=760';
 import {parkingLayout,fitSurfaceParking,rotateSurfaceParking,parkingAreaBreakdown,streetBudget,lotPeople,readActivity,migrateActivity,nextActivity,saveActivity,visitsForDay, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageRampCell} from './lot-activity.js?v=856';
-import {lotAccess,tripPaths,walkingRoute,routeLength,parkedCommute,reconcileTrips856,tripCapacity856,mergeTripTickets856} from './town-trips.js?v=857';
+import {lotAccess,tripPaths,walkingRoute,routeLength,parkedCommute,reconcileTrips856,tripCapacity856,mergeTripTickets856} from './town-trips.js?v=858';
 import {HOME_FLOORS,housingType,multiHome,unitBasedApartment,APARTMENT_DEFAULT_ROOMS,MAX_APARTMENT_ROOMS,cleanRooms,apartmentEnvelope} from './housing-types.js?v=759';
 import {canGrow,firstFloors,buildingJob,siteProgress,constructionPhase,chooseExterior,considerGrowth,growthReadiness784,growthCap856} from './site-growth.js?v=857';
 import {siteFloorCap856,hasHeightEnvelope856,siteSizeCandidates856} from './height-envelope856.js?v=856';
@@ -1432,14 +1432,14 @@ function junctionDecor771(){
   for(const arm of a){
    const cross=a.filter(u=>u.axis!==arm.axis);
    const edge=cross.reduce((n,u)=>Math.max(n,u.width/2),0);
-   const width=arm.width,side=Math.min(width*.21,r.side??ROAD_SIDE),asph=width-2*side;
-   const stripe=1.32,at=edge+.72+stripe*.5,far=at+stripe*.5+.34;
-   const run=route(r,arm,far+.40);
+   const width=arm.width,side=metricShoulder783(width,laneWidth(r),r.side??ROAD_SIDE,!!edgeDirection781(r,arm)),asph=width-2*side;
+   const marks=roadMarkingDistances858(edge),{stripe,zebra:at,trim:far}=marks;
+   const run=route(r,arm,marks.stop+.18);
    for(const direction of [-1,1]){
     const mouth=cross.filter(u=>u.sign===direction).reduce((n,u)=>Math.max(n,u.width/2),0);
     if(mouth)mark(r,arm,run,mouth+.12,direction);
    }
-   const paint=run.reach>=far+.28&&asph>=2.4;
+   const paint=run.reach>=marks.stop+.18&&asph>=2.4;
    mark(r,arm,run,paint?far:edge+.23,0);
    if(paint)crossings.push({along:arm.axis==='x',at:arm.sign*at,stripe,asph});
   }
@@ -6803,7 +6803,40 @@ paintedRoadSurface620(roadPaint,0x625e56);paintedRoadSurface620(roadYellow,0x665
 const signalAmber670=new T.MeshStandardMaterial({color:0xf5ba3f,emissive:0xf7a62e,emissiveIntensity:1.0});
 const inactiveSignal670=[mat(0x23342e,.66),mat(0x3b3025,.66),mat(0x392626,.63)];
 const signalLit670=[signalGreen,signalAmber670,signalRed];
-const junctionSignals670=new Map();
+const junctionSignals670=new Map(),signalApproachEdges858=new Map();
+function removeSignal858(k){
+ const item=junctionSignals670.get(k);
+ if(item)for(const a of item.plan.approaches){
+  const e=(a.stopEdgeFrom||a.fromKey)+'>'+(a.stopEdgeTo||a.toKey),ref=signalApproachEdges858.get(e);
+  if(ref?.toKey===k)signalApproachEdges858.delete(e);
+ }
+ junctionSignals670.delete(k);
+}
+function clearSignal858(){junctionSignals670.clear();signalApproachEdges858.clear();}
+// Walk upstream along a continuous approach. A stop marker may belong to the
+// preceding metre-grid segment, not to the immediate intersection edge.
+function signalApproachRun858(node,q,e){
+ const out=[];let last=node,at=q,length=edgeLength830(q,node,e)||1,w=e[3]||roadWidth(q);
+ while(length<45){
+  const links=roadNeighbours760(at);if(links.length!==2)break;
+  const next=links.find(([r,edge])=>key(r.x,r.z)!==key(last.x,last.z)&&canDrive(r,at)&&Math.abs((edge[3]||roadWidth(at))-w)<.03);
+  if(!next)break;const [from,edge]=next;
+  const dx=at.x-last.x,dz=at.z-last.z,nx=from.x-at.x,nz=from.z-at.z;
+  if((dx*nx+dz*nz)/(Math.hypot(dx,dz)*Math.hypot(nx,nz)||1)<.86)break;
+  const span=edgeLength830(from,at,edge)||0;if(span<.001)break;
+  out.push({from,to:at,e:edge,length:span});length+=span;last=at;at=from;
+ }
+ return out;
+}
+function actualCrosswalk858(node,q,e){
+ if(splineEdge830(node,q,e))return null;
+ const along=q.z===node.z,sign=Math.sign(along?q.x-node.x:q.z-node.z);
+ return (junctionDecor771().zebras.get(key(node.x,node.z))||[]).find(z=>z.along===along&&Math.sign(z.at)===sign)||null;
+}
+function drawStopLine858(g,a){
+ if(!a.line)return;
+ const line=a.line,stop=bx(g,roadPaint,line.x,.184,line.z,line.width,.021,.17,false);stop.rotation.y=line.heading;stop.name='signal-stop-line-842';
+}
 let roadClock670=0;
 function signalPhase670(r,axis){
  const offset=(Math.abs(Math.round(r.x/STEP)*3+Math.round(r.z/STEP)*5)%6)*.34;
@@ -6814,21 +6847,15 @@ function signalPhase670(r,axis){
 function signalOffset842(r){
  return (Math.abs(Math.round(r.x/STEP)*3+Math.round(r.z/STEP)*5)%6)*.34;
 }
-function stopAtSignal670(a){
- if(!a.from||!a.to)return false;
- const item=junctionSignals670.get(key(a.to.x,a.to.z));if(!item)return false;
- const approach=item.byFrom?.get(key(a.from.x,a.from.z));
- if(approach)return signalColor842(item.plan,approach.group,roadClock670,signalOffset842(item.r))!==0;
- return false;
-}
-function routeSignal842(from,to){return signalStopMarker842(junctionSignals670,from,to);}
+function stopAtSignal670(a){return !!a.from&&!!a.to&&markerRed842(routeSignal842(a.from,a.to));}
+function routeSignal842(from,to){return signalStopMarker842(junctionSignals670,from,to,signalApproachEdges858);}
 function markerRed842(marker){
  if(!marker)return false;
  const item=junctionSignals670.get(marker.toKey),a=item?.byFrom?.get(marker.fromKey);
  return !!a&&signalColor842(item.plan,a.group,roadClock670,signalOffset842(item.r))!==0;
 }
 function signalHead670(g,r,a){
- if(!a.pole){const line=a.line,stop=bx(g,roadPaint,line.x,.184,line.z,line.width,.021,.17,false);stop.rotation.y=line.heading;stop.name='signal-stop-line-842';return {lenses:[],axis:a.axis,group:a.group,r,g,last:-1};}
+ if(!a.pole){drawStopLine858(g,a);return {lenses:[],axis:a.axis,group:a.group,r,g,last:-1};}
  const pole=localBoxGroup(g,a.pole.x,a.pole.z,a.angle),metal=signalBody,span=a.reach,mid=span*.55;
  if(!a.sharedMast857)mesh(cylGeo,metal,pole,0,2.72,0,.154,5.44,.154,false);
  // Pole on the sidewalk; cantilever points IN toward actual inbound lanes.
@@ -6841,22 +6868,22 @@ function signalHead670(g,r,a){
   const lit=mesh(cylGeo,inactiveSignal670[i],pole,u,5.26,.127,.181,.045,.181,false);lit.rotation.x=Math.PI/2;
   bx(pole,frameMat,u,5.361,.167,.235,.058,.12,false);lenses.push(lit);
  }
- const line=a.line,stop=bx(g,roadPaint,line.x,.184,line.z,line.width,.021,.17,false);stop.rotation.y=line.heading;
- stop.name='signal-stop-line-842';
+ drawStopLine858(g,a);
  return {lenses,axis:a.axis,group:a.group,r,g,last:-1};
 }
 function drawSignals842(g,r,k){
  if(!r.signal790)return;
- const plan=buildSignalPlan842(r,roadNeighbours760(r),{roadWidth,laneWidth,laneCount,canDrive,surface:fixtureRoadSurface857()});
+ const plan=buildSignalPlan842(r,roadNeighbours760(r),{roadWidth,laneWidth,laneCount,canDrive,surface:fixtureRoadSurface857(),approachRun:signalApproachRun858,crosswalkFor:actualCrosswalk858,asphaltWidth:(q,n,e)=>{const w=e[3]||roadWidth(q);return w-2*metricShoulder783(w,laneWidth(q),q.side??ROAD_SIDE,!!e[2]);}});
  if(!plan)return;
  const heads=plan.approaches.map(a=>signalHead670(g,r,a));
  const byFrom=new Map(plan.approaches.map(a=>[a.fromKey,a]));
  junctionSignals670.set(k,{g,heads,plan,byFrom,r});
+ for(const a of plan.approaches)signalApproachEdges858.set(a.stopEdgeFrom+'>'+a.stopEdgeTo,signalMarkerFor858(a));
 }
 function refreshSignals670(dt){
  roadClock670+=dt;
  for(const [k,item] of junctionSignals670){
-  if(!roads.has(k)||roadMeshes.get(k)!==item.g){junctionSignals670.delete(k);continue;}
+  if(!roads.has(k)||roadMeshes.get(k)!==item.g){removeSignal858(k);continue;}
   for(const h of item.heads){
    const next=signalColor842(item.plan,h.group,roadClock670,signalOffset842(item.r));
    if(next!==h.last){h.last=next;for(let i=0;i<h.lenses.length;i++)h.lenses[i].material=i===next?signalLit670[i]:inactiveSignal670[i];}
@@ -6930,7 +6957,7 @@ function flushRoadVisual713(limit=2){
 function roadVisual(r){
  registerRoadVisual760(r.x,r.z);dirtyRoadVisual713(r.x,r.z);
  if(splineNode830(r))return metricSplineVisual830(r);
- if(needsGraphArt766(r)||junctionArms762(roadArms760(r))||streetCurves768().updated.has(key(r.x,r.z))||junctionDecor771().changed.has(key(r.x,r.z)))return metricVisual760(r);let k=key(r.x,r.z);let old=roadMeshes.get(k);if(old){roadGroup.remove(old);lamps.delete(old);}junctionSignals670.delete(k);let g=new T.Group();g.position.set(r.x,0,r.z);let n=roads.has(key(r.x,r.z-STEP)),s=roads.has(key(r.x,r.z+STEP)),e=roads.has(key(r.x+STEP,r.z)),w=roads.has(key(r.x-STEP,r.z));if(!n&&!s&&!e&&!w){if(r.outDz)n=s=true;else e=w=true}let ns=n||s,ew=e||w,lanes=laneCount(r),lw=laneWidth(r),rw=roadWidth(r),aw=lanes*lw;let sw=(rw-aw)/2;
+ if(needsGraphArt766(r)||junctionArms762(roadArms760(r))||streetCurves768().updated.has(key(r.x,r.z))||junctionDecor771().changed.has(key(r.x,r.z)))return metricVisual760(r);let k=key(r.x,r.z);let old=roadMeshes.get(k);if(old){roadGroup.remove(old);lamps.delete(old);}removeSignal858(k);let g=new T.Group();g.position.set(r.x,0,r.z);let n=roads.has(key(r.x,r.z-STEP)),s=roads.has(key(r.x,r.z+STEP)),e=roads.has(key(r.x+STEP,r.z)),w=roads.has(key(r.x-STEP,r.z));if(!n&&!s&&!e&&!w){if(r.outDz)n=s=true;else e=w=true}let ns=n||s,ew=e||w,lanes=laneCount(r),lw=laneWidth(r),rw=roadWidth(r),aw=lanes*lw;let sw=(rw-aw)/2;
 
  const strip=(alongX)=>{
   const span=ns&&ew?Math.max(0,(STEP-aw)/2):STEP;
@@ -7072,7 +7099,7 @@ function splineBand830(g,points,offset,width,y,material){
 }
 function metricSplineVisual830(r){
  const k=key(r.x,r.z),old=roadMeshes.get(k);if(old){old.removeFromParent();lamps.delete(old);}
- junctionSignals670.delete(k);
+ removeSignal858(k);
  const g=new T.Group();g.position.set(r.x,0,r.z);
  const links=roadNeighbours760(r),junction=links.length>=3;
  for(const [q,e] of links){
@@ -7104,7 +7131,7 @@ function metricSplineVisual830(r){
 
 function metricVisual760(r){
  const k=key(r.x,r.z),old=roadMeshes.get(k);if(old){old.removeFromParent();lamps.delete(old);}
- junctionSignals670.delete(k);
+ removeSignal858(k);
  const g=new T.Group();g.position.set(r.x,0,r.z);
  const all=roadArms760(r),bend=streetCurves768().turns.get(k),arms=curveArms768(r,all);
  const decor=junctionDecor771(),nearJunction=decor.changed.has(k);
@@ -7659,7 +7686,7 @@ function legacyUndoRecord773(){
 function swapRoadSnapshot773(rs,edges){
  for(const r of roads.values()){registerRoadVisual760(r.x,r.z,true);dirtyRoadVisual713(r.x,r.z);}
  for(const mesh of roadMeshes.values()){mesh.removeFromParent();lamps.delete(mesh);}
- roadMeshes.clear();junctionSignals670.clear();roads.clear();
+ roadMeshes.clear();clearSignal858();roads.clear();
  state.roads=rs;state.roadEdges760=edges;
  for(const r of rs)roads.set(key(r.x,r.z),r);
  for(const r of rs)roadVisual(r);
@@ -8472,10 +8499,10 @@ function removeRoadMetre760(r){
  state.roadEdges760=edges.filter(e=>e[0]!==k&&e[1]!==k);
  registerRoadVisual760(r.x,r.z,true);dirtyRoadVisual713(r.x,r.z);roads.delete(k);
  const mesh=roadMeshes.get(k);if(mesh){mesh.removeFromParent();lamps.delete(mesh);}
- roadMeshes.delete(k);junctionSignals670.delete(k);state.roads=state.roads.filter(v=>v!==r);
+ roadMeshes.delete(k);removeSignal858(k);state.roads=state.roads.filter(v=>v!==r);
  for(const n of neighbors){
   // A metred cap is no longer part of a street when all its links disappear.
-  if(n.meter760&&!adjacent(n).length){const p=key(n.x,n.z),m=roadMeshes.get(p);registerRoadVisual760(n.x,n.z,true);dirtyRoadVisual713(n.x,n.z);m?.removeFromParent();lamps.delete(m);roadMeshes.delete(p);junctionSignals670.delete(p);roads.delete(p);state.roads=state.roads.filter(v=>v!==n);}
+  if(n.meter760&&!adjacent(n).length){const p=key(n.x,n.z),m=roadMeshes.get(p);registerRoadVisual760(n.x,n.z,true);dirtyRoadVisual713(n.x,n.z);m?.removeFromParent();lamps.delete(m);roadMeshes.delete(p);removeSignal858(p);roads.delete(p);state.roads=state.roads.filter(v=>v!==n);}
  }
  redrawRoadArea768([r,...neighbors]);refreshElectricNetwork790();
 }

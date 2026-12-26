@@ -1,3 +1,4 @@
+import {urbanPressure852,mergerAllowed852,withdrawPremature852,findRoadExtension852,compileExtension852,validateExtension852,extensionArea852} from './civic-development852.js?v=852';
 import {facilityExpense851,infrastructureExpense851,financeTotals851} from './municipal-finance851.js?v=851';
 import {buildSignalPlan842,signalColor842,signalStopMarker842,sampleSignalRoad842,compactSignalPath842} from './traffic-signals842.js?v=842';
 import {normalizeCity850,cityRadius850,cityArea850,cityContains850,citySizeLabel850,cityBarrierBoxes850,expandMunicipality850,municipalMaintenance850,mergeOption850,normalizeCivicPlans850,civicActive850,civicPending850,changeReview850,blockArea850,districtNeeds850} from './civic-plans850.js?v=851';
@@ -353,6 +354,7 @@ let saved=false;try{const s=JSON.parse(localStorage.getItem(SAVE));if(s&&s.versi
 state.city850=normalizeCity850(state.city850);
 B=cityRadius850(state.city850);
 state.civicPlans850=normalizeCivicPlans850(state.civicPlans850);
+withdrawPremature852(state);
 // Saved street centres and setbacks remain in place. New maps use a 10 m
 // lattice, while a previously saved 12 m network keeps its original lattice.
 const STEP=state.roadStep759===10?10:state.roadStep759===12||saved?12:10;
@@ -5309,9 +5311,10 @@ function protectedRoadBoxes830(){
 }
 function alignedRoadArgs830(exclude=null){
  const {land}=roadBlockObstacles790(exclude);
- return {roadMap:roads,existing:roadEdges760(),settings:roadSettings790,lotBoxes:[...land,...state.parcels830.filter(landAvailable830)],pendingBoxes:state.roadJobs790.filter(j=>j!==exclude).flatMap(blockCorridors),protectedRoadBoxes:protectedRoadBoxes830(),bound:B};
+ return {roadMap:roads,existing:roadEdges760(),settings:roadSettings790,lotBoxes:[...land,...state.parcels830.filter(landAvailable830)],pendingBoxes:state.roadJobs790.filter(j=>j!==exclude).flatMap(blockCorridors),protectedRoadBoxes:protectedRoadBoxes830(),bound:B,city:state.city850};
 }
 function blockStillValid790(job,c){
+ if(job.extension852)return validateExtension852(job,c,alignedRoadArgs830(job));
  if(job.aligned810)return validateAlignedBlock(job,c,alignedRoadArgs830(job));
  if(!baseRoadExists(job,roadEdges766()))return false;
  const {land,street}=roadBlockObstacles790(job);
@@ -5381,7 +5384,7 @@ function updateSpecialCompanies790(){
   if(j.phase==='pave'&&!state.lots.some(o=>o.id===j.pavingId&&companyType790(o,'paving'))){j.phase='base';delete j.pavingId;j.due=now;save();continue;}
   if(j.phase==='pave'&&step==='paint'){j.phase='paint';j.start=now;j.due=now+24;save();toast('塗装会社：区画線と仕上げ工事を開始');continue;}
   if(step==='complete'){
-   const plan=j.aligned810?compileAlignedBlock(j,roads,roadEdges760(),roadSettings790):compileBlock(j,roads,roadEdges760(),roadSettings790);
+   const plan=j.extension852?compileExtension852(j,roads,roadEdges760(),roadSettings790):j.aligned810?compileAlignedBlock(j,roads,roadEdges760(),roadSettings790):compileBlock(j,roads,roadEdges760(),roadSettings790);
    if(!plan||!plan.parts.every(r=>free(r.x,r.z,r.w,r.d,true))){removeBlockJob790(j,'道路の接続が変わったため工事を中止');continue;}
    // Only completed paved roads are inserted into the live road graph.
    removeBlockJob790(j,null);connectRoadPlan760(plan);
@@ -5390,7 +5393,7 @@ function updateSpecialCompanies790(){
     if(j.waterId)r.waterPipe790=true;if(j.sewerId)r.sewerPipe790=true;if(j.electricId)r.electric790=true;
    }
    for(const id of [j.pavingId,j.waterId,j.sewerId,j.paintId,j.electricId]){const c=state.lots.find(o=>o.id===id);if(c){c.company790??={};c.company790.completed=(c.company790.completed||0)+1;}}
-   refreshZones();updateUI();toast('街区完成：'+j.name+' '+Math.round(plan.metres)+'m');continue;
+   refreshZones();updateUI();toast((j.extension852?'道路完成：':'街区完成：')+j.name+' '+Math.round(plan.metres)+'m');continue;
   }
  }
  // Review starts are authorized only by the mayor. Approved road plans
@@ -5404,22 +5407,26 @@ function updateSpecialCompanies790(){
   civil.company790??={};civil.company790.status='造成・路盤工事';save();syncCivicBadge850();toast('土木会社：承認された造成・路盤工事を開始');break;
  }
  // Unapproved proposals never enter roadJobs790 or the road graph.
+ let failedLocal852=[],localWaiting852=false,localProposed852=false;
+ if(withdrawPremature852(state)){syncCivicBadge850();save();}
  for(const c of state.lots.filter(o=>companyType790(o,'civil'))){
   c.company790??={};
-  if(state.civicPlans850.some(p=>p.kind==='block'&&p.civilId===c.id&&civicActive850(p))){c.company790.status='市政での審査待ち';continue;}
-  if(now<(c.company790.next||0)||state.roadJobs790.some(j=>j.civilId===c.id))continue;
+  if(state.civicPlans850.some(p=>p.kind==='block'&&p.civilId===c.id&&civicActive850(p))){c.company790.status='市政での審査待ち';localWaiting852=true;continue;}
+  if(now<(c.company790.next||0)||state.roadJobs790.some(j=>j.civilId===c.id)){localWaiting852=true;continue;}
   const comp=roadConnection(c);if(comp==null){c.company790.status='道路未接続';c.company790.next=now+60;continue;}
-  maybeMergeProposal850(c,now);
   const compEdges=roadEdges766().filter(e=>roadComponents.get(key(e[0].x,e[0].z))===comp);
   const inventory=state.parcels830.filter(p=>landAvailable830(p)&&plotComponent830(p)===comp&&Math.hypot(c.x-p.x,c.z-p.z)<=CONTRACTOR_RADIUS);
-  if(inventory.length>=8){c.company790.status='既存の売地の購入待ち';c.company790.next=now+120;continue;}
+  if(inventory.length>=8){localWaiting852=true;c.company790.status='既存の売地の購入待ち';c.company790.next=now+120;continue;}
   const args=alignedRoadArgs830(),proposed=state.civicPlans850.filter(p=>p.kind==='block'&&(civicActive850(p)||p.status==='rejected'&&state.date-(p.reviewedDay||state.date)<2));
   args.pendingBoxes.push(...proposed.flatMap(p=>blockCorridors(p.job)));
-  const job=findAlignedBlock({company:c,edges:compEdges,...args,serial:(c.company790.completed||0)+c.id});
-  c.company790.next=now+360;
-  if(!job){c.company790.status='街区の候補地を探索中';continue;}
-  queueBlockProposal850(c,job,now);c.company790.status='市政での審査待ち';save();syncCivicBadge850();toast('市政に新しい造成計画が届きました');break;
+  let job=findAlignedBlock({company:c,edges:compEdges,...args,serial:(c.company790.completed||0)+c.id});
+  c.company790.next=now+120;
+  if(job&&!plannedParcels850(job).length)job=null;
+  if(!job)job=findRoadExtension852({company:c,edges:compEdges,...args});
+  if(!job){failedLocal852.push(c);c.company790.status='市内の造成・延伸候補地を探索中';continue;}
+  queueBlockProposal850(c,job,now);localProposed852=true;c.company790.status='市政での審査待ち';save();syncCivicBadge850();toast(job.extension852?'市政に道路延伸計画が届きました':'市政に新しい造成計画が届きました');break;
  }
+ if(!localProposed852&&!localWaiting852&&failedLocal852.length)maybeMergeProposal850(failedLocal852[0],now);
  // Utility firms lay actual route metadata along the finished, connected street network.
  for(const c of state.lots.filter(o=>['water','sewer','electric'].some(role=>companyType790(o,role)))){
   c.company790??={};if(now<(c.company790.serviceNext||0))continue;c.company790.serviceNext=now+35;
@@ -8500,22 +8507,24 @@ function plannedParcels850(job){
  return subdivideBlock(block,roadBlockObstacles790().land);
 }
 function queueBlockProposal850(c,job,now){
- const area=blockArea850(job.points);if(!area)return;
- const snapshot=districtSnapshot850(area),plots=plannedParcels850(job),preferredGroup=snapshot.needs.filter(v=>['housing','office','retail'].includes(v.group)&&v.n>0).sort((a,b)=>b.n-a.n)[0]?.group||null;
+ const area=job.extension852?extensionArea852(job):blockArea850(job.points);if(!area)return;
+ const snapshot=districtSnapshot850(area),plots=job.extension852?[]:plannedParcels850(job),preferredGroup=snapshot.needs.filter(v=>['housing','office','retail'].includes(v.group)&&v.n>0).sort((a,b)=>b.n-a.n)[0]?.group||null;
  const p={kind:'block',id:'plan850-'+c.id+'-'+Math.floor(now),civilId:c.id,job,area,plots,preferredGroup,snapshot,status:'pending',date:state.date,createdAt:now};
  state.civicPlans850.push(p);
 }
 function maybeMergeProposal850(c,now){
  if(state.civicPlans850.some(p=>p.kind==='merge'&&(civicActive850(p)||state.date-(p.reviewedDay??p.date)<14)))return;
- const m=metrics();if(m.pop<500)return;
- const option=mergeOption850(state.city850,c);if(!option)return;
- const revenue=Math.round((m.resident+m.asset+m.business)*state.taxRate),potential=Math.round(revenue*option.area/cityArea850(state.city850)),snapshot=districtSnapshot850(c);
- state.civicPlans850.push({kind:'merge',id:'merge850-'+c.id+'-'+Math.floor(now),civilId:c.id,option,snapshot,potential,status:'pending',date:state.date,createdAt:now});
+ const pressure=urbanPressure852(state.city850,state.lots);
+ const options=pressure.eligible.filter(d=>mergerAllowed852(state,d)).map(d=>expandMunicipality850(state.city850,d)).filter(Boolean);
+ const option=options.sort((a,b)=>Math.hypot(a.strip.x-c.x,a.strip.z-c.z)-Math.hypot(b.strip.x-c.x,b.strip.z-c.z))[0];if(!option)return;
+ const m=metrics(),snapshot=districtSnapshot850(c);if(m.pop<500||!snapshot.needs.some(n=>['housing','office','retail'].includes(n.group)&&n.n>0))return;
+ const revenue=Math.round((m.resident+m.asset+m.business)*state.taxRate),potential=Math.round(revenue*option.area/cityArea850(state.city850));
+ state.civicPlans850.push({kind:'merge',id:'merge852-'+c.id+'-'+Math.floor(now),civilId:c.id,option,snapshot,potential,pressure852:pressure,status:'pending',date:state.date,createdAt:now});
  syncCivicBadge850();save();toast('市政に隣接自治体との合併案が届きました');
 }
 const civicDirection850={east:'東',west:'西',north:'北',south:'南'};
 const civicStatus850={pending:'未審査',approved:'承認済・着工待ち',started:'着工済',rejected:'見送り',invalid:'失効',merged:'合併済'};
-function civicTitle850(p){return p.kind==='merge'?civicDirection850[p.option.direction]+'側・隣接自治体の合併案':p.job.name+'の造成計画';}
+function civicTitle850(p){return p.kind==='merge'?civicDirection850[p.option.direction]+'側・隣接自治体の合併案':p.job.extension852?'道路延伸計画':({housing:'住宅地',retail:'商業用地',office:'事業所用地'}[p.preferredGroup]||'複合街区')+'の造成計画';}
 function syncCivicBadge850(){
  const n=civicPending850(state.civicPlans850).filter(p=>p.status==='pending').length;
  taxControl.textContent='市政'+(n?' ●'+n:'');taxControl.classList.toggle('new-civic850',n>0);
@@ -8529,8 +8538,9 @@ function civicSnapshotHtml850(p){
 function civicPlanDetails850(p){
  if(p.kind==='merge'){
   const v=p.option;
-  return '<p>市域 '+cityArea850(v.prior)+' → '+cityArea850(v.after)+'km²（+'+v.area+'km²）</p><p>追加管理維持費 '+moneyFmt(municipalMaintenance850(v.after)-municipalMaintenance850(v.prior))+' / 日</p><p>承認直後の住民税・事業所税増加：¥0（未開発の隣接地域）<br>従来と同じ開発密度に達した場合の参考税収 '+moneyFmt(p.potential)+' / 日。実収入は新規入居・就業・固定資産に応じて変わります。</p>'+civicSnapshotHtml850(p);
+  return (p.pressure852?'<p>開発が進んだ地区 '+Math.round(p.pressure852.ratio*100)+'%・境界付近まで市街化</p>':'')+'<p>市域 '+cityArea850(v.prior)+' → '+cityArea850(v.after)+'km²（+'+v.area+'km²）</p><p>追加管理維持費 '+moneyFmt(municipalMaintenance850(v.after)-municipalMaintenance850(v.prior))+' / 日</p><p>承認直後の住民税・事業所税増加：¥0（未開発の隣接地域）<br>従来と同じ開発密度に達した場合の参考税収 '+moneyFmt(p.potential)+' / 日。実収入は新規入居・就業・固定資産に応じて変わります。</p>'+civicSnapshotHtml850(p);
  }
+ if(p.job.extension852)return '<p>道路延長 '+fmt(Math.round(p.job.plannedMetres810))+'m。既設道路から市内の未開発地へ延伸し、次の造成に備えます。</p>'+civicSnapshotHtml850(p);
  const group={housing:'住宅',office:'事業所',retail:'店舗'}[p.preferredGroup]||'需要に応じた用途';
  return '<p>道路予定延長 '+fmt(Math.round(p.job.plannedMetres810||0))+'m・区画案 '+fmt(p.plots.length)+'件</p><p>民間工事のため市の直接建設費はなし。優先誘致：'+group+'（購入希望がある場合）。公共施設・公園は市長が別途配置してください。</p>'+civicSnapshotHtml850(p);
 }
@@ -8541,14 +8551,14 @@ function noProposalReason850(){
  if(!links.length)return '土木会社が建設中または道路未接続です。完成して道路をつなげてください。';
  if(!companyHours830())return '現在は営業時間外です。8時〜17時に提案を探します。';
  const msgs=links.map(o=>o.company790?.status||'街区の候補地を探索中');
- return msgs.join('／')+'。道路・既存売地・候補地の余白をご確認ください。';
+ return msgs.join('／')+'。市域内の開発を優先します。合併は市街化が進み、境界付近も開発され、造成・道路延伸・売地では足りない場合に限ります。';
 }
 function renderCivicPlans850(){
  closeCivicPreview850();
  const list=state.civicPlans850.filter(civicActive850),history=state.civicPlans850.filter(p=>!civicActive850(p)).slice(-8).reverse();
- modalSec.innerHTML='<button class="close">×</button><div class="civic-tabs"><button id="openResidents850">住民の声</button><button id="openFinance850">財政</button><button class="active">計画審査</button></div><h2>市政への計画通知</h2><p>市域 '+citySizeLabel850(state.city850)+'（'+cityArea850(state.city850)+'km²）</p><p>土木会社が民間の造成計画を申請。承認された場合のみ営業時間内に着工します。</p>'+
+ modalSec.innerHTML='<button class="close">×</button><div class="civic-tabs"><button id="openResidents850">住民の声</button><button id="openFinance850">財政</button><button class="active">計画審査</button></div><h2>市政への計画通知</h2><p>市域 '+citySizeLabel850(state.city850)+'（'+cityArea850(state.city850)+'km²）</p><p>土木会社が住宅地・商業用地・事業所用地・道路延伸などを申請。承認された場合のみ営業時間内に着工します。合併は最後の手段です。</p>'+
   (list.length?list.map((p,i)=>'<article class="civic-need"><b>'+civicTitle850(p)+'｜'+civicStatus850[p.status]+'</b><p>第'+p.date+'日申請・会社 #'+p.civilId+'</p>'+civicPlanDetails850(p)+'<div><button data-civic-preview850="'+i+'">現地で計画を見る</button></div></article>').join(''):'<article class="civic-need"><b>現在審査待ちの提案はありません</b><p>'+noProposalReason850()+'</p></article>')+
-  (history.length?'<h3>最近の審査履歴</h3>'+history.map(p=>'<article class="civic-need"><b>'+civicTitle850(p)+'</b><p>'+civicStatus850[p.status]+'</p></article>').join(''):'');
+  (history.length?'<h3>最近の審査履歴</h3>'+history.map(p=>'<article class="civic-need"><b>'+civicTitle850(p)+'</b><p>'+civicStatus850[p.status]+(p.withdrawReason852?'：'+p.withdrawReason852:'')+'</p></article>').join(''):'');
  bindModal();$('#openResidents850').onclick=()=>renderResidents747();$('#openFinance850').onclick=renderFinance;
  $$('[data-civic-preview850]').forEach(b=>b.onclick=()=>showCivicPreview850(list[Number(b.dataset.civicPreview850)]));
  modal.hidden=false;
@@ -8591,7 +8601,7 @@ function reviewDecision850(p,approve){
   else{changeReview850(p,'approved',now,state.date);toast('造成計画を承認しました。営業時間内に着工します');}
  }else{
   const option=expandMunicipality850(state.city850,p.option.direction);
-  if(!civil||!option||JSON.stringify(option.prior)!==JSON.stringify(p.option.prior)){changeReview850(p,'invalid',now,state.date);toast('市域または申請会社が変わったため失効しました');}
+  if(!civil||!option||!mergerAllowed852(state,p.option.direction)||JSON.stringify(option.prior)!==JSON.stringify(p.option.prior)){changeReview850(p,'invalid',now,state.date);toast('市域に開発余地があるか、申請条件が変わったため合併案は失効しました');}
   else{
    changeReview850(p,'approved',now,state.date);state.city850=option.after;changeReview850(p,'merged',now,state.date);
    refreshMunicipalTerrain850();refreshZones();updateUI();toast('合併成立。市域は '+cityArea850(state.city850)+'km² になりました');

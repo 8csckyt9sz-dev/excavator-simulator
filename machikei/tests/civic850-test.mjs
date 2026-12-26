@@ -30,6 +30,7 @@ assert.equal(civicPending850(normalizeCivicPlans850([{id:'p',kind:'block',status
 // Execute the actual review-decision controller, not just the pure helper.
 const src=fs.readFileSync('game.js','utf8'),reviewCode=src.slice(src.indexOf('function reviewDecision850'),src.indexOf('function voiceReport785'));
 let state={city850:cityDefault850(),lots:[{id:2,type:'civil790'}],date:12,roadJobs790:[]};
+const mergerAllowed852=()=>true;
 const privateNow830=()=>100,companyType790=()=>true,blockStillValid790=()=>true;
 let terrain=0,ui=0;const refreshMunicipalTerrain850=()=>terrain++,refreshZones=()=>{},updateUI=()=>ui++,toast=()=>{},syncCivicBadge850=()=>{},save=()=>{},closeCivicPreview850=()=>{},renderCivicPlans850=()=>{};
 const review=eval(reviewCode+'\nreviewDecision850');

@@ -7,6 +7,7 @@ import {roadKey} from '../road-metre.js';
 import {findAlignedBlock,compileAlignedBlock,validateAlignedBlock} from '../land-subdivision810.js';
 import {cityDefault850,cityBarrierBoxes850,civicActive850,changeReview850,blockArea850,districtNeeds850} from '../civic-plans850.js';
 import {splineEdge830,edgeParts830,edgeLength830,curvePose830} from '../spline-roads.js';
+import {findRoadExtension852,compileExtension852,validateExtension852,withdrawPremature852,extensionArea852} from '../civic-development852.js';
 const src=fs.readFileSync('game.js','utf8');
 const code=src.slice(src.indexOf('const blockCorridors=j=>'),src.indexOf('function buildingStatus758('));
 let clock=100,nextid=10,roads=new Map(),edges=[],B=10000;
@@ -31,7 +32,7 @@ const lotMeshes=new Map(),forgetLotVisual717=()=>{},free=()=>true;
 function connectRoadPlan760(plan){for(const n of plan.nodes){roads.set(key(n.x,n.z),n);roadComponents.set(key(n.x,n.z),1);}edges=plan.edges;}
 function create(type,x,z){const c={id:nextid++,type,x,z,w:20,d:20};state.lots.push(c);return c;}
 const districtSnapshot850=()=>districtNeeds850({population:100,housingCapacity:101,jobs:40});
-const plannedParcels850=()=>[];
+const plannedParcels850=()=>[{x:30,z:30,w:20,d:20}];
 const syncCivicBadge850=()=>{};
 const maybeMergeProposal850=()=>{};
 const queueBlockProposal850=eval(src.slice(src.indexOf('function queueBlockProposal850'),src.indexOf('function maybeMergeProposal850'))+'\nqueueBlockProposal850');
@@ -53,3 +54,17 @@ const saved=JSON.parse(JSON.stringify(state.roadJobs790));state.roadJobs790=save
 const elec=create('electric790',20,-15);clock+=60;update();assert.ok([...roads.values()].some(r=>r.electric790),'electric network installed on accepted roads');for(let i=0;i<20;i++){clock+=60;update();}assert.ok([...roads.values()].some(r=>r.signal790),'electric company installs real junction signals');
 assert.equal(Object.keys(companyRoles790).length,8);assert.equal(Object.keys(newPlaces790).length,8);
 console.log('Actual scheduler: paver alone cannot create roads; civil earthwork, wait, paving, mid-job save/reload, and electrical installation passed');
+// Short dead-end road: the block planner cannot close a usable 42m frontage,
+// so the same real scheduler submits a distinct road extension for approval.
+state.lots=[];state.roadJobs790=[];state.parcels830=[];state.civicPlans850=[];
+roads.clear();roadComponents.clear();edges=[];
+for(let x=0;x<=20;x+=10){const r={x,z:0,w:10,d:10,lanes:2,laneW:3,side:2};roads.set(key(x,0),r);roadComponents.set(key(x,0),1);if(x)edges.push([key(x-10,0),key(x,0),0,10]);}
+const shortCivil=create('civil790',10,-25),shortPaver=create('paving790',10,25);
+clock+=400;update();assert.equal(state.civicPlans850.length,1);
+const extension=state.civicPlans850[0];assert.ok(extension.job.extension852);assert.equal(extension.status,'pending');assert.equal(state.roadJobs790.length,0);assert.equal(roads.size,3);
+changeReview850(extension,'approved',clock,state.date);
+clock+=20;update();assert.equal(state.roadJobs790[0]?.phase,'earth');assert.ok(state.roadJobs790[0].extension852);
+clock=state.roadJobs790[0].due+20;update();assert.equal(state.roadJobs790[0]?.phase,'base');
+clock+=60;update();assert.equal(state.roadJobs790[0]?.phase,'pave');
+clock=state.roadJobs790[0].due+20;update();assert.equal(extension.completedDay,state.date);assert.ok(roads.size>3,'approved extension enters actual road graph after pavement');
+console.log('Short road extension: actual approval, earthwork and paving controller PASS');

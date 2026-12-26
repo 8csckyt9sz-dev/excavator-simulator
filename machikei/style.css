@@ -423,3 +423,35 @@ footer{padding-left:max(7px,calc(var(--safe-l) + 5px));padding-right:max(7px,cal
 .review-summary868{font-size:13px;color:#e2efd1;font-weight:700}
 .review-group868{font-size:13px;color:#cbdcd4;margin:14px 0 5px}
 .civic-need.civic-pending868{border-color:#d6a45c;box-shadow:inset 3px 0 #d6a45c}
+
+/* An already placed underground entrance can face any cardinal direction. */
+#undergroundFacing869{flex:0 0 100%;padding:7px 5px;border:1px solid #4d6668;border-radius:8px;background:#14282e}
+#undergroundFacing869 b{display:block;margin:0 0 5px;color:#cbded5;font-size:12px}
+#undergroundFacing869>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+#inspectActions #undergroundFacing869 button{min-height:40px;padding:4px 5px;font-size:13px}
+
+/* v8.69: the mayor's actions are direct buttons in the title row, not a dropdown. */
+#game{--hud-body:78px}
+#cityHud{grid-template-columns:minmax(0,1fr);grid-template-rows:38px 29px;padding:calc(3px + var(--safe-t)) max(6px,var(--safe-r)) 5px max(6px,var(--safe-l));gap:2px;overflow:visible}
+#cityHud .hud-title868{grid-column:1/-1;grid-row:1;width:100%;justify-self:stretch;gap:4px;min-width:0}
+#cityHud #updateGame{flex:none;min-height:36px;padding:3px 2px}
+#headerStrip869{display:flex;align-items:center;gap:4px;flex:1 1 auto;min-width:0;height:38px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;overscroll-behavior-x:contain;scrollbar-width:thin;padding:2px 2px 3px}
+#headerStrip869 .hud-menu868{display:flex;align-items:center;gap:4px;flex:none;position:static}
+#headerStrip869 .hud-actions{display:flex;align-items:center;gap:4px;flex:none}
+#headerStrip869 #civicPanel868,#headerStrip869 #settingsPanel861{position:static;display:flex;align-items:center;flex:none;width:auto;max-width:none;max-height:none;overflow:visible;padding:0;background:transparent;border:0;border-radius:0;box-shadow:none;touch-action:pan-x}
+#headerStrip869 .settings-title861{display:none}
+#headerStrip869 #civicGrid868,#headerStrip869 #settingsGrid861{display:flex;align-items:center;gap:4px;flex-wrap:nowrap}
+#headerStrip869 button{white-space:nowrap;flex:none}
+#cityHud #headerStrip869 #civicGrid868 button,#cityHud #headerStrip869 #settingsGrid861 button,#cityHud #headerStrip869 .topbtn{width:auto;min-width:32px;height:33px;min-height:33px;padding:4px 6px;font-size:11px;border:1px solid #d2e7da23;border-radius:7px}
+#headerStrip869 #civicBadge868{top:0;right:0}
+#cityHud .hud-stats{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:minmax(118px,1.55fr) minmax(66px,.95fr) minmax(45px,.7fr);align-self:stretch;gap:0;border-top:1px solid #b7cdc328;padding:4px 1px 0}
+#cityHud .hud-stats>.hud-pop,#cityHud .hud-stats>.level{border-left:1px solid #b7cdc32b;padding-left:13px}
+#cityHud .hud-stats>.hidephone{display:none}
+@media(max-width:510px){
+ #cityHud .brand b{font-size:17px}
+ #cityHud .hud-title868{gap:2px}
+ #headerStrip869{gap:2px}
+ #headerStrip869 .hud-menu868,#headerStrip869 #civicGrid868,#headerStrip869 #settingsGrid861{gap:2px}
+ #cityHud #headerStrip869 #civicGrid868 button,#cityHud #headerStrip869 #settingsGrid861 button,#cityHud #headerStrip869 .topbtn{padding:3px 4px;font-size:10px}
+}
+@media(orientation:landscape) and (max-height:550px){#game{--hud-body:78px}}

@@ -32,11 +32,14 @@ assert.ok(html.indexOf('id="civicToggle868"')<html.indexOf('</header>'));
 assert.ok(html.indexOf('id="constructionToggle868"')<html.indexOf('</header>'));
 assert.ok(html.indexOf('id="settingsToggle861"')<html.indexOf('</header>'));
 assert.match(html,/<footer id="constructionFooter868" hidden>/);
-taxControl.onclick();assert.equal(node('civicPanel868').hidden,false);assert.equal(node('settingsPanel861').hidden,true);
-node('settingsToggle861').onclick();assert.equal(node('settingsPanel861').hidden,false);assert.equal(node('civicPanel868').hidden,true);
+assert.match(html,/<div id="headerStrip869"/);
+assert.match(html,/<section id="civicPanel868" aria-label="市政メニュー">/);
+assert.match(css,/#headerStrip869 #civicGrid868,#headerStrip869 #settingsGrid861\{display:flex/);
+taxControl.onclick();assert.equal(actions.at(-1),'residents');assert.equal(node('civicPanel868').hidden,false);assert.equal(node('settingsPanel861').hidden,true);
+node('settingsToggle861').onclick();assert.equal(node('settingsPanel861').hidden,false);assert.equal(node('civicPanel868').hidden,false);
 listeners.keydown({key:'Escape'});assert.equal(node('settingsPanel861').hidden,true);
 for(const [id,expected] of [['civicResidents868','residents'],['civicFinance868','finance'],['civicPlans868','plans'],['civicBuildings868','buildings']]){
- taxControl.onclick();node(id).onclick();assert.equal(actions.at(-1),expected);assert.equal(node('civicPanel868').hidden,true);
+ taxControl.onclick();node(id).onclick();assert.equal(actions.at(-1),expected);assert.equal(node('civicPanel868').hidden,false);
 }
 node('constructionToggle868').onclick();assert.equal(node('constructionFooter868').hidden,false);
 selected='road';node('constructionToggle868').onclick();assert.equal(node('constructionFooter868').hidden,false);assert.match(actions.at(-1),/操作中/);

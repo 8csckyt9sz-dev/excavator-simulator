@@ -172,5 +172,5 @@ export const garageCapacity=(p,floors)=>parkingSpots(p).length*garageFloors(floo
 // Sample more journeys as population grows without requiring one 3D model per citizen.
 export function streetBudget(population){
  const scale=Math.sqrt(count(population));
- return {cars:Math.min(28,Math.ceil(scale*.58)),trips:Math.min(26,Math.ceil(scale*1.07)),interval:Math.max(.62,4.1-scale*.28)};
+ return {cars:Math.min(100,Math.ceil(scale*.60)),trips:Math.min(72,Math.ceil(scale*.75)),interval:Math.max(.40,4.1-scale*.28)};
 }

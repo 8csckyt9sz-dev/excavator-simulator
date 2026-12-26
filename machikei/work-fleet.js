@@ -77,7 +77,7 @@ export function fleetVisual(kind,{T,mat,bx,mesh,cylGeo,batch}){
  batch(g);return g;
 }
 
-export function fleetSystem({visual,scene,pose,neighbors,allowed,key,signalFor=()=>null,signalRed=()=>false}){
+export function fleetSystem({visual,scene,pose,neighbors,allowed,key,signalFor=()=>null,signalRed=()=>false,canMove=()=>true,release=()=>{}}){
  let roster=[],draws=new Map(),claimed=new Set(),hosts=new Map(),access=[],serial=0,tick=0;
  const pool=new Map();
  const recycle=g=>{g.removeFromParent();g.visible=false;const q=pool.get(g.name)??[];q.push(g);pool.set(g.name,q);};
@@ -147,19 +147,23 @@ export function fleetSystem({visual,scene,pose,neighbors,allowed,key,signalFor=(
    if(!b){
     if(v.stage===1){
      v.pos=v.dest.pos??a;v.angle=v.dest.angle??v.angle;
-     v.stage=v.dest.id?2:3;v.at=13+serial%9;v.seg=0;v.travel=0;
+     v.stage=v.dest.id?2:3;if(v.stage===2)release(v);v.at=13+serial%9;v.seg=0;v.travel=0;
     }else{
      if(v.dest?.id)busy.delete(v.dest.id);
-     v.pos=v.b.pos;v.angle=v.b.angle;v.stage=0;v.at=58+serial%28;v.dest=null;v.route=null;
+     v.pos=v.b.pos;v.angle=v.b.angle;v.stage=0;release(v);v.at=58+serial%28;v.dest=null;v.route=null;
     }
     return;
    }
-   if(a.signal842&&v.travel<.00001&&signalRed(a.signal842)){v.pos=a;v.angle=Math.atan2(b.x-a.x,b.z-a.z);return;}
+   const heading=Math.atan2(b.x-a.x,b.z-a.z);
+   if(a.signal842&&v.travel<.00001&&signalRed(a.signal842)){if(canMove(v,a,heading,dt)){v.pos=a;v.angle=heading;}return;}
    const len=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
-   if(step+v.travel>=len){step-=len-v.travel;v.seg++;v.travel=0;continue;}
-   v.travel+=step;const t=v.travel/len;
-   v.pos={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t};
-   v.angle=Math.atan2(b.x-a.x,b.z-a.z);return;
+   if(step+v.travel>=len){
+    if(!canMove(v,b,heading,dt))return;
+    v.pos=b;v.angle=heading;step-=len-v.travel;v.seg++;v.travel=0;continue;
+   }
+   const distance=v.travel+step,t=distance/len,p={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t};
+   if(!canMove(v,p,heading,dt))return;
+   v.travel=distance;v.pos=p;v.angle=heading;return;
   }
  }
  function update(dt,minute,focus,visible,busy,residents,limit){
@@ -195,5 +199,5 @@ export function fleetSystem({visual,scene,pose,neighbors,allowed,key,signalFor=(
   }
  }
  function counts(id){const a=hosts.get(id)??[];return {parked:a.filter(v=>v.stage===0).length,total:a.length};}
- return {rebuild,update,parked,counts};
+ return {rebuild,update,parked,counts,moving:()=>roster.filter(v=>v.stage===1||v.stage===3)};
 }

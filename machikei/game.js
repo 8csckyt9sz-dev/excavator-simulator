@@ -1,4 +1,4 @@
-import {roadsideLines853,roadsideFrontageValid853,surveyRoadside853,planInventory853} from './roadside-land853.js?v=853';
+import {roadsideLines853,roadsideFrontageValid853,surveyRoadside853,planInventory853,crewCapacity854,plotArea854} from './roadside-land853.js?v=854';
 import {plotFront830} from './land-market830.js?v=850';
 import {urbanPressure852,mergerAllowed852,withdrawPremature852,findRoadExtension852,compileExtension852,validateExtension852,extensionArea852} from './civic-development852.js?v=852';
 import {facilityExpense851,infrastructureExpense851,financeTotals851} from './municipal-finance851.js?v=851';
@@ -381,6 +381,15 @@ state.privateLandSales830=Number.isFinite(state.privateLandSales830)?state.priva
 if(!state.frontageUpgrade853){
  for(const c of state.lots)if(c.type==='civil790'&&c.company790)c.company790.next=0;
  state.frontageUpgrade853=true;
+}
+if(!state.approvalUpgrade854){
+ state.parcels830=state.parcels830.filter(p=>!(p.roadside853&&p.status==='available'&&!p.civicPlan850));
+ for(const p of state.parcels830)if(p.status==='sold')p.readyAt=Math.min(p.readyAt??state.privateClock830,state.privateClock830);
+ for(const c of state.lots){
+  if(c.type==='civil790'&&c.company790)c.company790.next=0;
+  if(c.type==='contractor'&&c.contractor788)c.contractor788.next=0;
+ }
+ state.nextSale830=0;state.approvalUpgrade854=true;
 }
 
 state.night=atNight(state.minute);
@@ -5170,51 +5179,25 @@ function pruneParcels830(){
  for(const p of state.parcels830)if(landAvailable830(p)&&boxes.blocked(p)){p.status='withdrawn';changed=true;}
  if(changed)redrawParcels830();
 }
+function releaseApprovedPlots854(p){
+ if(!p||p.status!=='started'||p.completedDay==null||p.plotsReleased854)return;
+ const {land,street}=roadBlockObstacles790(),idx=createObstacleIndex([...land,...street,...state.parcels830.filter(landAvailable830)]);
+ for(const q of p.plots||[]){
+  if(!q.id||state.parcels830.some(v=>v.id===q.id)||idx.blocked(q)||!free(q.x,q.z,q.w,q.d)||plotComponent830(q)==null)continue;
+  const plot={...q,status:'available',approved854:true,listPrice:quoteLand830(q,'housing'),preferredGroup850:p.preferredGroup,civicPlan850:p.id};
+  state.parcels830.push(plot);idx.add(plot);
+  if(q.blockId&&!state.plannedBlocks830.includes(q.blockId))state.plannedBlocks830.push(q.blockId);
+ }
+ p.plotsReleased854=true;
+}
 function syncParcels830(){
- if(!landDirty830)return;
- landDirty830=false;
- const companies=state.lots.filter(o=>(autoCompany788(o)||companyRoles790[o.type]?.kind==='civil')&&!o.job758&&!o.demolition790);
- if(!companies.length)return;
+ if(!landDirty830)return;landDirty830=false;
  const edges=roadEdges766(),blocks=closedBlocks(edges),live=new Set(blocks.map(b=>b.id)),lines=roadsideLines853(edges);
- state.parcels830=state.parcels830.filter(p=>!landAvailable830(p)||(p.roadside853?roadsideFrontageValid853(p,lines):live.has(p.blockId))&&free(p.x,p.z,p.w,p.d));
+ state.parcels830=state.parcels830.filter(p=>!landAvailable830(p)||(p.roadside853?roadsideFrontageValid853(p,lines):p.approved854?plotComponent830(p)!=null:live.has(p.blockId))&&free(p.x,p.z,p.w,p.d));
  state.plannedBlocks830=state.plannedBlocks830.filter(id=>live.has(id));
- const done=new Set(state.plannedBlocks830);
- const {land,street}=roadBlockObstacles790();
- const proposed=(state.civicPlans850||[]).filter(p=>p.kind==='block'&&(p.status==='pending'||p.status==='approved'));
- const reserved=proposed.flatMap(p=>[...(p.job?.roadParts810||[]),...(p.job?.cornerBoxes810||[]),...(p.plots||[])]);
- const obstacles=[...land,...street,...reserved,...state.parcels830.filter(landAvailable830)];
- let processed=0;
- for(const b of blocks){
-  if(done.has(b.id))continue;
-  const center=b.interior||{x:(b.minX+b.maxX)/2,z:(b.minZ+b.maxZ)/2};
-  const anchor=b.polygon?.[0],comp=anchor?roadComponents.get(key(anchor.x,anchor.z)):null;
-  if(!center||comp==null||!companies.some(c=>roadConnection(c)===comp&&Math.hypot(c.x-center.x,c.z-center.z)<=CONTRACTOR_RADIUS))continue;
-  const plots=subdivideBlock(b,obstacles);
-  state.plannedBlocks830.push(b.id);done.add(b.id);
-  for(const q of plots)if(free(q.x,q.z,q.w,q.d)){
-   const proposal=state.civicPlans850?.slice().reverse().find(v=>v.kind==='block'&&v.status==='started'&&v.completedDay!=null&&v.preferredGroup&&Math.abs(q.x-v.area.x)<=v.area.w/2&&Math.abs(q.z-v.area.z)<=v.area.d/2);
-   const plot={...q,status:'available',listPrice:quoteLand830(q,'housing'),...(proposal?{preferredGroup850:proposal.preferredGroup,civicPlan850:proposal.id}:{})};state.parcels830.push(plot);obstacles.push(plot);
-  }
-  if(++processed>=12){landDirty830=true;break;}
- }
- // Existing streets need not form a complete loop before homes and stores can be sold.
- // Keep only a small active roadside supply per connected district and preserve
- // previously withdrawn properties; do not trespass on planned future streets.
- const closed=blocks.map(b=>({x:(b.minX+b.maxX)/2,z:(b.minZ+b.maxZ)/2,w:b.maxX-b.minX,d:b.maxZ-b.minZ}));
- const retired=state.parcels830.filter(p=>p.roadside853&&p.status==='withdrawn');
- const seen=new Set();
- for(const c of companies){
-  const comp=roadConnection(c);if(comp==null||seen.has(comp))continue;seen.add(comp);
-  const available=state.parcels830.filter(p=>landAvailable830(p)&&plotComponent830(p)===comp);
-  const demand=contractorDemand788(comp),types=choicesFor('general',demand,state.level,defs);
-  const stock=available.filter(p=>p.status==='sold'||!types.length||types.some(v=>plotFront830(p,v.type,defs)!==null)).length;
-  const frontageStock=available.filter(p=>p.roadside853).length;
-  if(stock>=6||frontageStock>=6)continue;
-  const local=roadsideLines853(edges.filter(e=>roadComponents.get(key(e[0].x,e[0].z))===comp));
-  const plots=surveyRoadside853({lines:local,company:c,obstacles:[...obstacles,...retired],closed,max:Math.min(4,6-stock,6-frontageStock),
-   allowed:p=>free(p.x,p.z,p.w,p.d)&&plotComponent830(p)===comp});
-  for(const q of plots){const plot={...q,status:'available',listPrice:quoteLand830(q,'housing')};state.parcels830.push(plot);obstacles.push(plot);}
- }
+ // An already approved road project carries its exact lot plan. An existing
+ // street or closed block alone never creates new sale listings.
+ for(const p of state.civicPlans850||[])if(p.kind==='block'&&p.completedDay!=null&&!p.plotsReleased854)releaseApprovedPlots854(p);
  redrawParcels830();save();
 }
 const forSaleLine830=new T.MeshBasicMaterial({color:0xd6c8a0,transparent:true,opacity:.76,depthWrite:false});
@@ -5250,7 +5233,7 @@ function focusParcel830(status){
 }
 function updateLandMarket830(){
  if(!state.clockRate||!companyHours830()||selected||!planner.hidden||!modal.hidden)return;
- const now=privateNow830();if(now<nextLandCheck830)return;nextLandCheck830=now+12;
+ const now=privateNow830();if(now<nextLandCheck830)return;nextLandCheck830=now+6;
  syncParcels830();
  if(now<(state.nextSale830||0))return;
  const companies=state.lots.filter(o=>autoCompany788(o)&&!o.job758);
@@ -5260,19 +5243,20 @@ function updateLandMarket830(){
  for(const component of comps){
   const builders=companies.filter(c=>roadConnection(c)===component);
   const pending=state.parcels830.filter(p=>p.status==='sold'&&plotComponent830(p)===component);
-  if(pending.length>=Math.max(1,builders.length))continue;
+  const crews=builders.reduce((n,c)=>n+crewCapacity854(state.occupancy?.[c.id]?.workers)-state.lots.filter(o=>o.builtBy788===c.id&&o.job758).length,0);
+  if(pending.length>=Math.max(1,crews))continue;
   const vacant=state.parcels830.filter(p=>p.status==='available'&&plotComponent830(p)===component&&builders.some(c=>Math.hypot(p.x-c.x,p.z-c.z)<=CONTRACTOR_RADIUS));
   const demand=contractorDemand788(component),choices=choicesFor('general',demand,state.level,defs).filter(v=>builders.some(c=>(c.contractor788?.kind||'general')==='general'||(c.contractor788?.kind||'general')===v.group));
   const reserved=state.parcels830.filter(p=>p.status==='sold'&&p.buildingType).map(p=>({...p,type:p.buildingType}));
   const buyer=chooseBuyer830(vacant,choices,defs,state.lots.slice(-24).map(o=>o.type),now,[...state.lots,...reserved]);
   if(!buyer)continue;
-  const p=state.parcels830.find(v=>v.id===buyer.id);Object.assign(p,buyer);
-  state.privateLandSales830+=buyer.price;state.nextSale830=now+LAND_BUY_INTERVAL830;sold=true;
+  const p=state.parcels830.find(v=>v.id===buyer.id);Object.assign(p,buyer,{readyAt:now});
+  state.privateLandSales830+=buyer.price;state.nextSale830=now+6;sold=true;
   if(inspectedParcel830===p.id&&!$('#inspect').hidden)inspectParcel830(p);
   toast('土地購入：'+defs[p.buildingType][0]+'の建設を予定');break;
  }
  if(sold){redrawParcels830();save();}
- else state.nextSale830=now+24;
+ else state.nextSale830=now+12;
 }
 function updateContractors788(){
  if(!state.clockRate||!companyHours830()||selected||!planner.hidden||!modal.hidden)return;
@@ -5280,13 +5264,13 @@ function updateContractors788(){
  const companies=state.lots.filter(autoCompany788);
  if(!companies.length)return;
  for(const c of companies){c.contractor788??={kind:'general',next:now};delete c.contractor788.enabled;}
- const eligible=companies.filter(c=>!c.job758&&now>=(c.contractor788.next||0)&&!state.lots.some(o=>o.builtBy788===c.id&&o.job758));
+ const eligible=companies.filter(c=>!c.job758&&now>=(c.contractor788.next||0)&&state.lots.filter(o=>o.builtBy788===c.id&&o.job758).length<crewCapacity854(state.occupancy?.[c.id]?.workers));
  if(!eligible.length)return;
  const c=eligible.sort((a,b)=>(a.contractor788.next||0)-(b.contractor788.next||0)||a.id-b.id)[0],cfg=c.contractor788;
  const setStatus=v=>{if(cfg.status===v)return;cfg.status=v;if(inspectedLot===c&&!$('#inspect').hidden)inspect(c);};
  const component=roadConnection(c);if(component==null){setStatus('道路未接続');cfg.next=now+48;return;}
  const plot=state.parcels830.filter(p=>p.status==='sold'&&now>=p.readyAt&&plotComponent830(p)===component&&Math.hypot(p.x-c.x,p.z-c.z)<=CONTRACTOR_RADIUS&&((cfg.kind||'general')==='general'||cfg.kind===p.buyerGroup)).sort((a,b)=>a.soldAt-b.soldAt||Math.hypot(a.x-c.x,a.z-c.z)-Math.hypot(b.x-c.x,b.z-c.z))[0];
- if(!plot){setStatus('土地の購入・受注待ち');cfg.next=now+24;return;}
+ if(!plot){setStatus('土地の購入・受注待ち');cfg.next=now+6;return;}
  if(!free(plot.x,plot.z,plot.w,plot.d)){plot.status='withdrawn';landDirty830=true;redrawParcels830();save();return;}
  const type=plot.buildingType,def=defs[type],p=makePurchasedLayout830(plot,defs);
  if(!p||!def){plot.status='withdrawn';redrawParcels830();save();return;}
@@ -5294,14 +5278,14 @@ function updateContractors788(){
  const built=addLot(type,plot.x,plot.z,p.w,p.d,false,0,b?.w||0,b?.d||0,floors,p,'random',true,auto,facingFor830(plot.turn),true);
  built.builtBy788=c.id;built.parcel830=plot.id;built.landPrice830=plot.price;built.buyerGroup830=plot.buyerGroup;
  plot.status='building';plot.lotId=built.id;
- cfg.status='購入済みの土地に着工：'+def[0];cfg.next=now+CONTRACTOR_INTERVAL;
+ cfg.status='購入済みの土地に着工：'+def[0];cfg.next=now;
  redrawParcels830();refreshZones();updateUI();if(inspectedParcel830===plot.id&&!$('#inspect').hidden)inspect(built);toast((CONTRACTOR_KINDS[cfg.kind]||CONTRACTOR_KINDS.general)+'：'+def[0]+'の建築工事を開始');
 }
 function contractorInspect788(o){
  const cfg=o.contractor788||{},kind=CONTRACTOR_KINDS[cfg.kind]?cfg.kind:'general';
  const active=state.lots.filter(l=>l.builtBy788===o.id&&l.job758).length,complete=state.lots.filter(l=>l.builtBy788===o.id&&!l.job758).length;
  const status=o.job758?'会社を建設中':state.civicPlans850.some(p=>p.civilId===o.id&&civicActive850(p))?'市政での審査待ち':!companyHours830()?'休業時間（8時〜17時）':active?'工事中':!closeRoad(o)?'道路未接続':cfg.status||'需要を確認中';
- return '<div class="contractor788" style="border-top:1px solid #6e8885;margin:10px 0;padding:8px 0"><b>'+CONTRACTOR_KINDS[kind]+'</b><br>施工範囲：半径 '+(CONTRACTOR_RADIUS/1000)+'km<br>民間開発（市の建設費負担なし）<br>施工中 '+active+'件 / 完成 '+complete+'件<br>状況：'+status+'<br><label for="contractorKind788">専門分野</label> <select id="contractorKind788" style="max-width:100%;padding:7px;margin:4px 0;background:#27444b;color:white;border-radius:6px">'+Object.entries(CONTRACTOR_KINDS).map(([key,label])=>'<option value="'+key+'"'+(key===kind?' selected':'')+'>'+label+'</option>').join('')+'</select><br><small style="display:block">自動開発：常時稼働</small></div>';
+ return '<div class="contractor788" style="border-top:1px solid #6e8885;margin:10px 0;padding:8px 0"><b>'+CONTRACTOR_KINDS[kind]+'</b><br>施工範囲：半径 '+(CONTRACTOR_RADIUS/1000)+'km<br>民間開発（市の建設費負担なし）<br>施工中 '+active+'件 / 同時施工目安 '+crewCapacity854(state.occupancy?.[o.id]?.workers)+'件 / 完成 '+complete+'件<br>状況：'+status+'<br><label for="contractorKind788">専門分野</label> <select id="contractorKind788" style="max-width:100%;padding:7px;margin:4px 0;background:#27444b;color:white;border-radius:6px">'+Object.entries(CONTRACTOR_KINDS).map(([key,label])=>'<option value="'+key+'"'+(key===kind?' selected':'')+'>'+label+'</option>').join('')+'</select><br><small style="display:block">自動開発：常時稼働</small></div>';
 }
 function bindContractor788(o){
  if(o.type!=='contractor')return;
@@ -5339,7 +5323,36 @@ function alignedRoadArgs830(exclude=null){
  const {land}=roadBlockObstacles790(exclude);
  return {roadMap:roads,existing:roadEdges760(),settings:roadSettings790,lotBoxes:[...land,...state.parcels830.filter(landAvailable830)],pendingBoxes:state.roadJobs790.filter(j=>j!==exclude).flatMap(blockCorridors),protectedRoadBoxes:protectedRoadBoxes830(),bound:B,city:state.city850};
 }
+function parcelObstacles854(exclude=null){
+ const {land,street}=roadBlockObstacles790();
+ const reservations=state.civicPlans850.filter(p=>p.job!==exclude&&(civicActive850(p)||p.status==='rejected'&&state.date-(p.reviewedDay??p.date)<2)&&p.kind==='block')
+  .flatMap(p=>[...blockCorridors(p.job),...(p.plots||[])]);
+ return [...land,...street,...state.parcels830.filter(p=>landAvailable830(p)||p.status==='withdrawn'),...reservations];
+}
+function surveyExisting854(c,comp,edges,inventory){
+ const stock=inventory.filter(landAvailable830).length;if(stock>=10)return null;
+ const blocks=closedBlocks(edges),obstacles=parcelObstacles854();
+ const near=blocks.filter(b=>!state.plannedBlocks830.includes(b.id)).sort((a,b)=>Math.hypot((a.minX+a.maxX)/2-c.x,(a.minZ+a.maxZ)/2-c.z)-Math.hypot((b.minX+b.maxX)/2-c.x,(b.minZ+b.maxZ)/2-c.z));
+ const allowed=p=>free(p.x,p.z,p.w,p.d)&&plotComponent830(p)===comp&&Math.hypot(Math.abs(p.x-c.x)+p.w/2,Math.abs(p.z-c.z)+p.d/2)<=CONTRACTOR_RADIUS;
+ for(const b of near.slice(0,24)){
+  const plots=subdivideBlock(b,obstacles).filter(allowed).slice(0,12);
+  if(plots.length)return {parcelOnly854:true,aligned810:true,name:'既設街区の宅地造成',plots854:plots,roadParts810:[],cornerBoxes810:[]};
+ }
+ const closed=blocks.map(b=>({x:(b.minX+b.maxX)/2,z:(b.minZ+b.maxZ)/2,w:b.maxX-b.minX,d:b.maxZ-b.minZ}));
+ const plots=surveyRoadside853({lines:roadsideLines853(edges),company:c,obstacles,closed,max:Math.min(6,10-stock),allowed});
+ return plots.length?{parcelOnly854:true,aligned810:true,name:'道路沿いの宅地造成',plots854:plots,roadParts810:[],cornerBoxes810:[]}:null;
+}
+function parcelPlanValid854(job,c){
+ const plots=job.plots854||[],lines=roadsideLines853(roadEdges766()),comp=roadConnection(c),idx=createObstacleIndex(parcelObstacles854(job));
+ if(comp==null||!plots.length)return false;
+ for(const p of plots){
+  if(idx.blocked(p)||!free(p.x,p.z,p.w,p.d)||plotComponent830(p)!==comp||Math.hypot(Math.abs(p.x-c.x)+p.w/2,Math.abs(p.z-c.z)+p.d/2)>CONTRACTOR_RADIUS||p.roadside853&&!roadsideFrontageValid853(p,lines))return false;
+  idx.add(p);
+ }
+ return true;
+}
 function blockStillValid790(job,c){
+ if(job.parcelOnly854)return parcelPlanValid854(job,c);
  if(job.extension852)return validateExtension852(job,c,alignedRoadArgs830(job));
  if(job.aligned810)return validateAlignedBlock(job,c,alignedRoadArgs830(job));
  if(!baseRoadExists(job,roadEdges766()))return false;
@@ -5428,6 +5441,13 @@ function updateSpecialCompanies790(){
   const civil=state.lots.find(o=>o.id===p.civilId&&companyType790(o,'civil'));
   if(!civil||!blockStillValid790(p.job,civil)){changeReview850(p,'invalid',now,state.date);save();syncCivicBadge850();toast('承認済み計画は現地変更により失効');continue;}
   if(state.roadJobs790.some(j=>j.civilId===civil.id))continue;
+  if(p.job.parcelOnly854){
+   if(p.prepareDue854==null){p.prepareDue854=now+24;civil.company790??={};civil.company790.status='承認済み区画の造成中';save();continue;}
+   if(now<p.prepareDue854)continue;
+   changeReview850(p,'started',now,state.date);p.completedDay=state.date;releaseApprovedPlots854(p);
+   civil.company790??={};civil.company790.completed=(civil.company790.completed||0)+1;civil.company790.status='宅地造成完了';
+   redrawParcels830();save();syncCivicBadge850();toast('宅地造成完了：'+p.plots.length+'区画を売り出しました');continue;
+  }
   const job={...p.job,id:p.id,civilId:civil.id,phase:'earth',start:now,due:now+96,civicPlan850:p.id};
   state.roadJobs790.push(job);changeReview850(p,'started',now,state.date);
   civil.company790??={};civil.company790.status='造成・路盤工事';save();syncCivicBadge850();toast('土木会社：承認された造成・路盤工事を開始');break;
@@ -5446,10 +5466,10 @@ function updateSpecialCompanies790(){
   const stock=planInventory853(inventory,demand,p=>!types.length||types.some(t=>plotFront830(p,t.type,defs)!==null));
   if(stock.wait){localWaiting852=true;c.company790.status='利用可能な街区の売地 '+stock.suitable+'区画（目安 '+stock.needed+'区画）・購入待ち';c.company790.next=now+120;continue;}
   const args=alignedRoadArgs830(),proposed=state.civicPlans850.filter(p=>p.kind==='block'&&(civicActive850(p)||p.status==='rejected'&&state.date-(p.reviewedDay||state.date)<2));
-  args.pendingBoxes.push(...proposed.flatMap(p=>blockCorridors(p.job)));
-  let job=findAlignedBlock({company:c,edges:compEdges,...args,serial:(c.company790.completed||0)+c.id});
+  args.pendingBoxes.push(...proposed.flatMap(p=>[...blockCorridors(p.job),...(p.plots||[])]));
+  let job=surveyExisting854(c,comp,compEdges,inventory)||findAlignedBlock({company:c,edges:compEdges,...args,serial:(c.company790.completed||0)+c.id});
   c.company790.next=now+120;
-  if(job&&!plannedParcels850(job).length)job=null;
+  if(job&&!job.parcelOnly854&&!plannedParcels850(job).length)job=null;
   if(!job)job=findRoadExtension852({company:c,edges:compEdges,...args});
   if(!job){failedLocal852.push(c);c.company790.status='市内の造成・延伸候補地を探索中';continue;}
   queueBlockProposal850(c,job,now);localProposed852=true;c.company790.status='市政での審査待ち';save();syncCivicBadge850();toast(job.extension852?'市政に道路延伸計画が届きました':'市政に新しい造成計画が届きました');break;
@@ -8535,8 +8555,8 @@ function plannedParcels850(job){
  return subdivideBlock(block,[...roadBlockObstacles790().land,...state.parcels830.filter(landAvailable830)]);
 }
 function queueBlockProposal850(c,job,now){
- const area=job.extension852?extensionArea852(job):blockArea850(job.points);if(!area)return;
- const snapshot=districtSnapshot850(area),plots=job.extension852?[]:plannedParcels850(job),preferredGroup=snapshot.needs.filter(v=>['housing','office','retail'].includes(v.group)&&v.n>0).sort((a,b)=>b.n-a.n)[0]?.group||null;
+ const area=job.parcelOnly854?plotArea854(job.plots854):job.extension852?extensionArea852(job):blockArea850(job.points);if(!area)return;
+ const snapshot=districtSnapshot850(area),plots=job.parcelOnly854?job.plots854:job.extension852?[]:plannedParcels850(job),preferredGroup=snapshot.needs.filter(v=>['housing','office','retail'].includes(v.group)&&v.n>0).sort((a,b)=>b.n-a.n)[0]?.group||null;
  const p={kind:'block',id:'plan850-'+c.id+'-'+Math.floor(now),civilId:c.id,job,area,plots,preferredGroup,snapshot,status:'pending',date:state.date,createdAt:now};
  state.civicPlans850.push(p);
 }
@@ -8552,7 +8572,7 @@ function maybeMergeProposal850(c,now){
 }
 const civicDirection850={east:'東',west:'西',north:'北',south:'南'};
 const civicStatus850={pending:'未審査',approved:'承認済・着工待ち',started:'着工済',rejected:'見送り',invalid:'失効',merged:'合併済'};
-function civicTitle850(p){return p.kind==='merge'?civicDirection850[p.option.direction]+'側・隣接自治体の合併案':p.job.extension852?'道路延伸計画':({housing:'住宅地',retail:'商業用地',office:'事業所用地'}[p.preferredGroup]||'複合街区')+'の造成計画';}
+function civicTitle850(p){return p.kind==='merge'?civicDirection850[p.option.direction]+'側・隣接自治体の合併案':p.job.parcelOnly854?p.job.name+'計画':p.job.extension852?'道路延伸計画':({housing:'住宅地',retail:'商業用地',office:'事業所用地'}[p.preferredGroup]||'複合街区')+'の造成計画';}
 function syncCivicBadge850(){
  const n=civicPending850(state.civicPlans850).filter(p=>p.status==='pending').length;
  taxControl.textContent='市政'+(n?' ●'+n:'');taxControl.classList.toggle('new-civic850',n>0);
@@ -8568,6 +8588,7 @@ function civicPlanDetails850(p){
   const v=p.option;
   return (p.pressure852?'<p>開発が進んだ地区 '+Math.round(p.pressure852.ratio*100)+'%・境界付近まで市街化</p>':'')+'<p>市域 '+cityArea850(v.prior)+' → '+cityArea850(v.after)+'km²（+'+v.area+'km²）</p><p>追加管理維持費 '+moneyFmt(municipalMaintenance850(v.after)-municipalMaintenance850(v.prior))+' / 日</p><p>承認直後の住民税・事業所税増加：¥0（未開発の隣接地域）<br>従来と同じ開発密度に達した場合の参考税収 '+moneyFmt(p.potential)+' / 日。実収入は新規入居・就業・固定資産に応じて変わります。</p>'+civicSnapshotHtml850(p);
  }
+ if(p.job.parcelOnly854)return '<p>既設道路沿いの宅地 '+fmt(p.plots.length)+'区画。新しい道路工事は不要。承認後に造成し、購入された土地から建設を開始します。</p>'+civicSnapshotHtml850(p);
  if(p.job.extension852)return '<p>道路延長 '+fmt(Math.round(p.job.plannedMetres810))+'m。既設道路から市内の未開発地へ延伸し、次の造成に備えます。</p>'+civicSnapshotHtml850(p);
  const group={housing:'住宅',office:'事業所',retail:'店舗'}[p.preferredGroup]||'需要に応じた用途';
  return '<p>道路予定延長 '+fmt(Math.round(p.job.plannedMetres810||0))+'m・区画案 '+fmt(p.plots.length)+'件</p><p>民間工事のため市の直接建設費はなし。優先誘致：'+group+'（購入希望がある場合）。公共施設・公園は市長が別途配置してください。</p>'+civicSnapshotHtml850(p);
@@ -8584,8 +8605,8 @@ function noProposalReason850(){
 function renderCivicPlans850(){
  closeCivicPreview850();
  const list=state.civicPlans850.filter(civicActive850),history=state.civicPlans850.filter(p=>!civicActive850(p)).slice(-8).reverse();
- modalSec.innerHTML='<button class="close">×</button><div class="civic-tabs"><button id="openResidents850">住民の声</button><button id="openFinance850">財政</button><button class="active">計画審査</button></div><h2>市政への計画通知</h2><p>市域 '+citySizeLabel850(state.city850)+'（'+cityArea850(state.city850)+'km²）</p><p>既設道路沿いは民間が宅地化します。新しい街区・道路の造成は土木会社が申請し、承認後のみ営業時間内に着工します。合併は最後の手段です。</p>'+
-  (list.length?list.map((p,i)=>'<article class="civic-need"><b>'+civicTitle850(p)+'｜'+civicStatus850[p.status]+'</b><p>第'+p.date+'日申請・会社 #'+p.civilId+'</p>'+civicPlanDetails850(p)+'<div><button data-civic-preview850="'+i+'">現地で計画を見る</button></div></article>').join(''):'<article class="civic-need"><b>現在審査待ちの提案はありません</b><p>'+noProposalReason850()+'</p></article>')+
+ modalSec.innerHTML='<button class="close">×</button><div class="civic-tabs"><button id="openResidents850">住民の声</button><button id="openFinance850">財政</button><button class="active">計画審査</button></div><h2>市政への計画通知</h2><p>市域 '+citySizeLabel850(state.city850)+'（'+cityArea850(state.city850)+'km²）</p><p>宅地の区画・新しい街区・道路は土木会社が申請し、承認後に造成します。承認済みの土地は購入後、個別の許可不要で着工します。合併は最後の手段です。</p>'+
+  (list.length?list.map((p,i)=>'<article class="civic-need"><b>'+civicTitle850(p)+'｜'+(p.prepareDue854!=null&&p.status==='approved'?'承認済・造成中':civicStatus850[p.status])+'</b><p>第'+p.date+'日申請・会社 #'+p.civilId+'</p>'+civicPlanDetails850(p)+'<div><button data-civic-preview850="'+i+'">現地で計画を見る</button></div></article>').join(''):'<article class="civic-need"><b>現在審査待ちの提案はありません</b><p>'+noProposalReason850()+'</p></article>')+
   (history.length?'<h3>最近の審査履歴</h3>'+history.map(p=>'<article class="civic-need"><b>'+civicTitle850(p)+'</b><p>'+civicStatus850[p.status]+(p.withdrawReason852?'：'+p.withdrawReason852:'')+'</p></article>').join(''):'');
  bindModal();$('#openResidents850').onclick=()=>renderResidents747();$('#openFinance850').onclick=renderFinance;
  $$('[data-civic-preview850]').forEach(b=>b.onclick=()=>showCivicPreview850(list[Number(b.dataset.civicPreview850)]));

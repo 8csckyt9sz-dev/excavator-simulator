@@ -66,3 +66,11 @@ export function planInventory853(inventory,demand,usable){
  const suitable=inventory.filter(p=>!p.roadside853&&(p.status==='sold'||usable(p))).length;
  return {needed,suitable,wait:suitable>=needed};
 }
+// Staffed contractors may field independent crews; at least one crew when the
+// company is operational, up to four when enough staff are available.
+export function crewCapacity854(workers=0){return Math.max(1,Math.min(4,Math.floor(Math.max(0,workers)/8)));}
+export function plotArea854(plots){
+ if(!plots?.length)return null;
+ const l=Math.min(...plots.map(p=>p.x-p.w/2)),r=Math.max(...plots.map(p=>p.x+p.w/2)),t=Math.min(...plots.map(p=>p.z-p.d/2)),b=Math.max(...plots.map(p=>p.z+p.d/2));
+ return {x:(l+r)/2,z:(t+b)/2,w:r-l,d:b-t};
+}

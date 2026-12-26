@@ -34,5 +34,5 @@ assert.ok(validateExtension852(JSON.parse(JSON.stringify(ext)),company,args));
 const plan=compileExtension852(ext,roadMap,existing,args.settings);assert.ok(plan.edges.length>existing.length);assert.ok(plan.edges.some(e=>e[0]===existing[0][0]&&e[1]===existing[0][1]));assert.equal(roadMap.size,2,'preview never changes live graph');
 assert.equal(validateExtension852(ext,company,{...args,lotBoxes:[...args.lotBoxes,ext.roadParts810[1]]}),false);
 assert.match(src,/if\(!localProposed852&&!localWaiting852&&failedLocal852.length\)maybeMergeProposal850/);
-assert.match(src,/if\(!job\)job=findRoadExtension852/);
+assert.match(src,/if\(!job&&!state\.roadJobs790\.some\(j=>j\.civilId===c\.id\)\)job=findRoadExtension852/);
 console.log('Local development priority: checks premature and mature cities, inventory, active plans, actual merge controller, road-extension geometry and immutable preview PASS');

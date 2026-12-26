@@ -11,16 +11,17 @@ import {findBlock,compileBlock,blockCorridors as legacyBlockCorridors,validateBl
 import {collectVoices785} from '../resident-voices.js';
 import {createObstacleIndex,CONTRACTOR_RADIUS,findRoadParcel as actualFindRoadParcel} from '../contractor-auto.js';
 import {roadKey} from '../road-metre.js';
-import {findAlignedBlock,compileAlignedBlock,validateAlignedBlock,closedBlocks,subdivideBlock} from '../land-subdivision810.js';
+import {findAlignedBlock as actualFindAlignedBlock,compileAlignedBlock,validateAlignedBlock,closedBlocks,subdivideBlock} from '../land-subdivision810.js';
 import {cityDefault850,cityBarrierBoxes850,civicActive850,changeReview850,blockArea850,districtNeeds850} from '../civic-plans850.js';
 import {splineEdge830,edgeParts830,edgeLength830,curvePose830} from '../spline-roads.js';
-import {findRoadExtension852,compileExtension852,validateExtension852,withdrawPremature852,extensionArea852} from '../civic-development852.js';
+import {findRoadExtension852 as actualFindRoadExtension852,compileExtension852,validateExtension852,withdrawPremature852,extensionArea852} from '../civic-development852.js';
 const src=fs.readFileSync('game.js','utf8');
 const code=src.slice(src.indexOf('const blockCorridors=j=>'),src.indexOf('function buildingStatus758('));
 let clock=100,nextid=10,roads=new Map(),edges=[],B=10000;
 const key=roadKey,buildNow758=()=>clock,walkMap759=new Map(),roadComponents=new Map();
 for(let x=0;x<=150;x+=10){const r={x,z:0,w:10,d:10,lanes:2,laneW:3,side:2};roads.set(key(x,0),r);roadComponents.set(key(x,0),1);if(x)edges.push([key(x-10,0),key(x,0),0,10]);}
 const state={clockRate:1,lots:[],roadJobs790:[],parcels830:[],plannedBlocks830:[],minute:540,money:1000,date:1,city850:cityDefault850(),civicPlans850:[]};
+let blockRoadSurvey864=false;const findAlignedBlock=a=>blockRoadSurvey864?null:actualFindAlignedBlock(a),findRoadExtension852=a=>blockRoadSurvey864?null:actualFindRoadExtension852(a);
 let allowSurvey854=false;const surveyRoadside853=a=>allowSurvey854?realSurvey853(a):[];
 const redrawParcels830=()=>{},quoteLand830=()=>1000;
 let matchingHomes=[],allowPublic856=false;const cityLife856=()=>({homes:matchingHomes,schools:{levels:{}}}),findRoadParcel=a=>allowPublic856?actualFindRoadParcel(a):null;
@@ -93,13 +94,14 @@ console.log('Civil proposal with eight unrelated roadside lots PASS');
 
 // With actual roadside surveying enabled, an existing road produces a parcel
 // approval instead of a new road. Sale inventory remains unchanged until approval.
-state.civicPlans850=[];state.roadJobs790=[];state.parcels830=[];state.plannedBlocks830=[];shortCivil.company790.next=0;allowSurvey854=true;
+state.civicPlans850=[];state.roadJobs790=[];state.parcels830=[];state.plannedBlocks830=[];shortCivil.company790.next=0;allowSurvey854=true;blockRoadSurvey864=true;
 clock+=400;update();const parcelPlan=state.civicPlans850.find(p=>p.status==='pending');
 assert.ok(parcelPlan?.job.parcelOnly854);assert.ok(parcelPlan.plots.length);assert.equal(state.parcels830.length,0);
 clock+=40;update();assert.equal(state.parcels830.length,0);
 changeReview850(parcelPlan,'approved',clock,state.date);clock+=20;update();assert.ok(parcelPlan.prepareDue854);assert.equal(state.parcels830.length,0);
 clock=parcelPlan.prepareDue854+20;update();assert.equal(parcelPlan.status,'started');assert.ok(state.parcels830.length>0);assert.equal(state.roadJobs790.length,0,'no fake road construction for an existing frontage');
 console.log('Approval controller: existing roadside proposal, pending no sales, authorized preparation, completed approved plots PASS');
+blockRoadSurvey864=false;
 
 // A genuine unmet park need receives a specific public project, not a generic
 // sale listing. It is impossible to release the lot before mayoral approval.

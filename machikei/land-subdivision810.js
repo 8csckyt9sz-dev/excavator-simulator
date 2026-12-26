@@ -120,7 +120,7 @@ function makeJob(line,lo,hi,far,serial){
 }
 // An aligned block extends existing crossing streets and reuses adjoining sides; only the missing
 // surface-road segments are built. Candidate corners use actual network axes before fallback grid.
-export function findAlignedBlock({company,edges,roadMap,existing,settings,lotBoxes=[],pendingBoxes=[],protectedRoadBoxes=[],bound=10000,serial=0,maxTries=260}){
+export function findAlignedBlock({company,edges,roadMap,existing,settings,lotBoxes=[],pendingBoxes=[],protectedRoadBoxes=[],bound=10000,serial=0,maxTries=260,accept=()=>true}){
  const lines=alignedFrontages(edges),land=createObstacleIndex([...lotBoxes,...pendingBoxes,...protectedRoadBoxes]);
  if(!lines.length)return null;
  const candidates=[],seen=new Set(),depthTarget=PROFILE_DEPTH[hash(Math.round(company.x/200)+','+Math.round(company.z/200))%PROFILE_DEPTH.length];
@@ -179,7 +179,8 @@ export function findAlignedBlock({company,edges,roadMap,existing,settings,lotBox
   // Genuine perpendicular crossing is legal, but new bend corners may not intrude on lots.
   const cornerBoxes=job.points.slice(1,3).filter(p=>!roadMap.has(key(p))).map(p=>({x:p.x,z:p.z,w:W,d:W}));
   if(cornerBoxes.some(r=>land.blocked(r)))continue;
-  return {...job,roadParts810:plan.roadParts810,cornerBoxes810:cornerBoxes,plannedMetres810:plan.metres};
+  const candidate={...job,roadParts810:plan.roadParts810,cornerBoxes810:cornerBoxes,plannedMetres810:plan.metres};
+  if(accept(candidate))return candidate;
  }
  return null;
 }

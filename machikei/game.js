@@ -50,7 +50,7 @@ import {siteFloorCap856,hasHeightEnvelope856,siteSizeCandidates856} from './heig
 import {FOOD856,SHOP_FLOORS856,isShop856,satisfaction856,satisfactionLabels856,shopEconomy856,localFoodPressure856,developmentStock856} from './city-life856.js?v=857';
 import {UNDERGROUND_WIDTH,UNDERGROUND_LENGTH,MIN_PARKING_DEPTH,MAX_PARKING_DEPTH,DEFAULT_PARKING_DEPTH,parkingDepth,parkingBasements,undergroundSpaces,undergroundGate,undergroundAccess} from './underground-parking.js?v=769';
 import {garageGroundPlan,garageActiveFloors,RAMP_LANE,DECK_LANE,RAMP_LANDING} from './garage-routes.js?v=754';
-import {assignResidentParking,parkingCandidates,BAY_MAX_WALK} from './parking-use.js?v=760';
+import {assignResidentParking,parkingCandidates,BAY_MAX_WALK,basementSharing866,SHARED_BASEMENT_MIN866} from './parking-use.js?v=866';
 import {lotBounds,constrainedFreeLot,reframeLot} from './lot-fit.js?v=762';
 // Reflector classes are written only inside the linear offscreen scene pass.
 const reflectFlag610={value:0}, reflectMaterials610=new WeakMap();
@@ -8202,10 +8202,12 @@ $('#belowDepth778').onchange=()=>belowDepthChange778();
 $('#belowMinus778').onclick=()=>belowDepthChange778(-3.2);
 $('#belowPlus778').onclick=()=>belowDepthChange778(3.2);
 function hostBasementSummary778(o){
- const a=townAccess.find(v=>v.o===o)?.basementBays??[];
+ const access=townAccess.find(v=>v.o===o),a=access?.basementBays??[];
  const c=parkedCount779(o.id);
+ const sharing=access?basementSharing866(access,parking749.residents,reservedBays):null;
+ const detail=sharing?.total?' <br>自棟割当 '+fmt(sharing.own)+'台 ・ 近隣割当 '+fmt(sharing.nearby)+'台 ・ 空き '+fmt(sharing.free)+'台<br>近隣開放：'+(sharing.open?'対象（空き枠まで利用可）':'対象外（自棟優先・余剰'+SHARED_BASEMENT_MIN866+'台未満）'):'';
  return '地下駐車場：B'+parkingBasements(o.layout.basement778.depth)+' ・ '+c+' / 進入可 '+fmt(a.length)+'台（計画 '+fmt(hostSpaces(o.layout))+'台）'+
-  (a.length?'':'<br>地下入口を道路に面する側へ置いてください');
+  (a.length?detail:'<br>地下入口を道路に面する側へ置いてください');
 }
 function parkedCount779(id){return [...lotParkedBays754(id).keys()].filter(k=>k.startsWith(id+':hostB')).length;}
 function refreshPaintButtons(){

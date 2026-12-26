@@ -1,3 +1,5 @@
+import {createCityStore871,validCity871,unpackCity871} from './city-save871.js?v=871';
+import {frameRate871,pixelRatio871,framePacer871,simulationSteps871} from './power871.js?v=871';
 import {irregular868,area868,occupiedRects868,footprint868,containsLot868,connectedParcel868} from './irregular-lot868.js?v=868';
 import {isDirectoryLot865,registerBuilding865,migrateBuildingNumbers865,buildingName865,directoryRows865,filterDirectory865} from './building-directory865.js?v=865';
 import {districtCache864} from './district-cache864.js?v=864';
@@ -361,7 +363,11 @@ const walkAnchor765=n=>Math.floor(n)+.5;
 let B=10000;const SAVE='machikei-real-v1', VIEW831=SAVE+'-view831';
 let resetting831=false;
 let state={money:95000000,level:1,xp:0,mission:0,counts:{},lots:[],roads:[],date:1,night:false,rain:false,taxRate:1,version:1};
-let saved=false;try{const s=JSON.parse(localStorage.getItem(SAVE));if(s&&s.version===1){state=s;saved=true}}catch{}
+let storage871;try{storage871=localStorage;}catch{}
+const cityStore871=createCityStore871({storage:storage871,idb:globalThis.indexedDB,key:SAVE});
+let saved=false;
+try{const loaded=await cityStore871.load();if(loaded.state){state=loaded.state;saved=true}}
+catch(e){$('#loading').innerHTML='<h2>保存データを読み込めません</h2><p>上書きせず停止しました。Safariのストレージ設定を確認し、開き直してください。</p>';throw e;}
 state.city850=normalizeCity850(state.city850);
 B=cityRadius850(state.city850);
 state.civicPlans850=normalizeCivicPlans850(state.civicPlans850);
@@ -414,6 +420,7 @@ if(!state.marketUpgrade859){
 
 state.night=atNight(state.minute);
 state.shadows861=state.shadows861!==false;
+state.economy871=typeof state.economy871==='boolean'?state.economy871:mobileRender;
 const TOP_VIEW751=1.535;
 // A parcel can be as wide as the map; guard only the working cell mask on
 // this device, as exceptionally large dense masks are expensive to edit.
@@ -423,8 +430,8 @@ function floorNumber751(value,fallback=1){
  const n=Number(value);return Math.max(1,Math.min(Number.MAX_SAFE_INTEGER,Number.isFinite(n)&&n>=1?Math.round(n):fallback));
 }
 const scene=new T.Scene();scene.background=new T.Color(0xb1c9d4);scene.fog=new T.FogExp2(0xc0d3d2,0.00023);
-let renderer;try{renderer=new T.WebGLRenderer({canvas:$('#world'),antialias:true,powerPreference:'high-performance'});}catch{ $('#loading').innerHTML='<h2>3D表示に対応していません</h2><p>Safari・Chromeで開いてください。</p>';throw Error('WebGL unavailable')}
-renderer.setPixelRatio(Math.min(devicePixelRatio,mobileRender?1.2:1.5));renderer.shadowMap.enabled=state.shadows861;renderer.shadowMap.type=T.PCFShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.NeutralToneMapping;renderer.toneMappingExposure=1.02;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
+let renderer;try{renderer=new T.WebGLRenderer({canvas:$('#world'),antialias:true,powerPreference:mobileRender?'low-power':'default'});}catch{ $('#loading').innerHTML='<h2>3D表示に対応していません</h2><p>Safari・Chromeで開いてください。</p>';throw Error('WebGL unavailable')}
+renderer.setPixelRatio(pixelRatio871(devicePixelRatio,mobileRender,state.economy871));renderer.shadowMap.enabled=state.shadows861;renderer.shadowMap.type=T.PCFShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.NeutralToneMapping;renderer.toneMappingExposure=1.02;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
 const camera=new T.PerspectiveCamera(47,1,.4,40000), target=new T.Vector3(0,0,0);let az=0,elev=TOP_VIEW751,dist=240,mode='orbit',moveMode=false,touchMapRotate=false,touchMapUI=matchMedia('(pointer: coarse)').matches,streetPos=new T.Vector3(0,1.8,36),heading=Math.PI;
 // Restore the view before constructing the scene, so initial road/lot work
 // and the first frame are centered on the saved town rather than (0,0).
@@ -7916,7 +7923,27 @@ function openCoverage770(svc,lot=null){
 function closeCoverage770(){zoneMode=null;zoneLot770=null;paintCoverage770();showCatalog();}
 function refreshZones(){life856Cache=null;landDirty830=true;computeZones();updateWalkGeometry759();tripWorldDirty=true;paintCoverage770();pruneParcels830();}
 const moneyFmt=n=>'¥'+fmt(n);function toast(s){$('#toast').textContent=s;$('#toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('show'),2500)}
-function save(silent=true){if(resetting831)return;persistView831(true);try{localStorage.setItem(SAVE,JSON.stringify(state));if(!silent)toast('この端末に保存した')}catch{if(!silent)toast('保存できなかった')}}
+let saveTimer871=0,saveSeq871=0,saveWarn871=0;
+function commitCity871(silent=true){
+ if(resetting831)return Promise.resolve(false);
+ clearTimeout(saveTimer871);saveTimer871=0;persistView831(true);
+ const seq=++saveSeq871,b=$('#save');
+ if(!silent){b.textContent='保存中…';b.disabled=true;}
+ // Synchronous compact fallback is attempted before yielding when the page
+ // is hidden, then the large transactional database is written as well.
+ return cityStore871.write(state,{syncLocal:!silent||document.hidden||seq%4===1}).then(r=>{
+  if(seq===saveSeq871){b.disabled=false;b.textContent=r.ok?'保存':'保存失敗';b.classList.toggle('new-civic850',!r.ok);}
+  if(!r.ok&&(!silent||Date.now()-saveWarn871>30000)){saveWarn871=Date.now();toast('保存できません。閉じないで設定 → バックアップから保存してください。');}
+  else if(!silent&&r.ok)toast('この端末に保存しました');
+  return r.ok;
+ });
+}
+function save(silent=true,immediate=false){
+ if(resetting831)return Promise.resolve(false);
+ if(!silent||immediate)return commitCity871(silent);
+ if(!saveTimer871)saveTimer871=setTimeout(()=>commitCity871(true),650);
+}
+window.machiSaveBeforeUpdate871=()=>commitCity871(false);
 // HUD preference stays separate from city saves and mission progress.
 const MISSION_PREF='machikei-mission-hidden';
 let missionHidden=false;try{missionHidden=localStorage.getItem(MISSION_PREF)==='1'}catch{}
@@ -7993,23 +8020,23 @@ function legacyOpen773(){
  $('#legacyCount773').textContent='撤去対象：旧道 約'+fmt(metre)+'m';
  showCatalog();
 }
-function legacyApply773(){
+async function legacyApply773(){
  const plan=legacyPreview773;if(!plan)return;
  const {draft,edges,stamp}=plan;
  if(stamp!==roadStamp773(state.roads,roadEdges760())){legacyClose773();showCatalog();toast('道路が変わったので、対象を確認し直してください');return;}
  const backup={roads:state.roads,edges,expected:roadStamp773(draft.keptRoads,draft.keptEdges),land:legacyMapStamp773()};
  try{
   localStorage.setItem(legacyBackupKey773,JSON.stringify(backup));
-  localStorage.setItem(SAVE,JSON.stringify({...state,roads:draft.keptRoads,roadEdges760:draft.keptEdges}));
+  if(!(await cityStore871.write({...state,roads:draft.keptRoads,roadEdges760:draft.keptEdges})).ok)throw Error('save failed');
  }catch{toast('保存できなかったので、道路は撤去していません');return;}
  legacyClose773();swapRoadSnapshot773(draft.keptRoads,draft.keptEdges);showCatalog();
  toast('旧仕様の道路だけを撤去しました');
 }
-function legacyUndo773(){
+async function legacyUndo773(){
  const b=legacyUndoRecord773();
  if(!b)return;
  if(!legacyCanUndo773(b)){toast('撤去後に道路や敷地が変わったため、上書きせず中止しました');return;}
- try{localStorage.setItem(SAVE,JSON.stringify({...state,roads:b.roads,roadEdges760:b.edges}));}
+ try{if(!(await cityStore871.write({...state,roads:b.roads,roadEdges760:b.edges})).ok)throw Error('save failed');}
  catch{toast('保存できなかったので、道路は変更していません');return;}
  try{localStorage.removeItem(legacyBackupKey773);}catch{}
  legacyClose773();swapRoadSnapshot773(b.roads,b.edges);showCatalog();toast('旧道を撤去前に戻しました');
@@ -8924,7 +8951,7 @@ function inspect(o){inspectedRoad855=null;inspectedParcel830=null;if((o.type==='
  }if(arcadeShop759(o)&&loadingStatus780(o))txt+='<br><span id="shopLoading780">'+loadingStatus780(o)+'</span>';if(o.layout?.basement778)txt+='<br><span id="hostBasement778">'+hostBasementSummary778(o)+'</span>';if(workTypes[o.type])txt+='<br><span id="workHud777">'+workHud777(o)+'</span>';if(covKey)txt+='<br>範囲の判定：'+profiles770[covKey].note;else if(defs[o.type][6]==='home'||defs[o.type][6]==='business'){for(let [k,[v]] of Object.entries(services)){
   const row=lotReach770(o,k),rule=profiles770[k];txt+='<br>'+v+'：'+(row?rule.mode==='drive'?(rule.fast&&row.cost>rule.fast?'管轄内・到着に時間（約':'管轄内（約')+Math.max(1,Math.ceil(row.cost/60))+'分）':'供給網に接続':'範囲外');
  }}const parkingNow=parkedCount749(o.id);if(c?.P||o.type==='parkingGarage'||o.type==='parkingLot'){const usable=townAccess.find(a=>a.o===o)?.bays.length||0;txt+='<br>駐車中 <span id="parkedNow">'+parkingNow+'</span> / 進入できる枠 '+fmt(usable)+'台';if(!usable)txt+='<br>駐車枠を道路か、道路につながる舗装に接してください';if(o.type==='parkingGarage'&&usable)txt+='<br><span id=garageUsage>'+garageFloorUsage754(o.id)+'</span>';}if(defs[o.type][6]==='home'&&parking749.unserved.has(o.id))txt+='<br>近隣で未確保の駐車枠 '+fmt(parking749.unserved.get(o.id))+'台';const flow=lotActivity.get(o.id)||describeLot(o);if(flow.jobs||o.job758&&['business','service'].includes(defs[o.type][6])){const staff=staffingReason784(o,staffingDistricts784(),flow);if(staff&&staff.kind!=='full')txt+='<br><b>従業員：</b>'+staff.text;}const prior=state.visitorDay==null?null:(state.lotVisitors?.[o.id]||0);if(education759[o.type]&&!unfinished758(o)){const school=citizenReport747().bySchool[o.id];if(school)txt+='<br>通学 '+fmt(school.enrolled)+' / 定員 '+fmt(school.seats)+'人'+(school.linked?'':'（道路未接続）');}if(facilityNotes759[o.type])txt+='<br>'+facilityNotes759[o.type];if(flow.floorArea)txt+='<br>延べ床面積 '+fmt(flow.floorArea)+'m²';txt+='<dl class="lot-activity"><div><dt>住んでいる人 / 定員</dt><dd>'+fmt(flow.residents||0)+' / '+fmt(flow.residentCapacity)+'人</dd></div><div><dt>働いている人 / 定員</dt><dd>'+fmt(flow.workers||0)+' / '+fmt(flow.jobs)+'人</dd></div><div><dt>来客（'+(prior==null?'集計前':'第'+fmt(state.visitorDay)+'日')+'）</dt><dd>'+(prior==null?'未集計':fmt(prior)+'人')+'</dd></div>'+(flow.visitCapacity?'<div><dt>来客受入目安 / 日</dt><dd>'+fmt(flow.visitCapacity)+'人</dd></div>':'')+'</dl>';$('#inspectdata').innerHTML=txt;bindContractor788(o);bindCompany790(o);if($('#cancelDemolition790'))$('#cancelDemolition790').onclick=()=>{delete o.demolition790;save();inspect(o);};}
-const modal=$('#modal'),modalSec=modal.querySelector('section'),helpMarkup=modalSec.innerHTML;function bindModal(){if(window.machiInstall&&$('#installapp'))$('#installapp').hidden=false;modalSec.querySelector('.close').onclick=()=>modal.hidden=true;const list=$('#openBuildings865');if(list)list.onclick=renderBuildingDirectory865;let start=$('#start');if(start)start.onclick=()=>modal.hidden=true;let reset=$('#reset');if(reset)reset.onclick=()=>{if(confirm('今の街を消して、最初から始めますか？')){resetting831=true;localStorage.removeItem(SAVE);localStorage.removeItem(VIEW831);localStorage.removeItem(legacyBackupKey773);location.reload()}}}
+const modal=$('#modal'),modalSec=modal.querySelector('section'),helpMarkup=modalSec.innerHTML;function bindModal(){if(window.machiInstall&&$('#installapp'))$('#installapp').hidden=false;modalSec.querySelector('.close').onclick=()=>modal.hidden=true;const list=$('#openBuildings865');if(list)list.onclick=renderBuildingDirectory865;let start=$('#start');if(start)start.onclick=()=>modal.hidden=true;let reset=$('#reset');if(reset)reset.onclick=()=>{if(confirm('今の街を消して、最初から始めますか？')){resetting831=true;clearTimeout(saveTimer871);cityStore871.clear().then(()=>{try{localStorage.removeItem(VIEW831);localStorage.removeItem(legacyBackupKey773)}catch{}location.reload()}).catch(()=>{resetting831=false;toast('保存データを削除できなかったため中止しました')})}}}
 function citizenReport747(){
  const rs=coverageStreets770;
  const card=state.lots.map(o=>{
@@ -9393,8 +9420,8 @@ $('#clock').onclick=()=>{
   bindModal();$$('[data-clock-rate]').forEach(b=>b.onclick=()=>{state.clockRate=+b.dataset.clockRate;renderClock751();save();draw()});modal.hidden=false;
  };draw();
 };
-document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
-addEventListener('pagehide',()=>save());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save(true,true)});
+addEventListener('pagehide',()=>save(true,true));
 function tickDay(){let m=metrics();state.money+=m.net;state.finance851={day:state.date,...m.costs,net:m.net};snapshotVisits();const life=cityLife856(true);state.occupancy=nextActivity(state.lots,describeLot,roadConnection,state.occupancy,life.score.components);state.date++;updateVoiceDigest860(life,state.date);life856Cache={...life,day:state.date};updateBuildingGrowth758();life856Cache=null;updateUI();if(placingLot())updatePlacementUI();toast('日次収支 '+moneyFmt(m.net))}
 $('#claim').onclick=()=>{if($('#claim').disabled)return;let r=mission()[2];state.money+=r;state.mission++;state.level++;state.xp+=100;state.counts={};toast('レベル '+state.level+' にアップ！ 新しい建設施設を解放');showCatalog();updateUI()};
 $$('#categories button').forEach(b=>b.onclick=()=>{category=b.dataset.cat;cancelPlacement()});
@@ -9744,7 +9771,7 @@ function drawCityFrame(dt){
  try{renderWetStreet(performance.now());}catch{rainReflection.amount.value=0;}
  if(contactPreference){
   try{
-   if(dt>.043&&!document.hidden&&firstFrameReady)contactLimited++;else contactLimited=Math.max(0,contactLimited-1);
+   if(dt>.059&&!document.hidden&&firstFrameReady&&planner.hidden&&modal.hidden)contactLimited++;else contactLimited=Math.max(0,contactLimited-1);
    if(contactLimited>38&&mobileRender){
     contactPreference=false;qualityButton.classList.remove('active');qualityButton.textContent='画質';
    }
@@ -9754,10 +9781,35 @@ function drawCityFrame(dt){
  facadeRef610.amount.value=0;renderer.render(scene,camera);
 }
 
+const backupButton871=document.createElement('button');backupButton871.id='backup871';backupButton871.textContent='バックアップ';$('#settingsGrid861').append(backupButton871);
+backupButton871.onclick=()=>{
+ showHeaderFlyout868();
+ modalSec.innerHTML='<button class="close" aria-label="閉じる">×</button><h2>街のバックアップ</h2><p>端末の保存とは別に、街のデータをファイルに保存できます。iPhoneの「ファイル」に残しておけば復元できます。</p><button id="export871">データをダウンロード</button><p><label>バックアップから復元 <input type="file" id="import871" accept=".json,application/json"></label></p><small>復元は現在の街を置き換えます。</small>';
+ bindModal();modal.hidden=false;
+ $('#export871').onclick=()=>{
+  persistView831(true);const blob=new Blob([JSON.stringify(state)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='machikei-day'+state.date+'-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ };
+ $('#import871').onchange=async e=>{
+  const file=e.target.files?.[0];if(!file)return;
+  const restored=unpackCity871(await file.text());
+  if(!validCity871(restored)){toast('まち景のバックアップではありません');return;}
+  if(!confirm('現在の街を選んだバックアップに置き換えますか？'))return;
+  resetting831=true;clearTimeout(saveTimer871);const r=await cityStore871.write(restored);
+  if(r.ok){try{localStorage.removeItem(VIEW831)}catch{}location.reload();}
+  else{resetting831=false;toast('復元データを保存できませんでした');}
+ };
+};
+const economyButton871=document.createElement('button');economyButton871.id='economy871';economyButton871.title='描画の頻度と解像度を調整して消費電力を抑える';$('#settingsGrid861').append(economyButton871);
+function applyEconomy871(){
+ economyButton871.textContent=state.economy871?'省電力 ON':'省電力 OFF';economyButton871.classList.toggle('active',state.economy871);economyButton871.setAttribute('aria-pressed',String(state.economy871));
+ renderer.setPixelRatio(pixelRatio871(devicePixelRatio,mobileRender,state.economy871));
+}
+economyButton871.onclick=()=>{state.economy871=!state.economy871;if(state.economy871){contactPreference=false;qualityButton.classList.remove('active');qualityButton.textContent='画質';}applyEconomy871();save();};
 const qualityButton=document.createElement('button');qualityButton.id='quality';qualityButton.textContent='画質';qualityButton.title='地上のガラス反射と接地影を高精細に表示';$('#settingsGrid861').append(qualityButton);
 qualityButton.onclick=()=>{
  if(!renderer.extensions.has('EXT_color_buffer_float')){toast('この端末では標準3D画質を使用します');return;}
- contactPreference=!contactPreference;contactLimited=0;
+ contactPreference=!contactPreference;contactLimited=0;if(contactPreference&&state.economy871){state.economy871=false;applyEconomy871();save();}
  qualityButton.classList.toggle('active',contactPreference);qualityButton.textContent=contactPreference?'高画質':'画質';
 };
 const shadowsButton861=document.createElement('button');shadowsButton861.id='shadows861';shadowsButton861.title='建物・樹木・車の影を表示／非表示';$('#settingsGrid861').append(shadowsButton861);
@@ -11322,8 +11374,17 @@ function updateTrafficShade(){
 const animals=[],furMats=[mat(0x8a795c),mat(0x69615a),mat(0xc3ab81)],birdMat=mat(0x393d3a);for(let i=0;i<10;i++){let g=new T.Group(),cat=i<5,sc=cat?.35:1.15,m=furMats[i%3];mesh(ballGeo,m,g,0,sc*.65,0,sc*.38,sc*.35,sc*.75);mesh(ballGeo,m,g,0,sc*.93,sc*.64,sc*.27,sc*.32,sc*.30);for(let a of [-1,1])for(let b of [-1,1])bx(g,m,a*sc*.22,sc*.31,b*sc*.42,sc*.13,sc*.62,sc*.13);bx(g,m,0,sc*.72,-sc*.83,.10,.12,sc*.55);g.traverse(o=>{if(o.isMesh)o.castShadow=false;});scene.add(g);let x=cat?(i*21-60):-195-(i-5)*17,z=cat?30+i*7:60+Math.sin(i)*80;animals.push({g,x,z,cat,phase:i*2.5})}
 const birds=[];for(let i=0;i<13;i++){let g=new T.Group();mesh(ballGeo,birdMat,g,0,0,0,.10,.12,.25);let left=bx(g,birdMat,-.24,0,0,.45,.03,.20),right=bx(g,birdMat,.24,0,0,.45,.03,.20);g.traverse(o=>{if(o.isMesh)o.castShadow=false;});scene.add(g);birds.push({g,left,right,i})}
 let rainG=new T.BufferGeometry(),rainArr=new Float32Array(900*2*3);rainG.setAttribute('position',new T.BufferAttribute(rainArr,3));let rainLines=new T.LineSegments(rainG,new T.LineBasicMaterial({color:0xc5ddea,transparent:true,opacity:.45}));scene.add(rainLines);
-let time=performance.now(),dayTime=state.minute/16,frame=0,clockShown751=Math.floor(state.minute),clockSave751=0;
-function animate(t){requestAnimationFrame(animate);let dt=Math.min(.05,Math.max(0,(t-time)/1000));time=t;
+let dayTime=state.minute/16,frame=0,clockShown751=Math.floor(state.minute),clockSave751=0;
+const pacer871=framePacer871();let animation871=0,lampsAt871=0,trafficHudAt871=0,scaleAt871=0;
+function scheduleFrame871(){if(!animation871&&!document.hidden)animation871=requestAnimationFrame(animate);}
+function hideRender871(){if(animation871)cancelAnimationFrame(animation871);animation871=0;pacer871.reset();}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hideRender871();else scheduleFrame871();});
+addEventListener('pagehide',hideRender871);addEventListener('pageshow',scheduleFrame871);
+function animate(t){
+ animation871=0;if(document.hidden){pacer871.reset();return;}scheduleFrame871();
+ const moving=motionRecent(t)||keys.size>0||pointers.size>0;
+ const fps=frameRate871({mobile:mobileRender,economy:state.economy871,moving,covered:!planner.hidden||!modal.hidden,premium:contactPreference});
+ const dt=pacer871.take(t,fps);if(dt===null)return;
  if(firstFrameReady&&!document.hidden&&state.clockRate){
   const next=advanceClock(state.minute,dt,state.clockRate);state.minute=next.minute;dayTime=state.minute/16;
   for(let i=0;i<next.days;i++)tickDay();
@@ -11335,16 +11396,16 @@ function animate(t){requestAnimationFrame(animate);let dt=Math.min(.05,Math.max(
  if(liveDt>0){
   const quiet=phase==='night',busy=phase==='commute'||phase==='evening';
   const budget={...trafficBudget,cars:Math.ceil(trafficBudget.cars*(quiet?.27:busy?1:.68)),interval:trafficBudget.interval*(quiet?3:busy?.77:1)};
-  beginTraffic855(budget.cars,liveDt);refreshSignals670(liveDt);updateStreetTraffic(liveDt,budget.cars);showTownTrips(liveDt,budget);
+  for(const step of simulationSteps871(dt)){const live=step*state.clockRate;beginTraffic855(budget.cars,live);refreshSignals670(live);updateStreetTraffic(live,budget.cars);showTownTrips(live,budget);updateWorkFleet777(live);}
  }else if(firstFrameReady){if(tripWorldDirty)refreshTripWorld();syncResidentParking749();updateResidentCars749(dt);}
- if(firstFrameReady&&!document.hidden){updateWorks758(dt);updateWorkFleet777(liveDt);updateLandMarket830();updateSpecialCompanies790();updateContractors788();}
+ if(firstFrameReady&&!document.hidden){updateWorks758(dt);if(!liveDt)updateWorkFleet777(0);updateLandMarket830();updateSpecialCompanies790();updateContractors788();}
  if(firstFrameReady&&!document.hidden&&playground774)playground774.update(state.clockRate?dt:0,state.minute,state.rain,mode==='street'?streetPos:target,mode==='street'||dist<350?(mobileRender?3:5):0,lotGroup);
  if(themeRender784&&firstFrameReady&&!document.hidden)themeRender784.update(liveDt,state.minute,mode==='street'?streetPos:target,lotGroup);
- updateFarmhands756(!document.hidden&&firstFrameReady?dt:0);updateTrafficShade();if(frame%6===0)updateLamps();if(frame%20===0)updateRoadTraffic855();for(let a of animals){let u=t*.00025+a.phase;let x=a.x+Math.sin(u)*12,z=a.z+Math.cos(u*.8)*10;a.g.position.set(x,.12,z);a.g.rotation.y=u+Math.PI/2;a.g.visible=dist<900&&Math.hypot(x-target.x,z-target.z)<650}for(let b of birds){let u=t*.0003+b.i*.56;b.g.position.set(Math.cos(u)*100+b.i*9,20+Math.sin(u*1.8)*5+b.i*.5,Math.sin(u)*130);b.g.rotation.y=-u;b.left.rotation.z=Math.sin(t*.014+b.i)*.6;b.right.rotation.z=-b.left.rotation.z;b.g.visible=dist<1200}
+ updateFarmhands756(!document.hidden&&firstFrameReady?dt:0);updateTrafficShade();if(t>=lampsAt871){lampsAt871=t+250;updateLamps();}if(t>=trafficHudAt871){trafficHudAt871=t+450;updateRoadTraffic855();}for(let a of animals){let u=t*.00025+a.phase;let x=a.x+Math.sin(u)*12,z=a.z+Math.cos(u*.8)*10;a.g.position.set(x,.12,z);a.g.rotation.y=u+Math.PI/2;a.g.visible=dist<900&&Math.hypot(x-target.x,z-target.z)<650}for(let b of birds){let u=t*.0003+b.i*.56;b.g.position.set(Math.cos(u)*100+b.i*9,20+Math.sin(u*1.8)*5+b.i*.5,Math.sin(u)*130);b.g.rotation.y=-u;b.left.rotation.z=Math.sin(t*.014+b.i)*.6;b.right.rotation.z=-b.left.rotation.z;b.g.visible=dist<1200}
  refreshRoadPreview();
  rainLines.visible=state.rain;if(state.rain){let p=mode==='street'?streetPos:target;for(let i=0;i<900;i++){let offset=i*6;let x=p.x+Math.sin(i*17.23)*170,z=p.z+Math.cos(i*11.13)*170,y=((i*2.79-t*.045)%115+115)%115;rainArr[offset]=x;rainArr[offset+1]=y;rainArr[offset+2]=z;rainArr[offset+3]=x+.35;rainArr[offset+4]=y-2;rainArr[offset+5]=z+.2}rainG.attributes.position.needsUpdate=true}
  waterTime.value=t*.001;streamMat.normalMap.offset.x=(t*.000007)%1;streamMat.normalMap.offset.y=(t*.000011)%1;
- if(frame%30===0)scaleLabel.textContent=citySizeLabel850(state.city850)+'｜表示幅 約 '+(dist<1400?Math.round(dist*1.35)+' m':(dist*1.35/1000).toFixed(1)+' km');
+ if(t>=scaleAt871){scaleAt871=t+500;scaleLabel.textContent=citySizeLabel850(state.city850)+'｜表示幅 約 '+(dist<1400?Math.round(dist*1.35)+' m':(dist*1.35/1000).toFixed(1)+' km');}
  updateWorldGrid();cam();
  if(camera.position.distanceToSquared(lastCamera)>.00002||1-Math.abs(lastQuat.dot(camera.quaternion))>.00000002)lastCameraMotion=t;
  lastCamera.copy(camera.position);lastQuat.copy(camera.quaternion);
@@ -11355,6 +11416,6 @@ function animate(t){requestAnimationFrame(animate);let dt=Math.min(.05,Math.max(
 }
 
 for(const o of state.lots)if((isShop856(o.type)||o.type==='tower')&&o.growthInit856!==true){o.growthInit856=true;o.floors??=defaultFloors[o.type]||1;if(!o.growth758&&(o.floors||1)<growthCap856(o.type))o.growth758={goal:growthCap856(o.type),ready:0};}
-redrawHighway830();refreshZones();showCatalog();updateUI();bindModal();redrawRoadWorks790();refreshElectricNetwork790();redrawParcels830();applyShadows861();requestAnimationFrame(animate);
+redrawHighway830();refreshZones();showCatalog();updateUI();bindModal();redrawRoadWorks790();refreshElectricNetwork790();redrawParcels830();applyShadows861();applyEconomy871();scheduleFrame871();
 // Defer initial awareness until gameplay is visible; later surveys reuse the day cache.
 setTimeout(()=>{if(!state.voiceDigest860&&firstFrameReady&&!document.hidden){updateVoiceDigest860(cityLife856(),state.date);save();}},1800);

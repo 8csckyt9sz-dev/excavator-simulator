@@ -17,7 +17,7 @@ const game=fs.readFileSync(new URL('../game.js',import.meta.url),'utf8');
 assert.ok(game.includes('contactPreference=false'));
 assert.ok(!game.includes('tryPremiumAutomatically'));
 assert.ok(game.includes('target.set(initialView831.x,0,initialView831.z)'));
-assert.ok(game.includes("addEventListener('pagehide',()=>save())"));
+assert.ok(game.includes("addEventListener('pagehide',()=>save(true,true))"));
 assert.ok(game.includes('drawCityFrame(dt);persistView831()'));
 assert.ok(game.includes('localStorage.removeItem(VIEW831)'));
 console.log('startup831: old saves, remote city, invalid camera, manual quality, pause-independent view persistence passed');

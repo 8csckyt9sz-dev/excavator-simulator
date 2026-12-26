@@ -8,10 +8,10 @@ export function developParcel(type,w,d,turn,serial=0){
  const paint=(x0,z0,x1,z1,k)=>{if(x0<=x1&&z0<=z1)p=paintRect(p,{x:x0,z:z0},{x:x1,z:z1},k);};
  function bay(x,z,angle=0){const bw=angle?5:3,bd=angle?3:5;if(x<0||z<0||x+bw>w||z+bd>d)return;p=addParkingBay(p,{x:x+bw/2,z:z+bd/2,w:bw,d:bd,angle:angle?Math.PI/2:0})||p;}
  if(mode===0){
-  const depth=home?5:11;
+  const depth=home?5:(d>=21&&w>=14?11:Math.max(3,Math.min(6,d-9)));
   paint(0,0,w-1,depth-1,'S');
   paint(1,depth,w-2,d-2,'B');
-  for(let x=1;x+3<=w-3;x+=3){if(home&&x>4)break;bay(x,home?0:6);}
+  if(home||depth>=11)for(let x=1;x+3<=w-3;x+=3){if(home&&x>4)break;bay(x,home?0:6);}
  }else if(mode===1){
   // Side courtyard: 6m longitudinal aisle and a row of 5m-deep spaces.
   const side=serial%2===0?'left':'right',left=side==='left',split=11;

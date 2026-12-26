@@ -2,7 +2,7 @@
 // Development density is measured against the entire municipal boundary.
 import {cityArea850,cityContains850,expandMunicipality850,civicActive850} from './civic-plans850.js?v=851';
 import {planRoadMetres,roadKey} from './road-metre.js?v=830';
-import {createObstacleIndex,CONTRACTOR_RADIUS} from './contractor-auto.js?v=790';
+import {createObstacleIndex,CONTRACTOR_RADIUS} from './contractor-auto.js?v=859';
 const CELL=500,URBAN_FILL=.10,CITY_FILL=.35,BORDER_CELLS=4;
 const directions=['east','west','north','south'];
 export function urbanPressure852(city,lots=[]){

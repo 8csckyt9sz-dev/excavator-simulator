@@ -1,5 +1,5 @@
 // Private land sales and construction reservations; no change to city treasury.
-import {developParcel} from './parcel-development.js?v=790';
+import {developParcel} from './parcel-development.js?v=859';
 import {footprintEnvelope856} from './height-envelope856.js?v=856';
 import {paintRect,boundsOf,rotateLayout,parkingSpots,useCounts} from './layout.js?v=760';
 export const WORK_HOURS830=[480,1020];
@@ -18,6 +18,10 @@ export function plotDimensions830(plot,turn=plot.turn??0){
 function fitType(type,def,plot,turn){
  const {w,d}=plotDimensions830(plot,turn);
  if(type==='house')return w>=9&&d>=13;
+ // Compact urban offices can occupy a modest frontage, with a lower height
+ // envelope and frontage access instead of an impossible large parking apron.
+ if(type==='office')return w>=12&&d>=15;
+ if(type==='apartment')return w>=13&&d>=17;
  const mw=Math.ceil(def[4]*(type==='apartment'?.62:.73)),md=Math.ceil(def[5]*(type==='apartment'?.65:.70));
  return w>=Math.max(9,mw)&&d>=Math.max(13,md);
 }
@@ -76,7 +80,7 @@ function localCompetition841(plots,neighbors){
  return byPlot;
 }
 const clampPriority856=n=>Math.max(0,Math.min(3,Number(n)||0));
-export function chooseBuyer830(plots,choices,defs,recent=[],now=0,neighbors=[],localPriority=()=>0){
+export function chooseBuyer830(plots,choices,defs,recent=[],now=0,neighbors=[],localPriority=()=>0,eligible=()=>true){
  const distinct=new Map();for(const c of choices)if(!distinct.has(c.type))distinct.set(c.type,c);
  const candidate=[],groupRanks=new Map(),typeRanks=new Map(),competition=localCompetition841(plots.filter(p=>p.status==='available'),neighbors);
  for(const {type,group:rawGroup} of distinct.values()){
@@ -86,7 +90,7 @@ export function chooseBuyer830(plots,choices,defs,recent=[],now=0,neighbors=[],l
   const rank=typeRanks.get(group)||0;typeRanks.set(group,rank+1);
   const repeats=recent.filter(t=>t===type).length;
   for(const p of plots){
-   if(p.status!=='available')continue;
+   if(p.status!=='available'||!eligible(p,type,group))continue;
    const turn=plotFront830(p,type,defs);if(turn===null)continue;
    const size=plotDimensions830(p,turn),area=size.w*size.d,reference=def[4]*def[5],ratio=area/reference;
    const local=competition.get(p.id),same=local?.exact.get(type)||0,family=local?.family.get(competitionFamily841(type))||0,

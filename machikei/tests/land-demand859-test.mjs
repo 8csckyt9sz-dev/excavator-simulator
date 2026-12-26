@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {autoDemand,choicesFor} from '../contractor-auto.js';
+import {chooseBuyer830,makePurchasedLayout830,plotFront830} from '../land-market830.js';
+import {boundsOf,parkingSpots} from '../layout.js';
+const city=[{residents:6000,residentCapacity:7400,jobs:3940,retail:true,visitCapacity:3400}];
+const old=autoDemand(city),good=autoDemand(city,94),poor=autoDemand(city,25);
+assert.equal(old.housing,0);assert.equal(old.office,0);assert.ok(good.housing>0&&good.office>0,'healthy city reserves housing/job capacity for prospective households');
+assert.equal(poor.housing,0);assert.equal(poor.office,0,'do not invent buyers for a dissatisfied city');
+const defs={house:['住宅','',1,1,12,16,'home'],office:['オフィス','',3,1,25,30,'business'],apartment:['アパート','',2,1,24,28,'home']};
+const small={id:'compact',status:'available',x:0,z:0,w:12,d:15,turn:0};
+assert.notEqual(plotFront830(small,'office',defs),null);
+const office=makePurchasedLayout830({...small,buildingType:'office'},defs),b=boundsOf(office);
+assert.ok(b.w>=9&&b.d>=6);assert.equal(parkingSpots(office).length,0,'no false parking aisle in a narrow site');
+const eligible=[{id:'near-wrong-company',status:'available',x:0,z:0,w:25,d:30,turn:0},{id:'office-company',status:'available',x:500,z:0,w:25,d:30,turn:0}];
+const purchase=chooseBuyer830(eligible,[{group:'office',type:'office'}],defs,[],0,[],()=>0,(p,t,g)=>p.id==='office-company');
+assert.equal(purchase.id,'office-company');
+assert.equal(chooseBuyer830(eligible,[{group:'office',type:'office'}],defs,[],0,[],()=>0,()=>false),null);
+console.log('Attractiveness-driven forecast, quiet unhappy city, compact urban sites, and eligible local buyers PASS');

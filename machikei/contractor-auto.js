@@ -7,14 +7,23 @@ export const CONTRACTOR_KINDS=Object.freeze({
 const gridCenter=(v,size)=>Math.round(v-size/2)+size/2;
 const overlap=(a,b)=>Math.abs(a.x-b.x)<(a.w+b.w)/2-.001&&Math.abs(a.z-b.z)<(a.d+b.d)/2-.001;
 const range=(o,c)=>Math.hypot(Math.abs(o.x-c.x)+o.w/2,Math.abs(o.z-c.z)+o.d/2)<=CONTRACTOR_RADIUS;
-export function autoDemand(rows){
+export function autoDemand(rows,wellbeing=null){
  let pop=0,homes=0,jobs=0,retail=0;
  for(const r of rows){pop+=r.residents||0;homes+=r.residentCapacity||0;jobs+=r.jobs||0;if(r.retail)retail+=r.visitCapacity||0;}
- const newcomers=Math.max(0,12+Math.floor(jobs/.58)-homes);
+ const hasForecast=Number.isFinite(wellbeing),score=hasForecast?Math.max(0,Math.min(100,wellbeing)):null;
+ const attraction=score==null?1:.80+score*.0035;
+ // Demand follows the same jobs/attractiveness target as actual migration.
+ // A healthy town reserves some room for incoming households and employers;
+ // an unhappy town does not invent buyers just to fill its map.
+ const forecast=score==null?0:Math.round(Math.min(240,Math.max(4,pop*.035+8))*Math.max(0,(score-55)/45));
+ const target=12+Math.floor(jobs/.58*attraction);
+ const headroom=score==null?0:Math.round(Math.min(300,pop*.035)*Math.max(0,(score-45)/55));
+ const housingNeed=Math.max(0,Math.max(target,pop+forecast)+headroom-homes);
+ const expected=score==null?pop:Math.max(pop,Math.min(homes,pop+forecast));
  return {
-  housing:Math.max(0,newcomers/8,(pop>=8&&homes-pop<=Math.max(3,pop*.12))?(pop*.12+4-(homes-pop))/3:0),
-  retail:Math.max(0,(Math.ceil(pop*.55)-retail)/15),
-  office:Math.max(0,(Math.ceil(pop*.62)+Math.max(2,pop*.035)-jobs)/8)
+  housing:Math.max(0,housingNeed/8,(pop>=8&&homes-pop<=Math.max(3,pop*.12))?(pop*.12+4-(homes-pop))/3:0),
+  retail:Math.max(0,(Math.ceil(expected*.55)-retail)/15),
+  office:Math.max(0,(Math.ceil(expected*.62)+Math.max(2,expected*.035)-jobs)/8)
  };
 }
 export function choicesFor(kind,demand,level,defs){

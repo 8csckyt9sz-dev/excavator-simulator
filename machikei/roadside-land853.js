@@ -1,8 +1,8 @@
 // Small, road-facing private lots on finished surface streets, including open-ended streets.
 // Keep a coherent 1m-grid row, prioritizing existing infill over new road construction.
-import {alignedFrontages} from './land-subdivision810.js?v=856';
+import {alignedFrontages} from './land-subdivision810.js?v=859';
 import {roadsideDimensions856,frontageWidths856} from './height-envelope856.js?v=856';
-import {createObstacleIndex,CONTRACTOR_RADIUS} from './contractor-auto.js?v=856';
+import {createObstacleIndex,CONTRACTOR_RADIUS} from './contractor-auto.js?v=859';
 const coord=(l)=>l.axis==='x'?'z':'x';
 const hash=s=>{let h=2166136261;for(const c of String(s))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;};
 const near=(a,b)=>Math.abs(a-b)<.001;

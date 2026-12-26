@@ -72,3 +72,27 @@ clock+=100;fresh.updateLandMarket830();assert.equal(state.parcels830[0].status,'
 assert.equal(state.money,999);fresh.updateContractors788();assert.equal(state.lots[1].type,'school');assert.equal(state.money,499);
 clock+=100;fresh.updateContractors788();assert.equal(state.money,499);
 console.log('Authorized public facility reservation, construction, one municipal expense PASS');
+
+// Regression: an office's already purchased site must not consume the
+// residential company's queue when no office contractor can reach that site.
+state.lots=[c];c.contractor788={kind:'housing',next:0};state.occupancy[c.id]={workers:0};
+state.civicPlans850=[];state.plannedBlocks830=[];state.nextSale830=0;
+const soldOffice={id:'orphan-office',x:95,z:20,w:25,d:30,turn:0,status:'sold',buyerGroup:'office',buildingType:'office',soldAt:clock-100,readyAt:clock-100,approved854:true};
+const houseSite={id:'ready-house',x:35,z:16,w:16,d:20,turn:0,status:'available',approved854:true};
+state.parcels830=[soldOffice,houseSite];
+clock+=100;fresh.updateLandMarket830();
+assert.equal(houseSite.status,'sold','other specialty sold site cannot stop local residential purchase');
+fresh.updateContractors788();assert.equal(houseSite.status,'building');assert.equal(soldOffice.status,'sold','do not erase earlier purchases');
+console.log('Actual market: orphan purchased office cannot block a matching residential crew PASS');
+
+// Regression: even when an office company exists but is fully occupied,
+// the housing company must use its independent free crew.
+const officeCompany={id:980,type:'contractor',x:95,z:-25,w:20,d:20,contractor788:{kind:'office',next:0}};
+const officeWork={id:981,type:'office',x:100,z:-70,w:25,d:30,builtBy788:980,job758:{private830:true}};
+state.lots=[c,officeCompany,officeWork];state.occupancy={1:{workers:0},980:{workers:0}};c.contractor788.next=0;
+state.nextSale830=0;state.civicPlans850=[];state.plannedBlocks830=[];
+const secondHouse={...houseSite,id:'another-residential',status:'available',x:40,z:17};
+state.parcels830=[soldOffice,secondHouse];
+clock+=100;fresh.updateLandMarket830();assert.equal(secondHouse.status,'sold','busy office crew must not reserve the housing crew');
+fresh.updateContractors788();assert.equal(secondHouse.status,'building');assert.equal(soldOffice.status,'sold');
+console.log('Separate specialty crews use compatible sites independently PASS');

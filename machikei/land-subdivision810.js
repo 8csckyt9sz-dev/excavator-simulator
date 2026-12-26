@@ -1,7 +1,7 @@
 // Coherent orthogonal urban development, independent of rendering and save storage.
 // Road input: [[nodeA,nodeB,flow,width,metadata?], ...], finished surface roads only.
 import {planRoadMetres,roadKey} from './road-metre.js?v=830';
-import {createObstacleIndex,CONTRACTOR_RADIUS} from './contractor-auto.js?v=856';
+import {createObstacleIndex,CONTRACTOR_RADIUS} from './contractor-auto.js?v=859';
 import {frontageWidths856} from './height-envelope856.js?v=856';
 
 const W=10, EPS=.001, MIN_LOT=10, MAX_BLOCK=350;

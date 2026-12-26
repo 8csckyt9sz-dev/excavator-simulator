@@ -455,3 +455,16 @@ footer{padding-left:max(7px,calc(var(--safe-l) + 5px));padding-right:max(7px,cal
  #cityHud #headerStrip869 #civicGrid868 button,#cityHud #headerStrip869 #settingsGrid861 button,#cityHud #headerStrip869 .topbtn{padding:3px 4px;font-size:10px}
 }
 @media(orientation:landscape) and (max-height:550px){#game{--hud-body:78px}}
+
+/* v8.70: solid HUD, separated from the system status area; no glass blur. */
+#game{--hud-body:88px;--hud-clearance870:10px}
+#cityHud{padding-top:calc(3px + var(--safe-t) + var(--hud-clearance870));background:#172b32;backdrop-filter:none;-webkit-backdrop-filter:none;filter:none}
+#cityHud #headerStrip869{scrollbar-width:none}
+#headerStrip869::-webkit-scrollbar{display:none}
+#cityHud #headerStrip869 button{opacity:1}
+#cityHud #headerStrip869 #civicGrid868 button:not(.new-civic850),#cityHud #headerStrip869 .topbtn:not(.active){background:#29424a;color:#f1f7f2}
+#belowDirection870 button{min-width:36px;min-height:36px;font-size:17px;padding:3px 8px}
+#belowDirection870 button.active{background:#c6df98;color:#172a23}
+@media(orientation:landscape) and (max-height:550px){#game{--hud-body:78px;--hud-clearance870:0px}}
+
+#cityHud #headerStrip869 #civicGrid868 button,#cityHud #headerStrip869 #settingsGrid861 button,#cityHud #headerStrip869 .topbtn{font-size:12px;padding:4px 7px}

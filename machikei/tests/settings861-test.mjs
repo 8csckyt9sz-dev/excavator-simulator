@@ -25,21 +25,22 @@ console.log('Settings panel preserves controls, independent persistent shadow di
  // shared header flyout state, preservation of active construction and pending first.
 const nodes=new Map();
 const node=id=>{if(!nodes.has(id))nodes.set(id,{id,hidden:true,textContent:'',attrs:{},classes:new Set(),classList:{toggle(k,v){if(v)nodes.get(id).classes.add(k);else nodes.get(id).classes.delete(k)}},setAttribute(k,v){this.attrs[k]=v},contains(t){return t===this},focus(){this.focused=true}});return nodes.get(id);};
-const $=q=>node(q.slice(1)),taxControl=node('civicToggle868'),listeners={},document={addEventListener(k,fn){listeners[k]=fn}},planner={hidden:true};
+const $=q=>node(q.slice(1)),listeners={},document={addEventListener(k,fn){listeners[k]=fn}},planner={hidden:true};
 const actions=[];let selected=null,relocatingLot752=null,legacyPreview773=null;const showCatalog=()=>actions.push('catalog'),toast=m=>actions.push(m),closeCivicPreview850=()=>{},renderResidents747=()=>actions.push('residents'),renderFinance=()=>actions.push('finance'),renderCivicPlans850=()=>actions.push('plans'),renderBuildingDirectory865=()=>actions.push('buildings');
 eval(game.slice(game.indexOf('let constructionOpen868=false;'),game.indexOf('function showCatalog(){'))+game.slice(game.indexOf('const settingsToggle861='),game.indexOf('let pendingResize')));
-assert.ok(html.indexOf('id="civicToggle868"')<html.indexOf('</header>'));
+assert.ok(!html.includes('id="civicToggle868"'));
+assert.match(css,/#cityHud\{padding-top:calc\(3px \+ var\(--safe-t\) \+ var\(--hud-clearance870\)\);background:#172b32;backdrop-filter:none/);
 assert.ok(html.indexOf('id="constructionToggle868"')<html.indexOf('</header>'));
 assert.ok(html.indexOf('id="settingsToggle861"')<html.indexOf('</header>'));
 assert.match(html,/<footer id="constructionFooter868" hidden>/);
 assert.match(html,/<div id="headerStrip869"/);
 assert.match(html,/<section id="civicPanel868" aria-label="市政メニュー">/);
 assert.match(css,/#headerStrip869 #civicGrid868,#headerStrip869 #settingsGrid861\{display:flex/);
-taxControl.onclick();assert.equal(actions.at(-1),'residents');assert.equal(node('civicPanel868').hidden,false);assert.equal(node('settingsPanel861').hidden,true);
+node('civicResidents868').onclick();assert.equal(actions.at(-1),'residents');assert.equal(node('civicPanel868').hidden,false);assert.equal(node('settingsPanel861').hidden,true);
 node('settingsToggle861').onclick();assert.equal(node('settingsPanel861').hidden,false);assert.equal(node('civicPanel868').hidden,false);
 listeners.keydown({key:'Escape'});assert.equal(node('settingsPanel861').hidden,true);
 for(const [id,expected] of [['civicResidents868','residents'],['civicFinance868','finance'],['civicPlans868','plans'],['civicBuildings868','buildings']]){
- taxControl.onclick();node(id).onclick();assert.equal(actions.at(-1),expected);assert.equal(node('civicPanel868').hidden,false);
+ node(id).onclick();assert.equal(actions.at(-1),expected);assert.equal(node('civicPanel868').hidden,false);
 }
 node('constructionToggle868').onclick();assert.equal(node('constructionFooter868').hidden,false);
 selected='road';node('constructionToggle868').onclick();assert.equal(node('constructionFooter868').hidden,false);assert.match(actions.at(-1),/操作中/);

@@ -11,7 +11,12 @@ assert.match(game,/if\(!state.shadows861\)\{trafficShade.count=0;trafficCast693.
 const panel=html.slice(html.indexOf('id="settingsPanel861"'),html.indexOf('</section>',html.indexOf('id="settingsPanel861"')));
 for(const id of ['orbit','street','pan','home','plus','minus','rain'])assert.ok(panel.includes('id="'+id+'"'));
 assert.match(game,/settingsGrid861'\)\.append\(qualityButton\)/);assert.match(game,/settingsGrid861'\)\.append\(shadowsButton861\)/);
-assert.ok(!panel.includes('id="sun"'));assert.ok(!game.includes("$('#sun').onclick"));
+assert.ok(!panel.includes('id="sun"'));assert.match(html,/<div id="right"><button id="sun"[^>]*>[^<]+<\/button><button id="settingsToggle861"/);
+const sun={},buttonRain={},timeState={night:false,minute:500};let clocks=0,saves=0;
+const hook=game.match(/\$\('#sun'\)\.onclick=\(\)=>\{[^}]+\};/)[0];
+new Function('$','state','refreshClock751','save',hook)(()=>sun,timeState,()=>clocks++,()=>saves++);
+sun.onclick();assert.equal(timeState.minute,1200);timeState.night=true;sun.onclick();assert.equal(timeState.minute,480);assert.equal(clocks,2);assert.equal(saves,2);
+assert.ok(game.includes("$('#sun').textContent=night?'☾ 夜':'☀ 昼'"));
 assert.match(html,/aria-controls="settingsPanel861"/);assert.match(css,/#settingsGrid861\{display:grid/);
 assert.ok(!game.slice(game.indexOf('settingsToggle861.onclick'),game.indexOf('let pendingResize')).includes('modal.'));
 console.log('Settings panel preserves controls, independent persistent shadow disable for standard/premium and decals PASS');

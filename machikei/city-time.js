@@ -20,3 +20,20 @@ export function cityPhase(minute){
 }
 export function workCanDepart(minute) {return cityPhase(minute)==='commute';}
 export function workCanLeave(minute,arrivedDay,currentDay) {return currentDay>arrivedDay||minute>=1020;}
+
+// Render-only daylight: 05:30–07:00 sunrise and 18:00–19:30 sunset.
+// Keep clock-based activity/night logic separate from illumination.
+export function daylightProfile861(minute,rain=false) {
+ const m=normalizeMinute(minute);
+ const smooth=(a,b)=>{const x=Math.max(0,Math.min(1,(m-a)/(b-a)));return x*x*(3-2*x);};
+ const daylight=smooth(330,420)*(1-smooth(1080,1170));
+ const lift=smooth(360,690)*(1-smooth(840,1140));
+ const warmth=daylight*(1-lift)*.68;
+ const altitude=(17+23*daylight+25*lift)*Math.PI/180;
+ const azimuth=(-.83+1.8*Math.max(0,Math.min(1,(m-330)/840)));
+ const mix=(a,b)=>a+(b-a)*daylight;
+ return {daylight,warmth,altitude,azimuth,
+  sun:mix(.18,rain?.69:3.68-warmth*.32),
+  hemi:mix(.49,rain?.88:.91-lift*.12),
+  environment:mix(.22,rain?.59:.51-lift*.045)};
+}

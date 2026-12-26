@@ -1,7 +1,7 @@
 import {needFocuses860,residentDigest860,publicReserved860,sameParcel860,boundedReach860} from './resident-response860.js?v=860';
 import {streetSurface857,curveStrips857,arcStrips857,roadsidePoint857} from './street-fixtures857.js?v=857';
 import {routePreview857,maneuverPreview857} from './traffic-yield857.js?v=857';
-import {trafficSpace855} from './traffic-space855.js?v=857';
+import {trafficSpace855} from './traffic-space855.js?v=861';
 import {roadsideLines853,roadsideFrontageValid853,surveyRoadside853,planInventory853,crewCapacity854,plotArea854} from './roadside-land853.js?v=859';
 import {plotFront830} from './land-market830.js?v=860';
 import {urbanPressure852,mergerAllowed852,withdrawPremature852,findRoadExtension852,compileExtension852,validateExtension852,extensionArea852} from './civic-development852.js?v=859';
@@ -26,7 +26,7 @@ import {gridShoulder783,fixStoredRoadGrid783,metricShoulder783} from './road-gri
 import {resizeBySpace} from './parcel-resize.js?v=782';
 import {turnDirection,turnPose,turnTheta} from './road-turn.js?v=781';
 import {ENTRY778,hostCanPark,edgeEntrance,setHostEntrance,invalidHostEntry,entryProxy,rotateHostEntry,reframeHostEntry,basementPlan,hostSpaces,hostBays} from './building-basement.js?v=778';
-import {workTypes,defaultFleetYard,fleetVisual,fleetSystem} from './work-fleet.js?v=858';
+import {workTypes,defaultFleetYard,fleetVisual,fleetSystem} from './work-fleet.js?v=861';
 import {parkCatalog,MAX_PLAY,parkBounds,hasParkPlan,parkCheck,parkItemAt,parkMark,parkSeed,parkInvalid,parkReframe,parkRotate,renderParkZones} from './park-plan.js?v=776';
 import {garageLayout,rotateGarage,garageCapacity,garageSpots,garageMarks,garageParking,garageAreas} from './garage-fit.js?v=775';
 import {THEME_W,THEME_D,themeHours,themeCapacity,createThemePark,themeGateWalk} from './theme-park.js?v=784';
@@ -35,7 +35,7 @@ import {legacyRemoval773,roadStamp773} from './legacy-road-actions.js?v=773';
 import {legacyRoadEdges,indexRoadEdges,driveRoadEdge,currentRoadArms,roadCollisionBox,planRoadMetres} from './road-metre.js?v=830';
 import {fitParkingLayout} from './parking-fit.js?v=767';
 import {WALK_STEP,walkSnap,walkBounds,walkGraph,planWalk,maxTwoLanes,arcadeBays,arcadeEntranceEnds} from './walkways.js?v=780';
-import {advanceClock,atNight,clockLabel,cityPhase,workCanDepart,workCanLeave,normalizeMinute,CLOCK_SPEEDS} from './city-time.js?v=751';
+import {advanceClock,atNight,clockLabel,cityPhase,workCanDepart,workCanLeave,normalizeMinute,CLOCK_SPEEDS,daylightProfile861} from './city-time.js?v=861';
 import {assessNeeds,schoolPlaces759,education759} from './resident-needs.js?v=772';
 import {profiles770,travel770,coverageGraph770} from './public-coverage.js?v=779';
 import * as T from './vendor/three.module.js';
@@ -410,6 +410,7 @@ if(!state.marketUpgrade859){
 }
 
 state.night=atNight(state.minute);
+state.shadows861=state.shadows861!==false;
 const TOP_VIEW751=1.535;
 // A parcel can be as wide as the map; guard only the working cell mask on
 // this device, as exceptionally large dense masks are expensive to edit.
@@ -420,7 +421,7 @@ function floorNumber751(value,fallback=1){
 }
 const scene=new T.Scene();scene.background=new T.Color(0xb1c9d4);scene.fog=new T.FogExp2(0xc0d3d2,0.00023);
 let renderer;try{renderer=new T.WebGLRenderer({canvas:$('#world'),antialias:true,powerPreference:'high-performance'});}catch{ $('#loading').innerHTML='<h2>3D表示に対応していません</h2><p>Safari・Chromeで開いてください。</p>';throw Error('WebGL unavailable')}
-renderer.setPixelRatio(Math.min(devicePixelRatio,mobileRender?1.2:1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.NeutralToneMapping;renderer.toneMappingExposure=1.02;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
+renderer.setPixelRatio(Math.min(devicePixelRatio,mobileRender?1.2:1.5));renderer.shadowMap.enabled=state.shadows861;renderer.shadowMap.type=T.PCFShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.NeutralToneMapping;renderer.toneMappingExposure=1.02;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
 const camera=new T.PerspectiveCamera(47,1,.4,40000), target=new T.Vector3(0,0,0);let az=0,elev=TOP_VIEW751,dist=240,mode='orbit',moveMode=false,touchMapRotate=false,touchMapUI=matchMedia('(pointer: coarse)').matches,streetPos=new T.Vector3(0,1.8,36),heading=Math.PI;
 // Restore the view before constructing the scene, so initial road/lot work
 // and the first frame are centered on the saved town rather than (0,0).
@@ -474,6 +475,7 @@ const sky=new T.Mesh(new T.SphereGeometry(27000,32,18),new T.ShaderMaterial({
    vec3 col=mix(vec3(.735,.805,.835),vec3(.21,.43,.67),zenith);
    col+=vec3(.17,.12,.065)*pow(sunAngle,14.)*(1.-rain);
    col+=vec3(.92,.72,.41)*smoothstep(.99950,.99988,sunAngle)*(1.-rain);
+   vec3 nightCol=vec3(0.);
    // Project two cloud decks; sunlight sampling across the density gives shaped,
    // articulated highlights instead of flat patches with identical color.
    vec2 base=d.xz/(rise+.17);
@@ -492,7 +494,7 @@ const sky=new T.Mesh(new T.SphereGeometry(27000,32,18),new T.ShaderMaterial({
    col=mix(col,cloudColor,cover*(.91+.075*rain));
    col=mix(col,mix(vec3(.57,.64,.69),vec3(.28,.36,.46),zenith),rain*.36);
    col=mix(col,vec3(.738,.802,.829),pow(1.-clamp(rise*1.85,0.,1.),5.)*.34*(1.-rain));
-   if(night>.5){
+   {
      vec3 twilight=mix(vec3(.18,.24,.33),vec3(.045,.077,.145),zenith);
      float moonAngle=max(dot(d,normalize(vec3(.5,.50,-.51))),0.);
      twilight+=vec3(.15,.18,.25)*pow(moonAngle,96.)*(1.-rain);
@@ -500,9 +502,9 @@ const sky=new T.Mesh(new T.SphereGeometry(27000,32,18),new T.ShaderMaterial({
      vec2 starUV=vec2(atan(d.z,d.x),asin(clamp(d.y,-1.,1.)))*82.;
      float star=step(.994,skyHash(floor(starUV)))*(1.-smoothstep(.06,.15,length(fract(starUV)-.5)));
      twilight+=star*smoothstep(.12,.44,rise)*(1.-cover)*(1.-rain)*.33;
-     col=mix(twilight,vec3(.23,.28,.35),rain*.26+cover*.22);
+     nightCol=mix(twilight,vec3(.23,.28,.35),rain*.26+cover*.22);
    }
-   if(skyReady>.5&&night<.5){
+   if(skyReady>.5&&night<.999){
     // Match the sun in the panoramic scan to the directional light. Holding
     // the near-horizon crop fixed keeps cloud perspective continuous from
     // ground views to orbit and keeps the source photo's trees off the sky.
@@ -519,14 +521,14 @@ const sky=new T.Mesh(new T.SphereGeometry(27000,32,18),new T.ShaderMaterial({
     realSky=mix(realSky,realSky*vec3(1.11,1.052,.92),afternoon699*.64);
     col=mix(col,realSky,weight);
    }
-   if(night<.5&&rain<.5){
+   if(night<.999&&rain<.5){
     float horizon=pow(1.-clamp(rise,0.,1.),3.0);
     float glancing=pow(max(.0,dot(normalize(d.xz+vec2(.0001)),normalize(sunDir.xz))),1.8);
     vec3 sunAir=mix(vec3(.72,.72,.66),vec3(.97,.76,.51),glancing*.70);
     col=mix(col,sunAir,afternoon699*horizon*(.35+.20*glancing));
     col=mix(col,col*vec3(1.07,1.015,.94),afternoon699*(.26+cover*.30));
    }
-   gl_FragColor=vec4(col,1.);
+   gl_FragColor=vec4(mix(col,nightCol,night),1.);
  }`
 }));
 // Still draws before transparent weather/glass, but opaque depth can mask
@@ -541,7 +543,7 @@ queueAsset(done=>new T.TextureLoader().load('assets/kit/sky-summer.jpg',t=>{
  });
 },undefined,done));
 function loadEnvironment(){queueAsset(done=>{import('./vendor/HDRLoader.js').then(({HDRLoader})=>new HDRLoader().load('assets/imported/rural-light.hdr',map=>{
- done();applyAsset(()=>{map.mapping=T.EquirectangularReflectionMapping;scene.environment=map;scene.environmentIntensity=state.night?.22:state.rain?.59:.49;environmentReady=true;});
+ done();applyAsset(()=>{map.mapping=T.EquirectangularReflectionMapping;scene.environment=map;scene.environmentIntensity=daylightProfile861(state.minute,state.rain).environment;environmentReady=true;});
 },undefined,done)).catch(done);});}
 function tex(base,spread,kind){const c=document.createElement('canvas');c.width=c.height=256;const ctx=c.getContext('2d');const img=ctx.createImageData(256,256);let col=new T.Color(base);const rgb=[col.r,col.g,col.b].map(v=>Math.round(255*(v<=.00313?12.92*v:1.055*Math.pow(v,1/2.4)-.055)));for(let y=0;y<256;y++)for(let x=0;x<256;x++){let n=(Math.random()-.5)*spread + Math.sin(x*.09)*Math.cos(y*.1)*spread*.25;let i=(y*256+x)*4;for(let k=0;k<3;k++)img.data[i+k]=clamp(rgb[k]+n,0,255);img.data[i+3]=255}ctx.putImageData(img,0,0);if(kind==='roof'){ctx.strokeStyle='#0004';ctx.lineWidth=1;for(let i=0;i<256;i+=16){ctx.beginPath();ctx.moveTo(0,i);ctx.lineTo(256,i);ctx.stroke();for(let x=(i/16%2)*12;x<256;x+=24){ctx.beginPath();ctx.moveTo(x,i);ctx.lineTo(x,i+16);ctx.stroke()}}}const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t}
 const imageLoader=new T.ImageLoader(),textureCache=new Map(),imageCache=new Map();
@@ -5478,7 +5480,7 @@ function surveyPublic856(c,comp,edges){
  }
  const tasks=candidates.filter(v=>defs[v.type]?.[2]<=state.level).sort((a,b)=>b.n-a.n||(a.type==='parkingGarage'?-1:b.type==='parkingGarage'?1:0)).flatMap(a=>a.focuses.map(focus=>({a,focus})));
  if(!tasks.length)return null;
- c.company790??={};const start=(c.company790.publicScanCursor860||0)%tasks.length;
+ c.company790??={};c.company790.proposalNeed861='住民の施設要望あり・既申請または徒歩圏で施工可能な用地を探索中';const start=(c.company790.publicScanCursor860||0)%tasks.length;
  // Bound each planning pass on mobile; rotate failed candidates so that a
  // full neighborhood doesn't starve a different district's real request.
  let scans=0;
@@ -5515,6 +5517,7 @@ function surveyShopNeed860(c,comp,edges){
  const life=cityLife856(),homes=life.homes.filter(h=>h.component===comp&&h.residents>0);
  const choices=['shop','produceShop','supermarket790'].filter(t=>defs[t]?.[2]<=state.level);
  const ranked=needFocuses860(homes,h=>h.shops>450?h.residents:0,450,4);
+ if(ranked.length&&c.company790?.proposalNeed861==='住民の要望を調査中')c.company790.proposalNeed861='買い物要望あり・既申請または徒歩圏で店舗用地を探索中';
  for(const h of ranked){
   const near=o=>Math.hypot(o.x-h.x,o.z-h.z)<400;
   if(state.lots.some(o=>FOOD856.has(o.type)&&o.job758&&near(o))||state.parcels830.some(p=>['available','sold'].includes(p.status)&&!p.publicType856&&!publicReservation860(p)&&near(p)&&(p.status==='sold'?FOOD856.has(p.buildingType):choices.some(t=>plotFront830(p,t,defs)!=null)))||
@@ -5602,10 +5605,73 @@ function removeBlockJob790(j,why){
  state.roadJobs790=state.roadJobs790.filter(v=>v!==j);roadWorkSig790='';redrawRoadWorks790();save();if(why)toast(why);
 }
 const roadSettings790={lanes:2,laneW:3,side:2,oneWay:false,reverse:false};
-let nextCompanyCheck790=0;
+let nextCompanyCheck790=0,nextProposalCheck861=0,proposalCursor861=0;
+function refreshPlanNotice861(){
+ if(!modal.hidden&&typeof modalSec!=='undefined'&&modalSec.querySelector('#civicPlansSummary861')){
+  const y=modalSec.scrollTop;renderCivicPlans850();modalSec.scrollTop=y;
+ }
+}
+function surveyCivilProposals861(now){
+ if(now<nextProposalCheck861)return false;nextProposalCheck861=now+12;
+ // Unapproved proposals never enter roadJobs790 or the road graph.
+ // Planning is a survey, not a construction crew. Public needs may be
+ // assessed even while approved roads are under construction or sale stock is waiting.
+ const civilCompanies=state.lots.filter(o=>companyType790(o,'civil'));
+ const start=civilCompanies.length?proposalCursor861%civilCompanies.length:0;
+ for(let i=0;i<civilCompanies.length;i++){
+  const c=civilCompanies[(start+i)%civilCompanies.length];
+  c.company790??={};const cs=c.company790;
+  const comp=roadConnection(c);if(comp==null){cs.proposalNeed861='道路未接続';continue;}
+  const pending=state.civicPlans850.filter(p=>p.kind==='block'&&p.civilId===c.id&&civicActive850(p));
+  const backlog=pending.filter(p=>p.job?.needIssue860||p.job?.publicType856).length;
+  if(backlog>=6){cs.proposalNeed861='住民要望の審査・着工待ち '+backlog+'件（上限6件）';continue;}
+  if(now<(cs.needNext861||0))continue;
+  cs.needNext861=now+36;
+  const edges=roadEdges766().filter(e=>roadComponents.get(key(e[0].x,e[0].z))===comp);
+  cs.proposalNeed861='住民の要望を調査中';
+  const job=surveyPublic856(c,comp,edges)||surveyShopNeed860(c,comp,edges);
+  proposalCursor861=(start+i+1)%civilCompanies.length;
+  if(job){queueBlockProposal850(c,job,now);cs.proposalNeed861='住民要望を申請済み';save();syncCivicBadge850();toast('市民の要望に対応する計画が届きました');return true;}
+  if(cs.proposalNeed861==='住民の要望を調査中')cs.proposalNeed861='新たな施設不足・店舗用地要望なし';
+  // At most one potentially expensive failed need scan per scheduler tick.
+  break;
+ }
+ let failedLocal852=[],localWaiting852=false,localProposed852=false;
+ if(withdrawPremature852(state)){syncCivicBadge850();save();}
+ for(const c of state.lots.filter(o=>companyType790(o,'civil'))){
+  c.company790??={};
+  const pending=state.civicPlans850.filter(p=>p.kind==='block'&&p.civilId===c.id&&civicActive850(p));
+  if(state.roadJobs790.some(j=>j.civilId===c.id)){c.company790.status='承認済み道路工事中（住民要望は別途調査）';localWaiting852=true;continue;}
+  if(now<(c.company790.next||0)){localWaiting852=true;continue;}
+  const comp=roadConnection(c);if(comp==null){c.company790.status='道路未接続';c.company790.next=now+60;continue;}
+  const compEdges=roadEdges766().filter(e=>roadComponents.get(key(e[0].x,e[0].z))===comp);
+  const inventory=state.parcels830.filter(p=>landAvailable830(p)&&plotComponent830(p)===comp&&Math.hypot(c.x-p.x,c.z-p.z)<=CONTRACTOR_RADIUS);
+  const demand=contractorDemand788(comp),types=choicesFor('general',demand,state.level,defs);
+  if(pending.some(p=>!p.job?.needIssue860&&!p.job?.publicType856)){c.company790.status='市政での審査待ち';localWaiting852=true;c.company790.next=now+60;continue;}
+  const stock=developmentStock856(inventory.filter(p=>!p.publicType856&&!publicReservation860(p)),demand,p=>types.some(t=>plotFront830(p,t.type,defs)!==null));
+  if(stock.wait){localWaiting852=true;c.company790.status=types.length?'売地 '+stock.suitable+'区画（目安 '+stock.needed+'区画）・購入待ち':'新規の購入需要を待機中';c.company790.next=now+120;continue;}
+  const args=alignedRoadArgs830(),proposed=state.civicPlans850.filter(p=>p.kind==='block'&&(civicActive850(p)||p.status==='rejected'&&state.date-(p.reviewedDay||state.date)<2));
+  args.pendingBoxes.push(...proposed.flatMap(p=>[...blockCorridors(p.job),...(p.plots||[])]));
+  let job=surveyExisting854(c,comp,compEdges,inventory,types)||surveyDemandPlot856(c,comp,compEdges,types,inventory)||findAlignedBlock({company:c,edges:compEdges,...args,serial:(c.company790.completed||0)+c.id});
+  c.company790.next=now+120;
+  if(job&&!job.parcelOnly854&&!plannedParcels850(job).length)job=null;
+  if(!job)job=findRoadExtension852({company:c,edges:compEdges,...args});
+  if(!job){failedLocal852.push(c);c.company790.status='市内の造成・延伸候補地を探索中';continue;}
+  queueBlockProposal850(c,job,now);localProposed852=true;c.company790.status='市政での審査待ち';save();syncCivicBadge850();toast(job.extension852?'市政に道路延伸計画が届きました':'市政に新しい造成計画が届きました');break;
+ }
+ if(!localProposed852&&!localWaiting852&&failedLocal852.length)maybeMergeProposal850(failedLocal852[0],now);
+ return localProposed852;
+ }
+
 function updateSpecialCompanies790(){
  redrawRoadWorks790();
- if(!state.clockRate||selected||!planner.hidden||!modal.hidden)return;
+ if(!state.clockRate||selected||!planner.hidden||(typeof civicPreview850!=='undefined'&&civicPreview850))return;
+ if(!modal.hidden){
+  // Civic tabs remain open while citizens / plans are read. Only survey;
+  // never release land, start works, or mutate the road network here.
+  if(companyHours830()&&typeof modalSec!=='undefined'&&modalSec.querySelector('.civic-tabs')&&surveyCivilProposals861(privateNow830()))refreshPlanNotice861();
+  return;
+ }
  for(const o of state.lots.slice())if(o.demolition790&&buildNow758()>=o.demolition790.due){const c=state.lots.find(v=>v.id===o.demolition790.by);if(c){c.company790??={};c.company790.completed=(c.company790.completed||0)+1;}removeLot790(o);refreshZones();updateUI();toast('解体工事が完了');}
  if(!companyHours830())return;
  const now=privateNow830();if(now<nextCompanyCheck790)return;nextCompanyCheck790=now+12;
@@ -5669,32 +5735,7 @@ function updateSpecialCompanies790(){
   state.roadJobs790.push(job);changeReview850(p,'started',now,state.date);
   civil.company790??={};civil.company790.status='造成・路盤工事';save();syncCivicBadge850();toast('土木会社：承認された造成・路盤工事を開始');break;
  }
- // Unapproved proposals never enter roadJobs790 or the road graph.
- let failedLocal852=[],localWaiting852=false,localProposed852=false;
- if(withdrawPremature852(state)){syncCivicBadge850();save();}
- for(const c of state.lots.filter(o=>companyType790(o,'civil'))){
-  c.company790??={};
-  const pending=state.civicPlans850.filter(p=>p.kind==='block'&&p.civilId===c.id&&civicActive850(p));
-  if(now<(c.company790.next||0)||state.roadJobs790.some(j=>j.civilId===c.id)){localWaiting852=true;continue;}
-  const comp=roadConnection(c);if(comp==null){c.company790.status='道路未接続';c.company790.next=now+60;continue;}
-  const compEdges=roadEdges766().filter(e=>roadComponents.get(key(e[0].x,e[0].z))===comp);
-  const inventory=state.parcels830.filter(p=>landAvailable830(p)&&plotComponent830(p)===comp&&Math.hypot(c.x-p.x,c.z-p.z)<=CONTRACTOR_RADIUS);
-  const demand=contractorDemand788(comp),types=choicesFor('general',demand,state.level,defs);
-  const publicJob=pending.filter(p=>p.job?.needIssue860||p.job?.publicType856).length>=6?null:(surveyPublic856(c,comp,compEdges)||surveyShopNeed860(c,comp,compEdges));
-  if(publicJob){queueBlockProposal850(c,publicJob,now);localProposed852=true;c.company790.status='住民要望の審査待ち';c.company790.next=now+36;save();syncCivicBadge850();toast('市民の要望に対応する計画が届きました');break;}
-  if(pending.some(p=>!p.job?.needIssue860&&!p.job?.publicType856)){c.company790.status='市政での審査待ち';localWaiting852=true;c.company790.next=now+60;continue;}
-  const stock=developmentStock856(inventory.filter(p=>!p.publicType856&&!publicReservation860(p)),demand,p=>types.some(t=>plotFront830(p,t.type,defs)!==null));
-  if(stock.wait){localWaiting852=true;c.company790.status=types.length?'売地 '+stock.suitable+'区画（目安 '+stock.needed+'区画）・購入待ち':'新規の購入需要を待機中';c.company790.next=now+120;continue;}
-  const args=alignedRoadArgs830(),proposed=state.civicPlans850.filter(p=>p.kind==='block'&&(civicActive850(p)||p.status==='rejected'&&state.date-(p.reviewedDay||state.date)<2));
-  args.pendingBoxes.push(...proposed.flatMap(p=>[...blockCorridors(p.job),...(p.plots||[])]));
-  let job=surveyExisting854(c,comp,compEdges,inventory,types)||surveyDemandPlot856(c,comp,compEdges,types,inventory)||findAlignedBlock({company:c,edges:compEdges,...args,serial:(c.company790.completed||0)+c.id});
-  c.company790.next=now+120;
-  if(job&&!job.parcelOnly854&&!plannedParcels850(job).length)job=null;
-  if(!job)job=findRoadExtension852({company:c,edges:compEdges,...args});
-  if(!job){failedLocal852.push(c);c.company790.status='市内の造成・延伸候補地を探索中';continue;}
-  queueBlockProposal850(c,job,now);localProposed852=true;c.company790.status='市政での審査待ち';save();syncCivicBadge850();toast(job.extension852?'市政に道路延伸計画が届きました':'市政に新しい造成計画が届きました');break;
- }
- if(!localProposed852&&!localWaiting852&&failedLocal852.length)maybeMergeProposal850(failedLocal852[0],now);
+ if(surveyCivilProposals861(now))refreshPlanNotice861();
  // Utility firms lay actual route metadata along the finished, connected street network.
  for(const c of state.lots.filter(o=>['water','sewer','electric'].some(role=>companyType790(o,role)))){
   c.company790??={};if(now<(c.company790.serviceNext||0))continue;c.company790.serviceNext=now+35;
@@ -7017,8 +7058,9 @@ function signalHead670(g,r,a){
   const lit=mesh(cylGeo,inactiveSignal670[i],pole,u,5.26,.127,.181,.045,.181,false);lit.rotation.x=Math.PI/2;
   bx(pole,frameMat,u,5.361,.167,.235,.058,.12,false);lenses.push(lit);
  }
+ const top=bx(pole,signalLit670[0],span,5.465,0,.24,.045,.19,false);
  drawStopLine858(g,a);
- return {lenses,axis:a.axis,group:a.group,r,g,last:-1};
+ return {lenses,top,axis:a.axis,group:a.group,r,g,last:-1};
 }
 function drawSignals842(g,r,k){
  if(!r.signal790)return;
@@ -7035,7 +7077,7 @@ function refreshSignals670(dt){
   if(!roads.has(k)||roadMeshes.get(k)!==item.g){removeSignal858(k);continue;}
   for(const h of item.heads){
    const next=signalColor842(item.plan,h.group,roadClock670,signalOffset842(item.r));
-   if(next!==h.last){h.last=next;for(let i=0;i<h.lenses.length;i++)h.lenses[i].material=i===next?signalLit670[i]:inactiveSignal670[i];}
+   if(next!==h.last){h.last=next;for(let i=0;i<h.lenses.length;i++)h.lenses[i].material=i===next?signalLit670[i]:inactiveSignal670[i];if(h.top)h.top.material=signalLit670[next];}
   }
  }
 }
@@ -7792,7 +7834,7 @@ function openCoverage770(svc,lot=null){
  cancelPlacement();zoneMode=svc;zoneLot770=lot?.id??null;$('#inspect').hidden=true;paintCoverage770();showCatalog();
 }
 function closeCoverage770(){zoneMode=null;zoneLot770=null;paintCoverage770();showCatalog();}
-function refreshZones(){landDirty830=true;computeZones();updateWalkGeometry759();tripWorldDirty=true;paintCoverage770();pruneParcels830();}
+function refreshZones(){life856Cache=null;landDirty830=true;computeZones();updateWalkGeometry759();tripWorldDirty=true;paintCoverage770();pruneParcels830();}
 const moneyFmt=n=>'¥'+fmt(n);function toast(s){$('#toast').textContent=s;$('#toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('show'),2500)}
 function save(silent=true){if(resetting831)return;persistView831(true);try{localStorage.setItem(SAVE,JSON.stringify(state));if(!silent)toast('この端末に保存した')}catch{if(!silent)toast('保存できなかった')}}
 // HUD preference stays separate from city saves and mission progress.
@@ -8684,13 +8726,21 @@ function place(x,z){if(relocatingLot752||legacyPreview773)return;
 
  refreshZones();updateUI();}
 let inspectedRoad855=null;
-function inspectRoad(r){inspectedRoad855=r;const traffic=roadSpace855.nearby(r.x,r.z,Math.max(12,roadWidth(r)));inspectedParcel830=null;inspectedLot=null;$('#coverageLot770').hidden=true;$('#inspectActions').hidden=true;$('#inspect').hidden=false;$('#inspectname').textContent='道路';const direction=r.outDx===1?'東':r.outDx===-1?'西':r.outDz===1?'南':'北';$('#inspectdata').innerHTML='道路幅 '+roadWidth(r).toFixed(2)+'m<br>全 '+laneCount(r)+'車線<br>車線幅 '+laneWidth(r).toFixed(2)+'m<br>'+(r.oneWay?'一方通行（'+direction+'向き）':'対面通行')+'<br>上水道管：'+(r.waterPipe790?'施工済み':'未施工')+'<br>下水道管：'+(r.sewerPipe790?'施工済み':'未施工')+'<br>電気設備：'+(r.electric790?'施工済み':'未施工')+(r.signal790?'<br>信号機：設置済み':'')+'<br><span id="roadTraffic855">周辺交通：'+traffic.vehicles+'台 / 待機 '+traffic.queued+'台</span>'}
+function signalStatus861(r){
+ const item=junctionSignals670.get(key(r.x,r.z));if(!item)return r.signal790?'信号機：進入方向なし':'信号機：未設置';
+ const groups=item.plan.approaches.map(a=>{
+  const d=a.outward,dir=Math.abs(d.x)>=Math.abs(d.z)?d.x>0?'東':'西':d.z>0?'南':'北';
+  return dir+'から '+['青','黄','赤'][signalColor842(item.plan,a.group,roadClock670,signalOffset842(r))];
+ });
+ return '信号機：'+groups.join('・');
+}
+function inspectRoad(r){inspectedRoad855=r;const traffic=roadSpace855.nearby(r.x,r.z,Math.max(12,roadWidth(r)));inspectedParcel830=null;inspectedLot=null;$('#coverageLot770').hidden=true;$('#inspectActions').hidden=true;$('#inspect').hidden=false;$('#inspectname').textContent='道路';const direction=r.outDx===1?'東':r.outDx===-1?'西':r.outDz===1?'南':'北';$('#inspectdata').innerHTML='道路幅 '+roadWidth(r).toFixed(2)+'m<br>全 '+laneCount(r)+'車線<br>車線幅 '+laneWidth(r).toFixed(2)+'m<br>'+(r.oneWay?'一方通行（'+direction+'向き）':'対面通行')+'<br>上水道管：'+(r.waterPipe790?'施工済み':'未施工')+'<br>下水道管：'+(r.sewerPipe790?'施工済み':'未施工')+'<br>電気設備：'+(r.electric790?'施工済み':'未施工')+'<br><span id="signalPhase861">'+signalStatus861(r)+'</span><br><span id="roadTraffic855">周辺交通：'+traffic.vehicles+'台 / 待機 '+traffic.queued+'台</span>'}
 let lotActivity=new Map(),trafficBudget=streetBudget(0);
 function snapshotVisits(){state.lotVisitors={...state.arrivals};state.arrivals={};state.visitorDay=state.date;}
 function updateRoadTraffic855(){
  const node=$('#roadTraffic855'),r=inspectedRoad855;if(!node||!r||$('#inspect').hidden)return;
  const a=roadSpace855.nearby(r.x,r.z,Math.max(12,roadWidth(r)));
- node.textContent='周辺交通：'+a.vehicles+'台 / 待機 '+a.queued+'台';
+ node.textContent='周辺交通：'+a.vehicles+'台 / 待機 '+a.queued+'台';const phase=$('#signalPhase861');if(phase)phase.textContent=signalStatus861(r);
 }
 function inspect(o){inspectedRoad855=null;inspectedParcel830=null;if((o.type==='parkingGarage'||workTypes[o.type]||o.layout?.basement778||arcadeShop759(o))&&tripWorldDirty&&firstFrameReady)refreshTripWorld();inspectedLot=o;const covKey=coverageKey770(o);$('#coverageLot770').hidden=!covKey;$('#inspectActions').hidden=false;$('#inspect').hidden=false;$('#inspectname').textContent=defs[o.type][0];let c=validLayout(o.layout,o.w,o.d)?useCounts(o.layout):null;let txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>敷地面積 '+fmt(o.w*o.d)+'m²<br>'+(c?'建築面積 '+fmt(c.B)+'m² / '+(o.floors||defaultFloors[o.type]||1)+'階<br>緑地 '+fmt(c.G)+'m²<br>駐車場 '+fmt(c.P)+'m²（'+parkingSpots(o.layout).length+'台）<br>農地 '+fmt(c.F)+'m²<br>舗装 '+fmt(c.S)+'m²<br>':(defaultFloors[o.type]?'建物 '+(o.bw||Math.round(o.w*.7))+'m × '+(o.bd||Math.round(o.d*.69))+'m / '+(o.floors||defaultFloors[o.type])+'階<br>':''))+'道路接続 '+(closeRoad(o)?'あり':'なし');if(o.type==='parkingGarage'&&c)txt='間口 '+o.w+'m × 奥行 '+o.d+'m<br>'+garageFloors(o.floors)+'階 ・ 収容 '+fmt(garageCapacity(o.layout,o.floors))+'台<br>各階 '+garageSpots(o.layout).length+'台（スロープ除く）<br>道路接続 '+(closeRoad(o)?'あり':'なし'); if(o.job758)txt+='<br><strong id="buildProgress758">'+buildingStatus758(o)+'</strong>';
  if(o.type==='contractor')txt+=contractorInspect788(o);
@@ -8942,14 +8992,14 @@ function noProposalReason850(){
  if(!links.length)return '土木会社が建設中または道路未接続です。完成して道路をつなげてください。';
  if(!companyHours830())return '現在は営業時間外です。8時〜17時に提案を探します。';
  if(!state.clockRate)return '時間停止中です。';
- const msgs=links.map(o=>o.company790?.status||'街区の候補地を探索中');
+ const msgs=links.map(o=>[o.company790?.status||'街区の候補地を探索中',o.company790?.proposalNeed861].filter(Boolean).join('／'));
  return msgs.join('／')+'。市域内の開発を優先します。合併は市街化が進み、境界付近も開発され、造成・道路延伸・売地では足りない場合に限ります。';
 }
 function renderCivicPlans850(){
  closeCivicPreview850();
  const list=state.civicPlans850.filter(civicActive850).sort((a,b)=>Number(!!(b.job?.needIssue860||b.job?.publicType856))-Number(!!(a.job?.needIssue860||a.job?.publicType856))||(b.job?.needCount860||0)-(a.job?.needCount860||0)),history=state.civicPlans850.filter(p=>!civicActive850(p)).slice(-8).reverse();
  const countLand=status=>state.parcels830.filter(p=>p.status===status).length;
- modalSec.innerHTML='<button class="close">×</button><div class="civic-tabs"><button id="openResidents850">住民の声</button><button id="openFinance850">財政</button><button class="active">計画審査</button></div><h2>市政への計画通知</h2><p>市域 '+citySizeLabel850(state.city850)+'（'+cityArea850(state.city850)+'km²）</p><p>宅地の区画・新しい街区・道路は土木会社が申請し、承認後に造成します。承認済みの土地は購入後、個別の許可不要で着工します。合併は最後の手段です。</p><article class="civic-need"><b>造成済み土地・建設の進捗</b><p>売地 '+countLand('available')+'区画｜購入済 '+countLand('sold')+'区画｜工事中 '+countLand('building')+'件｜完成 '+countLand('developed')+'件</p><small>売地を開くと購入候補・需要不足・建設班の待ちを確認できます。</small><br><button id="focusSale856">売地を見る</button> <button id="focusSold856">購入済を見る</button></article>'+
+ modalSec.innerHTML='<button class="close">×</button><div class="civic-tabs"><button id="openResidents850">住民の声</button><button id="openFinance850">財政</button><button class="active">計画審査</button></div><h2 id="civicPlansSummary861">市政への計画通知</h2><p>市域 '+citySizeLabel850(state.city850)+'（'+cityArea850(state.city850)+'km²）</p><p>宅地の区画・新しい街区・道路は土木会社が申請し、承認後に造成します。承認済みの土地は購入後、個別の許可不要で着工します。合併は最後の手段です。</p><article class="civic-need"><b>造成済み土地・建設の進捗</b><p>売地 '+countLand('available')+'区画｜購入済 '+countLand('sold')+'区画｜工事中 '+countLand('building')+'件｜完成 '+countLand('developed')+'件</p><small>売地を開くと購入候補・需要不足・建設班の待ちを確認できます。</small><br><button id="focusSale856">売地を見る</button> <button id="focusSold856">購入済を見る</button></article>'+
   (list.length?list.map((p,i)=>'<article class="civic-need"><b>'+civicTitle850(p)+'｜'+(p.prepareDue854!=null&&p.status==='approved'?'承認済・造成中':civicStatus850[p.status])+'</b><p>第'+p.date+'日申請・会社 #'+p.civilId+'</p>'+civicPlanDetails850(p)+'<div><button data-civic-preview850="'+i+'">現地で計画を見る</button></div></article>').join(''):'<article class="civic-need"><b>現在審査待ちの提案はありません</b><p>'+noProposalReason850()+'</p></article>')+
   (history.length?'<h3>最近の審査履歴</h3>'+history.map(p=>'<article class="civic-need"><b>'+civicTitle850(p)+'</b><p>'+civicStatus850[p.status]+(p.withdrawReason852?'：'+p.withdrawReason852:'')+'</p></article>').join(''):'');
  bindModal();$('#openResidents850').onclick=()=>renderResidents747();$('#openFinance850').onclick=renderFinance;
@@ -9104,45 +9154,46 @@ function cam(){
  camera.updateMatrixWorld();scene.fog.density=mode==='street'?(state.rain?.00205:.00093):Math.min(state.rain?.00135:.00067,1/(dist*8));sky.position.copy(camera.position);
 }
 let shadowAnchorX=Infinity,shadowAnchorZ=Infinity,shadowRange=0,shadowDirty=true;
-let committedDay699=-1;
+let committedAltitude861=Infinity,committedAzimuth861=Infinity;
 const paleSun699=new T.Color(0xffecd4),warmSun699=new T.Color(0xffc283),
  baseHemi699=new T.Color(0xc5ddff),duskHemi699=new T.Color(0xcbd4e5),
- paleHaze699=new T.Color(0xaec4d1),dustHaze699=new T.Color(0xcab297);
-function daylightAt699(day,night,rain){
- if(night||rain)return 0;
- const wave=.5-.5*Math.cos(2*Math.PI*(day%90)/90);
- return Math.pow(wave,1.42);
+ paleHaze699=new T.Color(0xaec4d1),dustHaze699=new T.Color(0xcab297),
+ nightSun861=new T.Color(0xa2bdfa),nightHemi861=new T.Color(0x99b7e5),
+ nightGround861=new T.Color(0x586274),dayGround861=new T.Color(0xa8aa94),
+ nightHaze861=new T.Color(0x243142),rainSun861=new T.Color(0xd6e1f4),
+ rainHemi861=new T.Color(0xcbdbe5),rainHaze861=new T.Color(0x8798a3);
+function applySolarLighting861(profile){
+ const {daylight,warmth,sun:direct,hemi:ambient,environment}=profile,night=1-daylight;
+ sun.intensity=direct;
+ hemi.intensity=ambient;
+ sun.color.copy(state.rain?rainSun861:paleSun699);
+ hemi.color.copy(state.rain?rainHemi861:baseHemi699);
+ scene.fog.color.copy(state.rain?rainHaze861:paleHaze699);
+ if(!state.rain){sun.color.lerp(warmSun699,warmth*.86);hemi.color.lerp(duskHemi699,warmth*.42);scene.fog.color.lerp(dustHaze699,warmth*.64);}
+ sun.color.lerp(nightSun861,night);hemi.color.lerp(nightHemi861,night);
+ hemi.groundColor.copy(nightGround861).lerp(dayGround861,daylight);
+ scene.fog.color.lerp(nightHaze861,night);scene.background.copy(scene.fog.color);
+ scene.environmentIntensity=environment;
+ skyUniforms.night.value=night;skyUniforms.afternoon699.value=state.rain?0:warmth;
 }
 function prepareShadows(t){
  const p=mode==='street'?streetPos:target;
  const range=mode==='street'?74:dist<100?97:dist>1250?740:dist>550?460:dist>260?300:180,grid=range/6;
  const x=Math.round(p.x/grid)*grid,z=Math.round(p.z/grid)*grid;
+ const profile=daylightProfile861(state.minute,state.rain),step=mobileRender?.075:.048;
+ applySolarLighting861(profile);
  shadowDirty||=renderer.shadowMap.needsUpdate;
  if(firstFrameReady&&motionRecent(t)){renderer.shadowMap.needsUpdate=false;return;}
- const w=daylightAt699(dayTime,state.night,state.rain),weather=state.night||state.rain;
- if(range!==shadowRange||x!==shadowAnchorX||z!==shadowAnchorZ||Math.abs(w-committedDay699)>(mobileRender?.075:.048)){
-  shadowRange=range;shadowAnchorX=x;shadowAnchorZ=z;shadowDirty=true;committedDay699=w;
-  const c=sun.shadow.camera;
-  const coverage=range*(1+w*.15);
+ if(range!==shadowRange||x!==shadowAnchorX||z!==shadowAnchorZ||Math.abs(profile.altitude-committedAltitude861)>step||Math.abs(profile.azimuth-committedAzimuth861)>step){
+  shadowRange=range;shadowAnchorX=x;shadowAnchorZ=z;shadowDirty=true;
+  committedAltitude861=profile.altitude;committedAzimuth861=profile.azimuth;
+  const c=sun.shadow.camera,coverage=range*1.12;
   c.left=-coverage;c.right=coverage;c.top=coverage;c.bottom=-coverage;c.updateProjectionMatrix();
-  // A higher, side-lit daytime sun gives building relief and window
-  // recesses a visible shadow; the low afternoon sun keeps longer shadows.
-  const sx=-259-w*38,sz=221+w*59,azShift=-.36+w*.13;
-  const dx=sx*Math.cos(azShift)+sz*Math.sin(azShift),dz=sz*Math.cos(azShift)-sx*Math.sin(azShift);
-  const dy=Math.hypot(sx,sz)*(1.015-.716*w);
+  const dx=-Math.sin(profile.azimuth)*340,dz=Math.cos(profile.azimuth)*340,dy=340*Math.tan(profile.altitude);
   sun.target.position.set(x,0,z);sun.position.set(x+dx,dy,z+dz);
   skyUniforms.sunDir699.value.set(dx,dy,dz).normalize();
  }
- skyUniforms.afternoon699.value=weather?0:Math.max(0,committedDay699);
- if(!weather){
-  const wet=Math.max(0,committedDay699);
-  sun.color.copy(paleSun699).lerp(warmSun699,wet*.86);
-  sun.intensity=3.68-wet*.295;hemi.color.copy(baseHemi699).lerp(duskHemi699,wet*.42);
-  hemi.intensity=.697-wet*.117;
-  scene.environmentIntensity=.435-wet*.047;
-  scene.fog.color.copy(paleHaze699).lerp(dustHaze699,wet*.64);
- }
- renderer.shadowMap.needsUpdate=shadowDirty;shadowDirty=false;
+ renderer.shadowMap.needsUpdate=state.shadows861&&shadowDirty;shadowDirty=false;
 }
 // One scene pass, with a shared depth buffer for soft contact at metre scale.
 // No new renderer or scene discrepancy for iOS. The shader is optional on slow devices.
@@ -9196,10 +9247,11 @@ function getContactPass(){
   inverseProjection:{value:new T.Matrix4()},projection610:{value:new T.Matrix4()}
  };
  const gather=new T.ShaderMaterial({
-  uniforms:{...common,viewSun:{value:new T.Vector3(0,1,0)},weather610:{value:0},reflection610:{value:1},timeNight:{value:0},debug610:{value:0}},
+  uniforms:{...common,viewSun:{value:new T.Vector3(0,1,0)},weather610:{value:0},reflection610:{value:1},timeNight:{value:0},debug610:{value:0},shadowEnabled861:{value:state.shadows861?1:0}},
   depthWrite:false,depthTest:false,toneMapped:false,vertexShader:vx,fragmentShader:read+`
    uniform vec3 viewSun;
    uniform float weather610,reflection610,timeNight,debug610;
+   uniform float shadowEnabled861;
    const float TAU=6.2831853;
    float viewRayError(vec3 p,vec2 uv){
     return -p.z+getAt(uv).z;
@@ -9275,15 +9327,15 @@ function getContactPass(){
     float angular=.41+.065*mod(floor(gl_FragCoord.x)+2.*floor(gl_FragCoord.y),4.);
     float scale=clamp(viewport.y*.79/max(1.9,-p.z),1.1,42.);
     float nearAO=0.,wideAO=0.;
-    for(int i=0;i<8;i++){
+    if(shadowEnabled861>.5)for(int i=0;i<8;i++){
      float a=float(i)*TAU*.125+angular;
      vec2 q=vec2(cos(a),sin(a));
      nearAO+=contact(p,N,q,.85,scale*.43);
      wideAO+=contact(p,N,q,2.90,scale*1.15);
     }
     float ao=smoothstep(.025,.48,nearAO*.083+wideAO*.075);
-    float shortSun=localSunShadow(p,N);
-    float shadow=clamp(.62*ao+.31*shortSun,0.,.68)*(1.-smoothstep(120.,430.,-p.z));
+    float shortSun=shadowEnabled861>.5?localSunShadow(p,N):0.;
+    float shadow=shadowEnabled861*clamp(.62*ao+.31*shortSun,0.,.68)*(1.-smoothstep(120.,430.,-p.z));
     float reflectivity=surfaceSpec(texture2D(cityColor,cityUv).a);
     vec4 reflected=reflectRay(p,N,reflectivity);reflected.a*=reflection610;
     if(debug610>.5){gl_FragColor=vec4(reflectivity,reflected.a,shadow,1.);return;}
@@ -9373,14 +9425,14 @@ function renderPremium(){
  p.common.inverseProjection.value.copy(camera.projectionMatrixInverse);
  p.common.projection610.value.copy(camera.projectionMatrix);
  p.gather.uniforms.viewSun.value.copy(sun.position).sub(sun.target.position).transformDirection(camera.matrixWorldInverse);
- p.gather.uniforms.timeNight.value=state.night?1:0;p.gather.uniforms.weather610.value=state.rain?1:0;
+ p.gather.uniforms.timeNight.value=state.night?1:0;p.gather.uniforms.weather610.value=state.rain?1:0;p.gather.uniforms.shadowEnabled861.value=state.shadows861?1:0;
  const now691=performance.now(),dt691=Number.isFinite(ssrAt691)?T.MathUtils.clamp(now691-ssrAt691,0,100):16;ssrAt691=now691;
  const goal691=march610?(mode==='street'?1:1.-T.MathUtils.smoothstep(dist,134,181)):0;
  ssrBlend691+=(goal691-ssrBlend691)*(1-Math.exp(-dt691/125));
  p.gather.uniforms.reflection610.value=ssrBlend691;
  p.gather.uniforms.debug610.value=p.finish.uniforms.debug610.value=debugRender610;
  p.finish.uniforms.smallViewport.value.set(w,h);
- p.finish.uniforms.depthWeight.value=state.night?.53:state.rain?.65:.83;
+ p.finish.uniforms.depthWeight.value=state.shadows861?(state.night?.53:state.rain?.65:.83):0;
  const previous=renderer.getRenderTarget();
  try {
   reflectFlag610.value=1;
@@ -9441,11 +9493,30 @@ function drawCityFrame(dt){
  facadeRef610.amount.value=0;renderer.render(scene,camera);
 }
 
-const qualityButton=document.createElement('button');qualityButton.id='quality';qualityButton.textContent='画質';qualityButton.title='地上のガラス反射と接地影を高精細に表示';$('#right').append(qualityButton);
+const qualityButton=document.createElement('button');qualityButton.id='quality';qualityButton.textContent='画質';qualityButton.title='地上のガラス反射と接地影を高精細に表示';$('#settingsGrid861').append(qualityButton);
 qualityButton.onclick=()=>{
  if(!renderer.extensions.has('EXT_color_buffer_float')){toast('この端末では標準3D画質を使用します');return;}
  contactPreference=!contactPreference;contactLimited=0;
  qualityButton.classList.toggle('active',contactPreference);qualityButton.textContent=contactPreference?'高画質':'画質';
+};
+const shadowsButton861=document.createElement('button');shadowsButton861.id='shadows861';shadowsButton861.title='建物・樹木・車の影を表示／非表示';$('#settingsGrid861').append(shadowsButton861);
+function applyShadows861(rebuild=false){
+ const show=state.shadows861;
+ renderer.shadowMap.enabled=show;renderer.shadowMap.needsUpdate=show;shadowDirty=show;
+ for(const material of [shadowDecal,groundOcclusion,floorContact736,foliageContact708])material.visible=show;
+ if(!show){trafficShade.count=0;trafficCast693.count=0;}
+ if(rebuild){
+  const materials=new Set();scene.traverse(o=>{if(o.isMesh&&(o.receiveShadow||o.castShadow))for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)materials.add(m);});
+  for(const m of materials)m.needsUpdate=true;
+ }
+ shadowsButton861.classList.toggle('active',show);shadowsButton861.textContent=show?'影':'影なし';shadowsButton861.setAttribute('aria-pressed',String(show));
+}
+shadowsButton861.onclick=()=>{state.shadows861=!state.shadows861;applyShadows861(true);save();};
+const settingsToggle861=$('#settingsToggle861'),settingsPanel861=$('#settingsPanel861');
+settingsToggle861.onclick=()=>{
+ settingsPanel861.hidden=!settingsPanel861.hidden;
+ settingsToggle861.classList.toggle('active',!settingsPanel861.hidden);
+ settingsToggle861.setAttribute('aria-expanded',String(!settingsPanel861.hidden));
 };
 let pendingResize=0,canvasW=0,canvasH=0;
 function resize(){pendingResize=0;const w=innerWidth,h=innerHeight;if(w===canvasW&&h===canvasH)return;
@@ -9518,12 +9589,9 @@ function syncMapMode748(){
 function setMode(m){resetMapInput787();if(m==='street'&&(relocatingLot752||legacyPreview773))cancelPlacement();mode=m;moveMode=false;touchMapRotate=false;if(m==='orbit'){az=0;elev=TOP_VIEW751;}$('#orbit').classList.toggle('active',m==='orbit');$('#street').classList.toggle('active',m==='street');$('#pan').classList.remove('active');$('#streetcontrols').hidden=m!=='street';if(m==='street'){restorePlacementView();const clear=chooseStreet661(Math.round(target.x),Math.round(target.z)+5);streetPos.set(clear.x,1.8,clear.z);heading=Math.PI;elev=.78;selected=null;resetRoadDraft766();currentLayout=null;hovered=false;ghost.visible=false;showCatalog()}syncMapMode748();if(zoneMode)paintCoverage770();}
 $('#orbit').onclick=()=>setMode('orbit');$('#street').onclick=()=>setMode('street');$('#pan').onclick=()=>{const fromStreet=mode==='street';if(mode!=='orbit')setMode('orbit');if(touchMapUI&&touchExplore748()){if(!fromStreet)touchMapRotate=!touchMapRotate;}else moveMode=!moveMode;syncMapMode748();if(placingRoad())syncRoadProgress();if(placingLot())updatePlacementUI()};$('#plus').onclick=()=>dist=clamp(dist*.7,18,22000);$('#minus').onclick=()=>dist=clamp(dist*1.4,18,22000);$('#home').onclick=()=>{setMode('orbit');const v=townView831(state.lots,state.roads,B);target.set(v.x,0,v.z);dist=v.dist;elev=TOP_VIEW751;az=0;persistView831(true);};$('#sun').onclick=()=>{state.minute=state.night?480:1200;refreshClock751(true);save();};$('#rain').onclick=()=>{state.rain=!state.rain;lighting();updateUI()};function lighting(){
  const night=state.night,rain=state.rain;
- scene.background.set(night?0x243142:rain?0x8798a3:0xaec4d1);scene.fog.color.copy(scene.background);
- hemi.color.set(night?0x99b7e5:rain?0xcbdbe5:0xc5ddff);hemi.groundColor.set(night?0x586274:0xa8aa94);
- hemi.intensity=night?.49:rain?.88:.84;sun.intensity=night?.18:rain?.69:3.38;
- scene.environmentIntensity=night?.22:rain?.59:.49;
- skyUniforms.night.value=weatherUniforms.dark.value=night?1:0;skyUniforms.rain.value=weatherUniforms.wet.value=rain?1:0;
- renderer.shadowMap.needsUpdate=true;sun.color.set(night?0xa2bdfa:rain?0xd6e1f4:0xffecd4);
+ applySolarLighting861(daylightProfile861(state.minute,rain));
+ weatherUniforms.dark.value=night?1:0;skyUniforms.rain.value=weatherUniforms.wet.value=rain?1:0;
+ renderer.shadowMap.needsUpdate=true;
  windowmat.emissive.set(0xf2cd88);windowmat.emissiveIntensity=night?.27:0;
  glass.emissive.set(0x97aec9);glass.emissiveIntensity=night?.10:0;
  asphalt.roughness=rain?.46:.91;asphalt.envMapIntensity=rain?.78:.21;concrete.roughness=rain?.70:.88;finishGlazing();updateLamps();
@@ -9879,7 +9947,7 @@ function pickNext(a,prev,walk=false){
 let roadPulse660=new Map(),startRoutes660=[],routeDay660=-1;
 const roadSpace855=trafficSpace855();
 const dims855=g=>({length:g?.userData?.carLength692||4.1,width:g?.userData?.carWidth855||1.85});
-const onRoad855=(id,g,p,dt=0,spawn=false,preview=null)=>roadSpace855.move(id,{x:p.x,z:p.z,y:p.y??.13,heading:p.heading??g.rotation.y},dims855(g),dt,spawn,preview);
+const onRoad855=(id,g,p,dt=0,spawn=false,preview=null,cursor=null)=>roadSpace855.move(id,{x:p.x,z:p.z,y:p.y??.13,heading:p.heading??g.rotation.y},dims855(g),dt,spawn,preview,cursor);
 function pathIntent857(id,p,dims,path,segment,travel,enabled=true){
  if(!enabled||!path||roadSpace855.holds(id))return null;
  const maneuver=maneuverPreview857(path,segment,travel,p);
@@ -9887,7 +9955,22 @@ function pathIntent857(id,p,dims,path,segment,travel,enabled=true){
  return roadSpace855.needsPreview(id,p,dims)?{points:routePreview857(path,segment,travel,p),maneuver:false}:null;
 }
 function refreshYieldZones857(){
- const zones=[];for(const r of roads.values()){const links=roadNeighbours760(r);if(links.length<3&&links.length!==1)continue;const width=Math.max(roadWidth(r),...links.map(([,e])=>e?.[3]||roadWidth(r)));zones.push({x:r.x,z:r.z,w:width+.2,d:width+.2,y:.13});}
+ const zones=[],decor=junctionDecor771();
+ for(const r of roads.values()){
+  const links=roadNeighbours760(r);if(links.length<3&&links.length!==1)continue;
+  const width=Math.max(roadWidth(r),...links.map(([,e])=>e?.[3]||roadWidth(r)));
+  let x=width/2+.10,z=width/2+.10;
+  // Protect crosswalks even where electricity/traffic signals haven't been
+  // installed. The front bumper waits at the outside edge, not on stripes.
+  for(const zebra of decor.zebras.get(key(r.x,r.z))||[]){
+   const far=Math.abs(zebra.at)+zebra.stripe/2+.58;
+   if(zebra.along)x=Math.max(x,far);else z=Math.max(z,far);
+  }
+  for(const a of junctionSignals670.get(key(r.x,r.z))?.plan.approaches||[])if(a.line){
+   x=Math.max(x,Math.abs(a.line.x)+.08);z=Math.max(z,Math.abs(a.line.z)+.08);
+  }
+  zones.push({x:r.x,z:r.z,w:x*2,d:z*2,y:.13});
+ }
  roadSpace855.setZones(zones);
 }
 function beginTraffic855(limit,dt=0){
@@ -10048,6 +10131,14 @@ function ambientPreview857(a,p){
  return {points,maneuver:false};
 }
 function moveTraffic(a,dt,walk=false){
+ if(!walk&&!a.expressRoute830){
+  const back=roadSpace855.stepBack(a,dt);
+  if(back?.cursor?.mode==='ambient'){
+   const {mode,...cursor}=back.cursor;Object.assign(a,cursor);a.v692=0;
+   a.g.position.set(back.p.x,back.p.y,back.p.z);a.g.rotation.y=back.p.heading;brakeVisual692(a,true);
+   a.g.visible=trafficVisible660(back.p.x,back.p.z,350,true);return;
+  }
+ }
  if(!walk&&a.expressRoute830){moveExpresswayVehicle830(a,dt);return;}
  if(!walk&&a.expressCooldown830>0)a.expressCooldown830-=dt;
 
@@ -10083,7 +10174,7 @@ function moveTraffic(a,dt,walk=false){
  }
  const p=flowingPose660(a.prev660,a.from,a.to,a.t,a.idx||0,walk,roadPose660);
  const preview=!walk&&(a.from!==prior.from||Math.abs(a.t-prior.t)>.00001)&&roadSpace855.needsPreview(a,{...p,y:.13},dims855(a.g))?ambientPreview857(a,p):null;
- if(!walk&&!onRoad855(a,a.g,p,dt,false,preview)){const planned=a.from===prior.from?a.future857:prior.future857;Object.assign(a,prior);a.future857=planned;a.v692=0;brakeVisual692(a,true);const q=roadSpace855.pose(a);if(q){a.g.position.set(q.x,q.y,q.z);a.g.rotation.y=q.heading;a.g.visible=trafficVisible660(q.x,q.z,350,true);}return;}
+ if(!walk&&!onRoad855(a,a.g,p,dt,false,preview,{mode:'ambient',from:a.from,to:a.to,t:a.t,prev660:a.prev660,future857:a.future857?.slice()||[],next855:a.next855})){const planned=a.from===prior.from?a.future857:prior.future857;Object.assign(a,prior);a.future857=planned;a.v692=0;brakeVisual692(a,true);const q=roadSpace855.pose(a);if(q){a.g.position.set(q.x,q.y,q.z);a.g.rotation.y=q.heading;a.g.visible=trafficVisible660(q.x,q.z,350,true);}return;}
  if(!walk&&a.from!==prior.from)a.next855=null;
  a.g.position.set(p.x,walk?.26:.13,p.z);a.g.rotation.y=p.heading;
  a.g.visible=trafficVisible660(p.x,p.z,350,!walk);
@@ -10317,7 +10408,7 @@ function releaseResidentCar756(obj){
 }
 const townTrips=[], reservedBays=new Set(), activityTickets=new Map(), residentCars749=[];
 const workFleet777=fleetSystem({scene,key,neighbors:r=>tripNeighbors(r).filter(n=>!n.walkOnly),allowed:canDrive,
- pose:flowingPose660,signalFor:routeSignal842,signalRed:markerRed842,canMove:(v,p,heading,dt,path,segment,travel,enabled=true)=>{const q={...p,heading},d={length:4.65,width:v.kind==='police'?1.72:1.94};return roadSpace855.move(v,q,d,dt,false,pathIntent857(v,q,d,path,segment,travel,enabled));},release:v=>roadSpace855.drop(v),visual:k=>fleetVisual(k,{T,mat,bx,mesh,cylGeo,batch})});
+ pose:flowingPose660,signalFor:routeSignal842,signalRed:markerRed842,canMove:(v,p,heading,dt,path,segment,travel,enabled=true)=>{const q={...p,heading},d={length:4.65,width:v.kind==='police'?1.72:1.94};return roadSpace855.move(v,q,d,dt,false,pathIntent857(v,q,d,path,segment,travel,enabled),{mode:'fleet',stage:v.stage,seg:segment,travel});},backoff:(v,dt)=>roadSpace855.stepBack(v,dt),release:v=>roadSpace855.drop(v),visual:k=>fleetVisual(k,{T,mat,bx,mesh,cylGeo,batch})});
 function workHud777(o){
  const u=workFleet777.counts(o.id);
  return u.total?'業務車両：待機 '+u.parked+'台 ・ 外出 '+(u.total-u.parked)+'台':'業務車両：道路から入れる駐車枠が必要';
@@ -10773,7 +10864,14 @@ function makeTownTrip(i){
 function advanceTrip(t,dt){
  const step=t.stages[t.stage];if(!step){removeTrip(t);return;}
  const car=t.vehicle.g,guy=t.guy.g;
- if(step.part==='drive')t.parked=false;
+ if(step.part==='drive'){
+  t.parked=false;
+  const back=roadSpace855.stepBack(t,dt);
+  if(back?.cursor?.mode==='trip'&&back.cursor.stage===t.stage){
+   t.segment=back.cursor.segment;t.travel=back.cursor.travel;car.position.set(back.p.x,back.p.y,back.p.z);car.rotation.set(0,back.p.heading,0,'YXZ');
+   car.visible=back.p.y>=-.3&&trafficVisible660(back.p.x,back.p.z,360,true);guy.visible=false;return;
+  }
+ }
  if(t.origin&&t.stage===0){
   car.position.set(t.origin.pos.x,t.origin.pos.y,t.origin.pos.z);car.rotation.set(0,t.origin.angle,0,'YXZ');
  }
@@ -10782,7 +10880,7 @@ function advanceTrip(t,dt){
  const visible=(x,z)=>trafficVisible660(x,z,360,step.part==='drive');
  const drivePoint=(p,heading,pitch=0,travel=t.travel,enabled=true)=>{
   const q={...p,heading},preview=pathIntent857(t,q,dims855(car),step.path,t.segment,travel,enabled);
-  if(!onRoad855(t,car,q,dt,false,preview)){
+  if(!onRoad855(t,car,q,dt,false,preview,{mode:'trip',stage:t.stage,segment:t.segment,travel})){
    const q=roadSpace855.pose(t);if(q){car.position.set(q.x,q.y,q.z);car.rotation.set(0,q.heading,0,'YXZ');car.visible=q.y>=-.30&&visible(q.x,q.z);}else car.visible=false;
    return false;
   }
@@ -10891,6 +10989,7 @@ const trafficShade=new T.InstancedMesh(trafficShadeGeometry,trafficShadeMaterial
 for(const m of [trafficShade,trafficCast693]){m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.frustumCulled=false;m.count=0;scene.add(m);}
 trafficShade.renderOrder=12;trafficCast693.renderOrder=11;
 function updateTrafficShade(){
+ if(!state.shadows861){trafficShade.count=0;trafficCast693.count=0;return;}
  let n=0,k=0;
  const depth=mode==='street'||dist<480;
  const sunH=Math.max(30,Math.abs(sun.position.y-sun.target.position.y));
@@ -10952,6 +11051,6 @@ function animate(t){requestAnimationFrame(animate);let dt=Math.min(.05,Math.max(
 }
 
 for(const o of state.lots)if((isShop856(o.type)||o.type==='tower')&&o.growthInit856!==true){o.growthInit856=true;o.floors??=defaultFloors[o.type]||1;if(!o.growth758&&(o.floors||1)<growthCap856(o.type))o.growth758={goal:growthCap856(o.type),ready:0};}
-redrawHighway830();refreshZones();showCatalog();updateUI();bindModal();redrawRoadWorks790();refreshElectricNetwork790();redrawParcels830();requestAnimationFrame(animate);
+redrawHighway830();refreshZones();showCatalog();updateUI();bindModal();redrawRoadWorks790();refreshElectricNetwork790();redrawParcels830();applyShadows861();requestAnimationFrame(animate);
 // Defer initial awareness until gameplay is visible; later surveys reuse the day cache.
 setTimeout(()=>{if(!state.voiceDigest860&&firstFrameReady&&!document.hidden){updateVoiceDigest860(cityLife856(),state.date);save();}},1800);

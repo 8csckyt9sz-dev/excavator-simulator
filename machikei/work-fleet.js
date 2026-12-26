@@ -77,7 +77,7 @@ export function fleetVisual(kind,{T,mat,bx,mesh,cylGeo,batch}){
  batch(g);return g;
 }
 
-export function fleetSystem({visual,scene,pose,neighbors,allowed,key,signalFor=()=>null,signalRed=()=>false,canMove=()=>true,release:releaseMotion=()=>{}}){
+export function fleetSystem({visual,scene,pose,neighbors,allowed,key,signalFor=()=>null,signalRed=()=>false,canMove=()=>true,backoff=()=>null,release:releaseMotion=()=>{}}){
  let roster=[],draws=new Map(),claimed=new Set(),hosts=new Map(),access=[],serial=0,tick=0;
  const pool=new Map(),release=releaseMotion;
  const recycle=g=>{g.removeFromParent();g.visible=false;const q=pool.get(g.name)??[];q.push(g);pool.set(g.name,q);};
@@ -149,6 +149,7 @@ export function fleetSystem({visual,scene,pose,neighbors,allowed,key,signalFor=(
   return false;
  }
  function move(v,dt,busy){
+  if(v.stage===1||v.stage===3){const b=backoff(v,dt);if(b?.cursor?.mode==='fleet'&&b.cursor.stage===v.stage){v.seg=b.cursor.seg;v.travel=b.cursor.travel;v.pos=b.p;v.angle=b.p.heading;return;}}
   if(v.stage===2){
    v.at-=dt;if(v.at<=0){v.stage=3;v.seg=0;v.travel=0;}return;
   }

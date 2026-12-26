@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+const game=fs.readFileSync('game.js','utf8'),html=fs.readFileSync('index.html','utf8'),css=fs.readFileSync('style.css','utf8');
+const state={shadows861:true},renderer={shadowMap:{enabled:true,needsUpdate:true}},shadowDecal={},groundOcclusion={},floorContact736={},foliageContact708={},trafficShade={count:5},trafficCast693={count:3};let shadowDirty=true;
+const m={},scene={traverse:fn=>fn({isMesh:true,receiveShadow:true,material:m})},shadowsButton861={classList:{toggle(){}},setAttribute(){},textContent:'影'};
+const apply=eval(game.slice(game.indexOf('function applyShadows861('),game.indexOf('shadowsButton861.onclick='))+'\napplyShadows861');
+state.shadows861=false;apply(true);assert.equal(renderer.shadowMap.enabled,false);assert.equal(renderer.shadowMap.needsUpdate,false);assert.equal(shadowDirty,false);assert.equal(trafficShade.count,0);assert.equal(trafficCast693.count,0);assert.equal(shadowDecal.visible,false);assert.equal(groundOcclusion.visible,false);assert.equal(floorContact736.visible,false);assert.equal(foliageContact708.visible,false);assert.equal(m.needsUpdate,true);assert.equal(shadowsButton861.textContent,'影なし');
+state.shadows861=true;apply(true);assert.equal(renderer.shadowMap.enabled,true);assert.equal(shadowDirty,true);assert.equal(groundOcclusion.visible,true);assert.equal(shadowsButton861.textContent,'影');
+assert.match(game,/shadowsButton861.onclick=\(\)=>\{state.shadows861=!state.shadows861;applyShadows861\(true\);save\(\);\}/);
+assert.match(game,/p.gather.uniforms.shadowEnabled861.value=state.shadows861\?1:0/);
+assert.match(game,/if\(!state.shadows861\)\{trafficShade.count=0;trafficCast693.count=0;return;\}/);
+const panel=html.slice(html.indexOf('id="settingsPanel861"'),html.indexOf('</section>',html.indexOf('id="settingsPanel861"')));
+for(const id of ['orbit','street','pan','home','plus','minus','sun','rain'])assert.ok(panel.includes('id="'+id+'"'));
+assert.match(game,/settingsGrid861'\)\.append\(qualityButton\)/);assert.match(game,/settingsGrid861'\)\.append\(shadowsButton861\)/);
+assert.match(html,/aria-controls="settingsPanel861"/);assert.match(css,/#settingsGrid861\{display:grid/);
+assert.ok(!game.slice(game.indexOf('settingsToggle861.onclick'),game.indexOf('let pendingResize')).includes('modal.'));
+console.log('Settings panel preserves controls, independent persistent shadow disable for standard/premium and decals PASS');

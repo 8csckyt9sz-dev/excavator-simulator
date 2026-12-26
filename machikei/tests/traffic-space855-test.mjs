@@ -41,7 +41,7 @@ roadSpace855.move(trip,p(0),dims,0,true);advanceTrip(trip,1);
 assert.equal(trip.travel,0,'actual resident drive controller stops behind another vehicle');assert.equal(trip.vehicle.g.position.x,0);
 roadSpace855.drop(leader);advanceTrip(trip,1);assert.equal(trip.travel,8);
 assert.equal(trip.vehicle.g.position.x,8);
-const work=fs.readFileSync('work-fleet.js','utf8'),serial=1,signalRed=()=>false,release=v=>roadSpace855.drop(v);
+const work=fs.readFileSync('work-fleet.js','utf8'),serial=1,signalRed=()=>false,backoff=(v,dt)=>roadSpace855.stepBack(v,dt),release=v=>roadSpace855.drop(v);
 const canMove=(v,q,heading,dt,path,seg,travel,enabled=true)=>roadSpace855.move(v,{...q,heading},dims,dt,false,pathIntent857(v,{...q,heading},dims,path,seg,travel,enabled));
 const moveWork=eval(work.slice(work.indexOf(' function move(v,dt,busy)'),work.indexOf(' function update(dt,minute'))+'\nmove');
 roadSpace855=trafficSpace855();leader={};roadSpace855.move(leader,p(10),dims,0,true);

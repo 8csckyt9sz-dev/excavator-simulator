@@ -19,7 +19,7 @@ export function autoDemand(rows){
 }
 export function choicesFor(kind,demand,level,defs){
  const groups={
-  housing:level>=4&&demand.housing>8?['mansion','danchi','apartment','house']:level>=2&&demand.housing>2?['apartment','house']:['house'],
+  housing:level>=6&&demand.housing>50?['superMansion','highMansion','mansion','danchi','apartment','house']:level>=5&&demand.housing>25?['highMansion','mansion','danchi','apartment','house']:level>=4&&demand.housing>8?['mansion','danchi','apartment','house']:level>=2&&demand.housing>2?['apartment','house']:['house'],
   retail:['shop','supermarket790','salon790','laundry790','familyRestaurant790','restaurant','produceShop','bakeryShop','pharmacy','clinic790','petshop','butcherShop','fishShop','bookShop776','coffeeShop776','homeCenter790','clothesShop776','teaShop776','sweetsShop776','dryShop776','tofuShop776','deliShop776','gameShop','arcade'],
   office:level>=4&&demand.office>8?['tower','office','hotel790','warehouse','factory','repair790']:['office','hotel790','warehouse','repair790','factory']
  };
@@ -42,7 +42,7 @@ function distanceToEdge(c,e){
  const [a,b]=e;return Math.hypot(c.x-Math.max(Math.min(a.x,b.x),Math.min(Math.max(a.x,b.x),c.x)),c.z-Math.max(Math.min(a.z,b.z),Math.min(Math.max(a.z,b.z),c.z)));
 }
 // One-meter parcel corners, continuous road frontage; a road need not align on a 10m grid.
-export function findRoadParcel({company,edges,obstacles,w,d,bound=10000,offset=0,maxAttempts=2400}){
+export function findRoadParcel({company,edges,obstacles,w,d,bound=10000,offset=0,maxAttempts=2400,allowed=()=>true}){
  let tested=0;const seen=new Set();
  const candidates=edges.filter(e=>distanceToEdge(company,e)<CONTRACTOR_RADIUS).sort((a,b)=>distanceToEdge(company,a)-distanceToEdge(company,b));
  if(!candidates.length)return null;
@@ -66,7 +66,7 @@ export function findRoadParcel({company,edges,obstacles,w,d,bound=10000,offset=0
      const crossCenter=side>0?Math.ceil(edge-.00001)+crossSize/2:Math.floor(edge+.00001)-crossSize/2;
      const q={x:horizontal?gridCenter(position,axisSize):crossCenter,z:horizontal?crossCenter:gridCenter(position,axisSize),w:ww,d:dd,turn};
      const k=[q.x,q.z,q.w,q.d].join(',');if(seen.has(k))continue;seen.add(k);tested++;
-     if(Math.abs(q.x)+q.w/2>bound||Math.abs(q.z)+q.d/2>bound||!range(q,company)||obstacles.blocked(q))continue;
+     if(Math.abs(q.x)+q.w/2>bound||Math.abs(q.z)+q.d/2>bound||!range(q,company)||obstacles.blocked(q)||!allowed(q))continue;
      return q;
     }
    }

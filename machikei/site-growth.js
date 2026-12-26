@@ -1,6 +1,9 @@
 import {HOME_FLOORS,housingType,nextHousingStage} from './housing-types.js?v=759';
-export const canGrow=type=>housingType(type)||type==='office';
-export const firstFloors=(type,target,auto)=>housingType(type)?1:auto&&type==='office'?Math.min(target,3):target;
+import {SHOP_FLOORS856,isShop856,growthEconomy856} from './city-life856.js?v=856';
+import {OFFICE_FLOORS856,siteFloorCap856,siteGrowthTarget856} from './height-envelope856.js?v=856';
+export const canGrow=type=>housingType(type)||type==='office'||type==='tower'||isShop856(type);
+export const growthCap856=type=>HOME_FLOORS[type]||OFFICE_FLOORS856[type]||SHOP_FLOORS856[type]||null;
+export const firstFloors=(type,target,auto)=>housingType(type)||auto&&isShop856(type)?1:auto&&(type==='office'||type==='tower')?Math.min(target,3):target;
 export function buildingJob(clock,from,to){
  return {start:clock,span:Math.min(80,(from?42:54)+Math.max(0,to-from-2)*3),from,to};
 }
@@ -17,12 +20,13 @@ export function chooseExterior(lots,type,options,x,z,random=Math.random){
  return choices.at(-1)||'';
 }
 export function growthReadiness784(lot,snapshot,capacity,road){
- const g=lot.growth758,office=lot.type==='office',n=snapshot?.[office?'workers':'residents']||0;
- const total=capacity?.[office?'jobs':'residentCapacity']||0,required=Math.ceil(total*.84);
- const info={n,total,required,days:Math.max(0,Math.min(2,g?.ready||0)),goal:g?.goal??null,office};
- const atLimit=HOME_FLOORS[lot.type]&&lot.floors>=HOME_FLOORS[lot.type];
- const status=!canGrow(lot.type)?'unsupported':lot.job758?'construction':atLimit?'goal':!g?'off':lot.floors>=g.goal?'goal':
-  !road?'road':!total?'capacity':n<required?'vacant':'waiting';
+ const g=lot.growth758,shop=isShop856(lot.type),office=lot.type==='office'||lot.type==='tower',n=snapshot?.[office||shop?'workers':'residents']||0;
+ const total=capacity?.[office||shop?'jobs':'residentCapacity']||0,required=Math.ceil(total*.84);
+ const envelope=lot.w>0&&lot.d>0?siteFloorCap856(lot.type,lot):null, goal=envelope==null?g?.goal??null:siteGrowthTarget856(lot.type,lot,g?.goal??growthCap856(lot.type));
+ const info={n,total,required,days:Math.max(0,Math.min(2,g?.ready||0)),goal,envelope,office,shop,economy:shop?growthEconomy856(snapshot?.economy856):null};
+ const atLimit=(growthCap856(lot.type)&&lot.floors>=growthCap856(lot.type))||(envelope!=null&&lot.floors>=envelope);
+ const status=!canGrow(lot.type)?'unsupported':lot.job758?'construction':atLimit?'goal':!g?'off':lot.floors>=goal?'goal':
+  !road?'road':!total?'capacity':shop?(info.economy.ready?'waiting':'shop-demand'):n<required?'vacant':'waiting';
  return {...info,status};
 }
 export function considerGrowth(lot,snapshot,capacity,road,day){
@@ -33,5 +37,5 @@ export function considerGrowth(lot,snapshot,capacity,road,day){
  g.ready=progress.status==='waiting'?(g.ready||0)+1:0;
  if(g.ready<2)return 0;
  g.ready=0;
- return Math.min(g.goal,lot.floors+(housingType(lot.type)?nextHousingStage(lot.type,lot.floors):1));
+ return Math.min(progress.goal??g.goal,lot.floors+(housingType(lot.type)?nextHousingStage(lot.type,lot.floors):1));
 }

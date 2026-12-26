@@ -39,6 +39,6 @@ manual.architectureChoice841=chooseArchitecture841(manual,existing);
 assert.equal(architectureProfile840(manual).variant,2);
 manual.exterior757='glass';assert.equal(architectureProfile840(manual).variant,0,'user redesign is not ignored');
 const source=fs.readFileSync('game.js','utf8');
-assert.match(source,/now,\[\.\.\.state\.lots,\.\.\.reserved\]\)/);
+assert.match(source,/now,\[\.\.\.state\.lots,\.\.\.reserved\][,)]/);
 assert.match(source,/o\.architectureChoice841=chooseArchitecture841\(o,state\.lots\)/);
 console.log('PASS existing and purchased sites, local business types, realistic housing clusters, distinct close silhouettes, saved variants and manual design');

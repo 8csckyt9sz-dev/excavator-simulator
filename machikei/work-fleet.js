@@ -1,5 +1,5 @@
 import {sampleSignalRoad842,compactSignalPath842} from './traffic-signals842.js?v=842';
-import {roadPath} from './town-trips.js?v=842';
+import {roadPath,sameTripGate856} from './town-trips.js?v=856';
 import {paintRect,withBayMarks} from './layout.js?v=760';
 export const workTypes={
  contractor:['dump',2],warehouse:['delivery',2],factory:['delivery',1],
@@ -77,23 +77,35 @@ export function fleetVisual(kind,{T,mat,bx,mesh,cylGeo,batch}){
  batch(g);return g;
 }
 
-export function fleetSystem({visual,scene,pose,neighbors,allowed,key,signalFor=()=>null,signalRed=()=>false,canMove=()=>true,release=()=>{}}){
+export function fleetSystem({visual,scene,pose,neighbors,allowed,key,signalFor=()=>null,signalRed=()=>false,canMove=()=>true,release:releaseMotion=()=>{}}){
  let roster=[],draws=new Map(),claimed=new Set(),hosts=new Map(),access=[],serial=0,tick=0;
- const pool=new Map();
+ const pool=new Map(),release=releaseMotion;
  const recycle=g=>{g.removeFromParent();g.visible=false;const q=pool.get(g.name)??[];q.push(g);pool.set(g.name,q);};
- function release(busy){
+ function rebuild(next,busy,preserve=false){
+  const previous=roster;
   for(const id of claimed)busy.delete(id);
-  for(const v of roster)if(v.dest?.id)busy.delete(v.dest.id);
- }
- function rebuild(next,busy){
-  release(busy);access=next;claimed=new Set();hosts=new Map();
-  roster=[];tick=0;
+  for(const v of previous)if(v.dest?.id)busy.delete(v.dest.id);
+  access=next;claimed=new Set();hosts=new Map();roster=[];tick=0;
+  const byHost=new Map(next.map(h=>[h.o.id,h])),byBay=new Map(next.flatMap(h=>h.bays.map(b=>[b.id,b])));
+  // Building completions must not send every ambulance, delivery or dump
+  // truck back to its garage. Keep existing assignments if endpoints and
+  // the network are unchanged; cleanly release any invalid road owner.
+  for(const v of previous){
+   const h=byHost.get(v.home.o.id),b=byBay.get(v.b.id),d=v.dest?.id?byBay.get(v.dest.id):v.dest,cfg=h&&workTypes[h.o.type],own=hosts.get(h?.o.id)||[];
+   if(!preserve||!cfg||cfg[0]!==v.kind||own.length>=cfg[1]||!sameTripGate856(v.b,b)||busy.has(b?.id)||v.dest?.id&&(!sameTripGate856(v.dest,d)||busy.has(d?.id))){
+    releaseMotion(v);continue;
+   }
+   v.home=h;v.b=b;if(d)v.dest=d;
+   claimed.add(b.id);busy.add(b.id);if(d?.id)busy.add(d.id);
+   own.push(v);hosts.set(h.o.id,own);roster.push(v);
+  }
   for(const h of next){
    const cfg=workTypes[h.o.type];if(!cfg)continue;
-   const slots=h.bays.filter(b=>!b.underground&&!busy.has(b.id)).slice(0,cfg[1]);
-   const own=[];
-   for(const [i,b] of slots.entries()){
+   const own=hosts.get(h.o.id)||[];
+   const slots=h.bays.filter(b=>!b.underground&&!busy.has(b.id)).slice(0,Math.max(0,cfg[1]-own.length));
+   for(const b of slots){
     claimed.add(b.id);busy.add(b.id);
+    const used=new Set(own.map(v=>v.id));let i=0;while(used.has(h.o.id+':'+i))i++;
     const v={home:h,b,kind:cfg[0],stage:0,pos:b.pos,angle:b.angle,at:13+(h.o.id*3+i*17)%36,id:h.o.id+':'+i};
     own.push(v);roster.push(v);
    }
@@ -179,7 +191,7 @@ export function fleetSystem({visual,scene,pose,neighbors,allowed,key,signalFor=(
   tick-=dt||.019;
   if(tick<=0){
    tick=.25;
-   const nearby=roster.filter(v=>visible(v.pos.x,v.pos.z,300)).sort((a,b)=>range(a.pos,focus)-range(b.pos,focus)).slice(0,limit);
+   const nearby=roster.filter(v=>visible(v.pos.x,v.pos.z,300,v.stage===1||v.stage===3)).sort((a,b)=>Number(b.stage===1||b.stage===3)-Number(a.stage===1||a.stage===3)||range(a.pos,focus)-range(b.pos,focus)).slice(0,limit);
    const next=new Map(),wanted=new Map(nearby.map(v=>[v.id,'work-vehicle:'+v.kind]));
    for(const [id,g] of draws)if(wanted.get(id)!==g.name){recycle(g);draws.delete(id);}
    for(const v of nearby){

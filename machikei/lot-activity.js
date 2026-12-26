@@ -121,15 +121,18 @@ export function migrateActivity(lots,describe,connect,getLegacyArea){
  return saveActivity(rows);
 }
 export const saveActivity=rows=>Object.fromEntries([...rows].map(([id,s])=>[id,{residents:s.residents,workers:s.workers}]));
-export function nextActivity(lots,describe,connect,snapshot){
+export function nextActivity(lots,describe,connect,snapshot,wellbeing=null){
  const rows=readActivity(lots,describe,snapshot);
  for(const lot of lots){if(connect(lot)==null){const row=rows.get(lot.id);row.residents-=Math.ceil(row.residents*.05);row.workers=0;}}
- for(const sites of groupsOf(lots,rows,connect).values()){
+ for(const [component,sites] of groupsOf(lots,rows,connect)){
   const sum=k=>sites.reduce((n,s)=>n+s[k],0);
   const capacity=sum('residentCapacity'),jobs=sum('jobs'),people=sum('residents');
   // Starter demand lets a residential street grow; connected jobs support further growth.
-  const target=Math.min(capacity,12+Math.floor(jobs/.58));
-  if(target>people)allocate(sites,Math.ceil((target-people)*.22),s=>s.residentCapacity-s.residents,(s,n)=>s.residents+=n);
+  const score=wellbeing?.get(component);
+  const attraction=score==null?1:.80+Math.max(0,Math.min(100,score))*.0035;
+  const target=Math.min(capacity,12+Math.floor(jobs/.58*attraction));
+  const speed=score==null?.22:.09+Math.max(0,Math.min(100,score))*.0018;
+  if(target>people)allocate(sites,Math.ceil((target-people)*speed),s=>s.residentCapacity-s.residents,(s,n)=>s.residents+=n);
   if(people>target)allocate(sites,Math.ceil((people-target)*.10),s=>s.residents,(s,n)=>s.residents-=n);
   const workers=Math.min(jobs,Math.floor(sum('residents')*.62)),staffed=sum('workers');
   if(staffed<workers)allocate(sites,workers-staffed,s=>s.jobs-s.workers,(s,n)=>s.workers+=n);

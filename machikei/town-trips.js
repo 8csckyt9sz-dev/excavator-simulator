@@ -154,3 +154,44 @@ export function parkedCommute(from,to,origin,dest,neighbors,allowed,maxWalk,driv
  return {home:toCar,drive:compact([...reverse(origin.local),origin.curb,...onRoad(there,false,drivePose,signalFor),dest.curb,...dest.local]),out:toDoor,
   back:reverse(toDoor),driveBack:compact([...reverse(dest.local),dest.curb,...onRoad(back,false,drivePose,signalFor),origin.curb,...origin.local])};
 }
+
+// Preserve genuine trips only while the entrance and route geometry remain valid.
+// IDs alone are insufficient when the player moves or redesigns a lot.
+export function sameTripGate856(a,b){
+ if(!a||!b)return a===b;
+ const same=(p,q)=>!!p&&!!q&&Math.abs(p.x-q.x)<.001&&Math.abs(p.z-q.z)<.001&&Math.abs((p.y||0)-(q.y||0))<.001;
+ const paths=(a=[],b=[])=>a.length===b.length&&a.every((p,i)=>same(p,b[i]));
+ return same(a.road,b.road)&&same(a.curb,b.curb)&&paths(a.local,b.local)&&
+  ((!a.pos&&!b.pos)||same(a.pos,b.pos)&&Math.abs((a.angle||0)-(b.angle||0))<.001);
+}
+export function reconcileTrips856(trips,previous,next,networkSame,remove){
+ const lots=new Map(next.map(a=>[a.o.id,a])),old=new Map(previous.map(a=>[a.o.id,a]));
+ const bays=new Map(next.flatMap(a=>a.bays.map(b=>[b.id,b])));
+ for(const t of trips){
+  if(!t.active)continue;
+  const source=lots.get(t.home856),dest=lots.get(t.destination),oldSource=old.get(t.home856),oldDest=old.get(t.destination);
+  const origin=t.origin&&bays.get(t.origin.id),bay=t.bay&&bays.get(t.bay.id);
+  if(!networkSame||!source||!dest||!oldSource||!oldDest||
+    !sameTripGate856(source.walk,oldSource.walk)||!sameTripGate856(dest.walk,oldDest.walk)||
+    t.origin&&!sameTripGate856(t.origin,origin)||t.bay&&!sameTripGate856(t.bay,bay)){remove(t);continue;}
+  if(origin)t.origin=origin;if(bay)t.bay=bay;
+ }
+}
+export function tripCapacity856(trips,limit){
+ const active=trips.filter(t=>t.active);
+ return {active:active.length,allowLong:active.filter(t=>t.purpose==='work'||t.purpose==='student').length<Math.max(1,Math.floor(limit*.58)),
+  preferMotor:active.filter(t=>t.origin&&t.stages[t.stage]?.part!=='inside').length<Math.max(1,Math.floor(limit*.28))};
+}
+// Refresh destinations after new buildings complete without reissuing spent
+// tickets to all existing destinations during the same in-game day.
+export function mergeTripTickets856(previous,quota){
+ if(!previous)return {...quota,quotaVisit:quota.visit,quotaWork:quota.work,quotaStudents:new Map(quota.students)};
+ const remaining=(next,old,prior)=>Math.max(0,next-Math.max(0,(old??prior)-prior));
+ const students=new Map();
+ for(const [id,n] of quota.students){
+  const old=previous.quotaStudents?.get(id)||0,left=previous.students.get(id)||0,v=remaining(n,old,left);
+  if(v)students.set(id,v);
+ }
+ return {visit:remaining(quota.visit,previous.quotaVisit,previous.visit),work:remaining(quota.work,previous.quotaWork,previous.work),
+  students,quotaVisit:quota.visit,quotaWork:quota.work,quotaStudents:new Map(quota.students)};
+}

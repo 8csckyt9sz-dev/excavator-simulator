@@ -1,10 +1,13 @@
+import {siteSizeCandidates856} from '../height-envelope856.js';
 import {planInventory853,plotArea854,roadsideLines853,roadsideFrontageValid853,surveyRoadside853 as realSurvey853} from '../roadside-land853.js';
+import {developmentStock856} from '../city-life856.js';
 import {plotFront830} from '../land-market830.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {companyRoles790,newPlaces790,ROAD_PHASE790,roadJobStep790} from '../city-companies.js';
 import {findBlock,compileBlock,blockCorridors as legacyBlockCorridors,validateBlock,mergeFrontages,baseRoadExists} from '../block-development.js';
-import {createObstacleIndex,CONTRACTOR_RADIUS} from '../contractor-auto.js';
+import {collectVoices785} from '../resident-voices.js';
+import {createObstacleIndex,CONTRACTOR_RADIUS,findRoadParcel as actualFindRoadParcel} from '../contractor-auto.js';
 import {roadKey} from '../road-metre.js';
 import {findAlignedBlock,compileAlignedBlock,validateAlignedBlock,closedBlocks,subdivideBlock} from '../land-subdivision810.js';
 import {cityDefault850,cityBarrierBoxes850,civicActive850,changeReview850,blockArea850,districtNeeds850} from '../civic-plans850.js';
@@ -18,6 +21,8 @@ for(let x=0;x<=150;x+=10){const r={x,z:0,w:10,d:10,lanes:2,laneW:3,side:2};roads
 const state={clockRate:1,lots:[],roadJobs790:[],parcels830:[],plannedBlocks830:[],minute:540,money:1000,date:1,city850:cityDefault850(),civicPlans850:[]};
 let allowSurvey854=false;const surveyRoadside853=a=>allowSurvey854?realSurvey853(a):[];
 const redrawParcels830=()=>{},quoteLand830=()=>1000;
+let matchingHomes=[],allowPublic856=false;const cityLife856=()=>({homes:matchingHomes,schools:{levels:{}}}),findRoadParcel=a=>allowPublic856?actualFindRoadParcel(a):null;
+const autoCompany788=o=>o.type==='contractor',cost=()=>500;
 const contractorDemand788=()=>({housing:15,office:2,retail:4}),choicesFor=()=>[{type:'house'}],defs={house:['戸建て','',1,1,12,16,'home']};
 const privateNow830=()=>clock,companyHours830=()=>state.minute>=480&&state.minute<1020,landAvailable830=p=>p.status==='available'||p.status==='sold',plotComponent830=()=>1,highwayObstacleBoxes830=()=>[],localBoxGroup=()=>({});
 const selected=null,planner={hidden:true},modal={hidden:true};let inspectedLot=null;const $=()=>({hidden:true}),document={activeElement:null};
@@ -91,3 +96,19 @@ clock+=40;update();assert.equal(state.parcels830.length,0);
 changeReview850(parcelPlan,'approved',clock,state.date);clock+=20;update();assert.ok(parcelPlan.prepareDue854);assert.equal(state.parcels830.length,0);
 clock=parcelPlan.prepareDue854+20;update();assert.equal(parcelPlan.status,'started');assert.ok(state.parcels830.length>0);assert.equal(state.roadJobs790.length,0,'no fake road construction for an existing frontage');
 console.log('Approval controller: existing roadside proposal, pending no sales, authorized preparation, completed approved plots PASS');
+
+// A genuine unmet park need receives a specific public project, not a generic
+// sale listing. It is impossible to release the lot before mayoral approval.
+state.civicPlans850=[];state.roadJobs790=[];state.parcels830=[];state.plannedBlocks830=[];
+state.lots=[shortCivil,{id:800,type:'contractor',x:0,z:-45,w:15,d:16}];
+state.money=3000;state.level=6;defs.park=['公園','',1,500,24,24,'nature'];
+const a=[...roads.values()][0];matchingHomes=[{id:801,x:a.x,z:a.z+30,component:1,residents:40,shops:100,parks:Infinity,health:true,utilities:true,parking:0,missingServices:[]}];
+allowPublic856=true;shortCivil.company790.next=0;
+clock+=400;update();const publicPlan=state.civicPlans850.find(p=>p.status==='pending');
+assert.equal(publicPlan?.job.publicType856,'park');assert.equal(publicPlan.plots[0].publicCost856,500);
+assert.equal(state.parcels830.length,0);assert.equal(state.money,3000);
+changeReview850(publicPlan,'approved',clock,state.date);clock+=20;update();
+clock=publicPlan.prepareDue854+20;update();assert.equal(publicPlan.status,'started');
+assert.equal(state.parcels830[0].publicType856,'park');assert.equal(state.parcels830[0].status,'available');
+assert.equal(state.money,3000,'no expense until approved public work starts');
+console.log('Public project follows real unmet need, preview, approval, preparation and reserved public plot PASS');

@@ -1,5 +1,6 @@
 // Private land sales and construction reservations; no change to city treasury.
 import {developParcel} from './parcel-development.js?v=790';
+import {footprintEnvelope856} from './height-envelope856.js?v=856';
 import {paintRect,boundsOf,rotateLayout,parkingSpots,useCounts} from './layout.js?v=760';
 export const WORK_HOURS830=[480,1020];
 export const autoWorking830=minute=>minute>=WORK_HOURS830[0]&&minute<WORK_HOURS830[1];
@@ -74,7 +75,8 @@ function localCompetition841(plots,neighbors){
  }
  return byPlot;
 }
-export function chooseBuyer830(plots,choices,defs,recent=[],now=0,neighbors=[]){
+const clampPriority856=n=>Math.max(0,Math.min(3,Number(n)||0));
+export function chooseBuyer830(plots,choices,defs,recent=[],now=0,neighbors=[],localPriority=()=>0){
  const distinct=new Map();for(const c of choices)if(!distinct.has(c.type))distinct.set(c.type,c);
  const candidate=[],groupRanks=new Map(),typeRanks=new Map(),competition=localCompetition841(plots.filter(p=>p.status==='available'),neighbors);
  for(const {type,group:rawGroup} of distinct.values()){
@@ -96,7 +98,7 @@ export function chooseBuyer830(plots,choices,defs,recent=[],now=0,neighbors=[]){
      group==='retail'?same*1.85+family*.23+(['supermarket790','homeCenter790'].includes(type)?wide*.55:0):
        same*.55+family*.12;
    const score=Math.abs(Math.log(Math.max(.1,ratio)))+groupRanks.get(group)*.43+rank*.022+
-    repeats*(group==='housing'?.035:.11)+competitionCost-(p.preferredGroup850===group?.55:0)+(idHash(p.id+type)%100)*.0003;
+    repeats*(group==='housing'?.035:.11)+competitionCost-(p.preferredGroup850===group?.55:0)+(idHash(p.id+type)%100)*.0003-clampPriority856(localPriority(p,type));
    candidate.push({p,type,group,turn,score});
   }
  }
@@ -113,8 +115,7 @@ export function makePurchasedLayout830(plot,defs){
  // to its entire depth. Keep the lot boundary and give it functional yard space.
  const b=boundsOf(p);
  if(b&&b.rectangular){
-  const capW=type==='house'?11:Math.max(9,Math.round(def[4]*.92));
-  const capD=type==='house'?12:Math.max(9,Math.round(def[5]*.82));
+  const {w:capW,d:capD}=footprintEnvelope856(type,def,w,d,plot.id);
   const bw=Math.min(b.w,capW),bd=Math.min(b.d,capD);
   if(bw!==b.w||bd!==b.d){
    const x=b.x+Math.floor((b.w-bw)/2),z=b.z;

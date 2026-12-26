@@ -1,4 +1,6 @@
 import {roadsideLines853,roadsideFrontageValid853,surveyRoadside853,crewCapacity854} from '../roadside-land853.js';
+import {FOOD856,localFoodPressure856} from '../city-life856.js';
+import {growthCap856} from '../site-growth.js';
 import {plotFront830} from '../land-market830.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,6 +11,7 @@ import {developParcel} from '../parcel-development.js';
 import {boundsOf,useCounts} from '../layout.js';
 const src=fs.readFileSync('game.js','utf8'),code=src.slice(src.indexOf('const autoCompany788='),src.indexOf('function contractorInspect788('));
 const defs={house:['戸建て','',1,1,12,16,'home'],apartment:['アパート','',2,1,24,28,'home'],contractor:['建設会社','',2,3,30,36,'business']};
+const cityLife856=()=>({homes:[]});
 const newRetail790=new Set(),arcadeType786=()=>false,HOME_FLOORS={house:3,apartment:2},defaultFloors={house:2,apartment:2},canGrow=t=>t==='house'||t==='apartment';
 const c={id:1,type:'contractor',x:30,z:-20,w:30,d:30,contractor788:{enabled:false,kind:'housing',next:0}},state={clockRate:1,lots:[c],parcels830:[],plannedBlocks830:[],privateLandSales830:0,civicPlans850:[{id:'approved',kind:'block',status:'started',completedDay:0,preferredGroup:'housing',area:{x:35,z:35,w:70,d:70}}],occupancy:{},level:3,money:999};
 let clock=100,minute=540,id=2;
@@ -54,3 +57,18 @@ fresh.updateContractors788();
 assert.equal(state.lots.length,2);assert.equal(state.lots[1].parcel830,openSale.id);
 clock+=7;fresh.updateLandMarket830();fresh.updateContractors788();assert.equal(state.lots.length,3,'second staffed crew starts immediately after another purchase');
 console.log('Open street: unapproved lots not listed, approved lots released, purchase immediately starts work, staffed parallel crews PASS');
+
+// Public construction buys only a specifically approved public site, charges
+// the displayed project cost once, and starts through the same contractor.
+state.lots=[c];c.contractor788={kind:'general',next:0};state.occupancy[c.id]={workers:12};
+state.civicPlans850=[];state.parcels830=[];state.plannedBlocks830=[];state.nextSale830=0;
+defs.school=['学校','',1,500,36,32,'service'];defaultFloors.school=2;
+const publicPlot={id:'approved-public',x:30,z:30,w:36,d:32,turn:0,frontOptions:['north'],publicType856:'school',publicCost856:500};
+const publicPlan={id:'municipal',kind:'block',status:'pending',plots:[publicPlot]};
+fresh.releaseApprovedPlots854(publicPlan);assert.equal(state.parcels830.length,0);
+publicPlan.status='started';publicPlan.completedDay=1;fresh.releaseApprovedPlots854(publicPlan);
+assert.equal(state.parcels830[0].status,'available');
+clock+=100;fresh.updateLandMarket830();assert.equal(state.parcels830[0].status,'sold');
+assert.equal(state.money,999);fresh.updateContractors788();assert.equal(state.lots[1].type,'school');assert.equal(state.money,499);
+clock+=100;fresh.updateContractors788();assert.equal(state.money,499);
+console.log('Authorized public facility reservation, construction, one municipal expense PASS');

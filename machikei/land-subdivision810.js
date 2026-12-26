@@ -1,7 +1,8 @@
 // Coherent orthogonal urban development, independent of rendering and save storage.
 // Road input: [[nodeA,nodeB,flow,width,metadata?], ...], finished surface roads only.
 import {planRoadMetres,roadKey} from './road-metre.js?v=830';
-import {createObstacleIndex,CONTRACTOR_RADIUS} from './contractor-auto.js?v=790';
+import {createObstacleIndex,CONTRACTOR_RADIUS} from './contractor-auto.js?v=856';
+import {frontageWidths856} from './height-envelope856.js?v=856';
 
 const W=10, EPS=.001, MIN_LOT=10, MAX_BLOCK=350;
 const near=(a,b)=>Math.abs(a-b)<=EPS;
@@ -274,17 +275,7 @@ function segmentTouchesInterior(a,b,poly,meta){
  }return false;
 }
 // Split complete frontage into contiguous integer-width parcels; no tiny leftover sliver.
-function splitSpan(length,target,min=MIN_LOT){
- if(length<min)return [];
- const count=Math.max(1,Math.min(Math.floor(length/min),Math.round(length/target))),base=Math.floor(length/count),extra=length%count;
- const widths=Array.from({length:count},(_,i)=>base+(i<extra?1:0));
- // Larger corner properties and naturally narrower inner-frontage lots, with integer conservation.
- if(count>=3&&base>=min+4){
-  const cut=Math.min(4,base-min-1),a=Math.floor(count/2);
-  widths[a]-=cut;widths[0]+=Math.ceil(cut/2);widths[count-1]+=Math.floor(cut/2);
- }
- return widths;
-}
+function splitSpan(length,target,min=MIN_LOT,seed=''){return frontageWidths856(length,target,seed,min,80);}
 function frontOptions(block,q){
  const opts=[];
  for(const w of block.walls){
@@ -317,7 +308,7 @@ function rectangularLots(block,obstacles,target,minDepth){
   const occupied=obstacles.filter(b=>overlap(blockRow,b)).map(b=>[Math.max(lo,Math.floor(alongX?minX(b):minZ(b))),Math.min(hi,Math.ceil(alongX?maxX(b):maxZ(b)))]);
   for(const [s,e] of freeIntervals(lo,hi,occupied)){
    let at=s;
-   for(const width of splitSpan(e-s,target)){
+   for(const width of splitSpan(e-s,target,MIN_LOT,block.id+':'+row.front+':'+s)){
     const q=alongX?mkRect(at,at+width,row.a,row.b):mkRect(row.a,row.b,at,at+width);
     const lot=parcel(block,q,row.front,result.length);if(lot)result.push(lot);at+=width;
    }
@@ -345,7 +336,7 @@ function orthogonalLots(block,obstacles,target,minDepth){
   for(let i=0;i<depths.length;){
    if(depths[i].depth<minDepth){i++;continue;}
    let j=i+1;while(j<depths.length&&depths[j].depth>=minDepth)j++;
-   const widths=splitSpan(j-i,target);let cur=i;
+   const widths=splitSpan(j-i,target,MIN_LOT,block.id+':'+wall.front+':'+i);let cur=i;
    for(const w of widths){
     const usable=Math.min(...depths.slice(cur,cur+w).map(r=>r.depth));
     // Preserve an opposing frontage row if the free span has enough room.
@@ -365,7 +356,7 @@ function orthogonalLots(block,obstacles,target,minDepth){
 export function subdivideBlock(block,obstacles=[],options={}){
  const box=mkRect(block.minX,block.maxX,block.minZ,block.maxZ);
  obstacles=[...obstacles,...(block.internalRoadBoxes||[])].filter(b=>overlap(box,b));
- const target=Math.max(12,Math.min(32,options.targetFrontage||[15,18,21,24][hash(block.id)%4])),minDepth=options.minDepth||14;
+ const target=Math.max(12,Math.min(52,options.targetFrontage||[15,18,24,30,38,45][hash(block.id)%6])),minDepth=options.minDepth||14;
  const plots=block.rectangular?rectangularLots(block,obstacles,target,minDepth):orthogonalLots(block,obstacles,target,minDepth);
  // Final invariant catches both subtle geometry bugs and off-grid prior lots.
  const checked=[],index=createObstacleIndex(obstacles);

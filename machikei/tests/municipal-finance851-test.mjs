@@ -26,6 +26,7 @@ const src=fs.readFileSync('game.js','utf8');
 const state={money:1000000,date:3,lots:[],occupancy:{}};
 const metrics=()=>({net:-m.total,costs:m});
 const snapshotVisits=()=>{},nextActivity=()=>({}),describeLot=()=>({}),roadConnection=()=>null,updateBuildingGrowth758=()=>{}, updateUI=()=>{}, placingLot=()=>false,toast=()=>{},moneyFmt=v=>String(v);
+let life856Cache=null;const cityLife856=()=>({score:{components:new Map()}});
 const tick=eval(src.slice(src.indexOf('function tickDay(){'),src.indexOf("$('#claim').onclick"))+'\ntickDay');
 tick();assert.equal(state.money,1000000-m.total);assert.equal(state.date,4);assert.equal(state.finance851.day,3);assert.equal(state.finance851.national,1800);assert.equal(state.finance851.total,m.total);
 tick();assert.equal(state.money,1000000-2*m.total);assert.equal(state.finance851.day,4);

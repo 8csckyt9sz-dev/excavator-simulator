@@ -14,7 +14,7 @@ export const satisfactionLabels856={shops:'買い物',parks:'公園',health:'医
 const WEIGHT={shops:12,parks:7,health:12,parking:8,utilities:20,safety:13,education:12,jobs:12,traffic:4};
 export function scoreHouse856(h){
  const n=Math.max(1,h.residents||0);
- return {shops:ratio(450,Math.max(450,h.shops??Infinity)),parks:ratio(350,Math.max(350,h.parks??Infinity)),
+ return {shops:(h.shops??Infinity)<=450?1:0,parks:(h.parks??Infinity)<=350?1:0,
   health:h.health?1:0,parking:clamp(1-finite(h.parking)/Math.max(1,n*.45)),utilities:finite(h.utilityRatio??(h.utilities?1:0)),
   safety:clamp(h.safety??0),education:clamp(h.education??1),jobs:clamp(h.jobs??1),traffic:clamp(h.traffic??1)};
 }
@@ -25,7 +25,7 @@ export function satisfaction856(homes){
   for(const k of Object.keys(parts))parts[k]+=values[k]*h.residents;
   const c=components.get(h.component)||{n:0,sum:0};c.n+=h.residents;c.sum+=score*h.residents;components.set(h.component,c);
  }
- for(const k of Object.keys(parts))parts[k]=n?Math.round(parts[k]/n*100):null;
+ for(const k of Object.keys(parts))parts[k]=n?(parts[k]>=n?100:Math.min(99.9,Math.round(parts[k]/n*1000)/10)):null;
  const score=n?Math.round(Object.keys(WEIGHT).reduce((s,k)=>s+WEIGHT[k]*parts[k]/100,0)):null;
  return {n,score,parts,components:new Map([...components].map(([k,v])=>[k,Math.round(v.sum/v.n)]))};
 }

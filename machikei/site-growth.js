@@ -1,5 +1,5 @@
 import {HOME_FLOORS,housingType,nextHousingStage} from './housing-types.js?v=759';
-import {SHOP_FLOORS856,isShop856,growthEconomy856} from './city-life856.js?v=856';
+import {SHOP_FLOORS856,isShop856,growthEconomy856} from './city-life856.js?v=857';
 import {OFFICE_FLOORS856,siteFloorCap856,siteGrowthTarget856} from './height-envelope856.js?v=856';
 export const canGrow=type=>housingType(type)||type==='office'||type==='tower'||isShop856(type);
 export const growthCap856=type=>HOME_FLOORS[type]||OFFICE_FLOORS856[type]||SHOP_FLOORS856[type]||null;

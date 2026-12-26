@@ -1,3 +1,4 @@
+import {edgeSurface857,roadsidePoint857,streetSurface857,curveStrips857,arcStrips857} from '../street-fixtures857.js';
 import {siteSizeCandidates856} from '../height-envelope856.js';
 import {planInventory853,plotArea854,roadsideLines853,roadsideFrontageValid853,surveyRoadside853 as realSurvey853} from '../roadside-land853.js';
 import {developmentStock856} from '../city-life856.js';
@@ -29,6 +30,7 @@ const selected=null,planner={hidden:true},modal={hidden:true};let inspectedLot=n
 const roadConnection=o=>o.connected===false?null:1,closeRoad=o=>roadConnection(o)!==null,walkBounds=v=>v;
 const roadFootprints762=r=>[{x:r.x,z:r.z,w:10,d:10}],roadEdges766=()=>edges.map(e=>[roads.get(e[0]),roads.get(e[1]),e[2],e[3]]);
 const roadEdges760=()=>edges;
+const roadGraph760=()=>edges,streetCurves768=()=>({turns:new Map()}),splineNode830=()=>false,curveArms768=(r,arms)=>arms.map(a=>({...a,x:r.x+(a.axis==='x'?a.sign*2.5:0),z:r.z+(a.axis==='z'?a.sign*2.5:0),len:5,width:10})),metricShoulder783=()=>2,laneWidth=()=>3,laneCount=()=>2,roadWidth=()=>10,edgeDirection781=()=>0,ROAD_SIDE=2,STEP=10;
 const roadNeighbours760=r=>edges.filter(e=>e[0]===key(r.x,r.z)||e[1]===key(r.x,r.z)).map(e=>[roads.get(e[0]===key(r.x,r.z)?e[1]:e[0]),e]);
 const roadArms760=r=>edges.filter(e=>e[0]===key(r.x,r.z)||e[1]===key(r.x,r.z)).map(e=>{const o=roads.get(e[0]===key(r.x,r.z)?e[1]:e[0]);return {axis:o.x===r.x?'z':'x',sign:Math.sign(o.x-r.x||o.z-r.z)};});
 const junctionArms762=a=>a.some(p=>p.axis==='x')&&a.some(p=>p.axis==='z');

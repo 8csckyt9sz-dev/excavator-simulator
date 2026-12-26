@@ -1,4 +1,4 @@
-import {sampleSignalRoad842,compactSignalPath842} from './traffic-signals842.js?v=842';
+import {sampleSignalRoad842,compactSignalPath842} from './traffic-signals842.js?v=857';
 import {autoParkingRoutes} from './parking-fit.js?v=767';
 const DELTAS=[[1,0],[-1,0],[0,1],[0,-1]];
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -113,7 +113,7 @@ function onRoad(path,walk,drivePose=null,signalFor=null){
   const n=Math.hypot(dx,dz)||1,k=walk?(r.walkOnly?0:r.edge/2-.48):Math.min(2.2,r.edge/4);
   const now=point(r.x+dz/n*k,r.z-dx/n*k,walk?.24:.14),p=path[i-1];
   const entry=walk&&p?r.pedJoints759?.get(p.x+','+p.z):null;
-  return entry?[...entry,now]:[now];
+  return entry?[...entry,now]:[walk?now:{...now,road857:true}];
  });
 }
 const reverse=a=>a.slice().reverse();

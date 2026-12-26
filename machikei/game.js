@@ -1,13 +1,15 @@
-import {trafficSpace855} from './traffic-space855.js?v=855';
+import {streetSurface857,curveStrips857,arcStrips857,roadsidePoint857} from './street-fixtures857.js?v=857';
+import {routePreview857,maneuverPreview857} from './traffic-yield857.js?v=857';
+import {trafficSpace855} from './traffic-space855.js?v=857';
 import {roadsideLines853,roadsideFrontageValid853,surveyRoadside853,planInventory853,crewCapacity854,plotArea854} from './roadside-land853.js?v=856';
 import {plotFront830} from './land-market830.js?v=856';
 import {urbanPressure852,mergerAllowed852,withdrawPremature852,findRoadExtension852,compileExtension852,validateExtension852,extensionArea852} from './civic-development852.js?v=852';
 import {facilityExpense851,infrastructureExpense851,financeTotals851} from './municipal-finance851.js?v=851';
-import {buildSignalPlan842,signalColor842,signalStopMarker842,sampleSignalRoad842,compactSignalPath842} from './traffic-signals842.js?v=842';
+import {buildSignalPlan842,signalColor842,signalStopMarker842,sampleSignalRoad842,compactSignalPath842} from './traffic-signals842.js?v=857';
 import {normalizeCity850,cityRadius850,cityArea850,cityContains850,citySizeLabel850,cityBarrierBoxes850,expandMunicipality850,municipalMaintenance850,mergeOption850,normalizeCivicPlans850,civicActive850,civicPending850,changeReview850,blockArea850,districtNeeds850} from './civic-plans850.js?v=851';
 import {ARCHITECTURE_VERSION,freshArchitecture840,NON_BUILDING840,createArchitecture840,chooseArchitecture841} from './architecture840.js?v=841';
 import {townView831,startView831,validView831} from './startup-view831.js?v=831';
-import {roadPath as expressStreetPath830} from './town-trips.js?v=856';
+import {roadPath as expressStreetPath830} from './town-trips.js?v=857';
 import {normalizeHighway830,highwayWidth830,highwayBoxes830,highwayPathBoxes830,planHighway830,planRamp830,addHighwayPlan830,removeHighway830,pickHighway830,snapHighwayAnchor830,highwayGraph830,highwayRoute830,highwayJourneyPose830,measurePath830} from './highway-network.js?v=830';
 import {createHighwayVisual830} from './highway-visual.js?v=830';
 import {splineEdge830,roadCubic830,cubicSamples830,curvePose830,edgeLength830,snapRoad830,edgeParts830,intersectsBox830,planSpline830,splineConflict830} from './spline-roads.js?v=830';
@@ -23,7 +25,7 @@ import {gridShoulder783,fixStoredRoadGrid783,metricShoulder783} from './road-gri
 import {resizeBySpace} from './parcel-resize.js?v=782';
 import {turnDirection,turnPose,turnTheta} from './road-turn.js?v=781';
 import {ENTRY778,hostCanPark,edgeEntrance,setHostEntrance,invalidHostEntry,entryProxy,rotateHostEntry,reframeHostEntry,basementPlan,hostSpaces,hostBays} from './building-basement.js?v=778';
-import {workTypes,defaultFleetYard,fleetVisual,fleetSystem} from './work-fleet.js?v=856';
+import {workTypes,defaultFleetYard,fleetVisual,fleetSystem} from './work-fleet.js?v=857';
 import {parkCatalog,MAX_PLAY,parkBounds,hasParkPlan,parkCheck,parkItemAt,parkMark,parkSeed,parkInvalid,parkReframe,parkRotate,renderParkZones} from './park-plan.js?v=776';
 import {garageLayout,rotateGarage,garageCapacity,garageSpots,garageMarks,garageParking,garageAreas} from './garage-fit.js?v=775';
 import {THEME_W,THEME_D,themeHours,themeCapacity,createThemePark,themeGateWalk} from './theme-park.js?v=784';
@@ -38,11 +40,11 @@ import {profiles770,travel770,coverageGraph770} from './public-coverage.js?v=779
 import * as T from './vendor/three.module.js';
 import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,bayAtCell,selectBay,addParkingBay,removeParkingBay} from './layout.js?v=760';
 import {parkingLayout,fitSurfaceParking,rotateSurfaceParking,parkingAreaBreakdown,streetBudget,lotPeople,readActivity,migrateActivity,nextActivity,saveActivity,visitsForDay, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageRampCell} from './lot-activity.js?v=856';
-import {lotAccess,tripPaths,walkingRoute,routeLength,parkedCommute,reconcileTrips856,tripCapacity856,mergeTripTickets856} from './town-trips.js?v=856';
+import {lotAccess,tripPaths,walkingRoute,routeLength,parkedCommute,reconcileTrips856,tripCapacity856,mergeTripTickets856} from './town-trips.js?v=857';
 import {HOME_FLOORS,housingType,multiHome,unitBasedApartment,APARTMENT_DEFAULT_ROOMS,MAX_APARTMENT_ROOMS,cleanRooms,apartmentEnvelope} from './housing-types.js?v=759';
-import {canGrow,firstFloors,buildingJob,siteProgress,constructionPhase,chooseExterior,considerGrowth,growthReadiness784,growthCap856} from './site-growth.js?v=856';
+import {canGrow,firstFloors,buildingJob,siteProgress,constructionPhase,chooseExterior,considerGrowth,growthReadiness784,growthCap856} from './site-growth.js?v=857';
 import {siteFloorCap856,hasHeightEnvelope856,siteSizeCandidates856} from './height-envelope856.js?v=856';
-import {FOOD856,SHOP_FLOORS856,isShop856,satisfaction856,satisfactionLabels856,shopEconomy856,localFoodPressure856,developmentStock856} from './city-life856.js?v=856';
+import {FOOD856,SHOP_FLOORS856,isShop856,satisfaction856,satisfactionLabels856,shopEconomy856,localFoodPressure856,developmentStock856} from './city-life856.js?v=857';
 import {UNDERGROUND_WIDTH,UNDERGROUND_LENGTH,MIN_PARKING_DEPTH,MAX_PARKING_DEPTH,DEFAULT_PARKING_DEPTH,parkingDepth,parkingBasements,undergroundSpaces,undergroundGate,undergroundAccess} from './underground-parking.js?v=769';
 import {garageGroundPlan,garageActiveFloors,RAMP_LANE,DECK_LANE,RAMP_LANDING} from './garage-routes.js?v=754';
 import {assignResidentParking,parkingCandidates,BAY_MAX_WALK} from './parking-use.js?v=760';
@@ -5584,12 +5586,45 @@ function startDemolition790(o){
  if(!c||c===o){removeLot790(o);toast('撤去した');return;}
  o.demolition790={by:c.id,due:buildNow758()+48};save();inspect(o);toast('解体会社：解体工事を受注');
 }
-let electricSig790='';
+let fixtureGraph857=null,fixtureSurface857=null;
+function fixtureRoadSurface857(){
+ const graph=roadGraph760();if(fixtureGraph857===graph&&fixtureSurface857)return fixtureSurface857;
+ fixtureGraph857=graph;const parts=[];
+ const sideWidth=(r,w,one)=>w-2*metricShoulder783(w,laneWidth(r),r.side??ROAD_SIDE,one);
+ const bendMap=streetCurves768().turns;
+ for(const [k,r] of roads){
+  const links=roadNeighbours760(r);
+  if(splineNode830(r)){
+   for(const [q,e] of links){const f=e[0]===k,w=e[3]||roadWidth(r),asph=sideWidth(r,w,!!e[2]);parts.push(...curveStrips857(f?r:q,f?q:r,e,w,asph,f?0:.5,f?.5:1));}
+   if(links.length>=3){const w=Math.max(...links.map(([q,e])=>e[3]||roadWidth(r)));parts.push({a:r,b:r,width:w,asphalt:w});}
+   continue;
+  }
+  for(const a of curveArms768(r,roadArms760(r))){
+   const span=a.len/2,along=a.axis==='x',w=a.width;
+   parts.push({a:{x:a.x-(along?span:0),z:a.z-(along?0:span)},b:{x:a.x+(along?span:0),z:a.z+(along?0:span)},width:w,asphalt:sideWidth(r,w,!!edgeDirection781(r,a))});
+  }
+  const bend=bendMap.get(k);if(bend)parts.push(...arcStrips857(r,bend,sideWidth(r,bend.h*2,!!bend.flow781)));
+  if(!links.length){const w=roadWidth(r),along=!r.outDz,span=STEP/2;parts.push({a:{x:r.x-(along?span:0),z:r.z-(along?0:span)},b:{x:r.x+(along?span:0),z:r.z+(along?0:span)},width:w,asphalt:laneCount(r)*laneWidth(r)});}
+ }
+ return fixtureSurface857=streetSurface857(parts);
+}
+function streetLamp857(g,r,along,width,center=0){
+ const surface=fixtureRoadSurface857();
+ for(const off of [0,1,-1,2,-2])for(const sign of [1,-1])for(const inset of [.38,.52,.75,1.05]){
+  const x=along?center+off:sign*(width/2-inset),z=along?sign*(width/2-inset):center+off;
+  if(!surface.safe({x:r.x+x,z:r.z+z}))continue;
+  pole(g,x,z,!along,sign);return;
+ }
+}
+let electricSig790='',electricSurface857=null;
 const electricWire790=mat(0x30383a,.86);
 function refreshElectricNetwork790(){
- const edges=roadEdges766().filter(([a,b])=>a.electric790&&b.electric790);
- const sig=JSON.stringify(edges.map(e=>[key(e[0].x,e[0].z),key(e[1].x,e[1].z),e[4]]));if(sig===electricSig790)return;
- electricSig790=sig;electricNetwork790.clear();const endpoints=[];
+ const edges=roadEdges766().filter(([a,b])=>a.electric790&&b.electric790),surface=fixtureRoadSurface857();
+ const sig=JSON.stringify(edges.map(e=>[key(e[0].x,e[0].z),key(e[1].x,e[1].z),e[3],e[4]]));if(sig===electricSig790&&electricSurface857===surface)return;
+ electricSig790=sig;electricSurface857=surface;electricNetwork790.clear();const endpoints=[];
+ const pointBins=new Map(),binKey=(x,z)=>x+','+z;
+ const occupied=p=>{const x=Math.floor(p.x/2),z=Math.floor(p.z/2);for(let a=x-1;a<=x+1;a++)for(let b=z-1;b<=z+1;b++)if((pointBins.get(binKey(a,b))||[]).some(q=>Math.hypot(p.x-q.x,p.z-q.z)<1.1))return true;return false;};
+ const remember=q=>{const k=binKey(Math.floor(q.x/2),Math.floor(q.z/2));if(!pointBins.has(k))pointBins.set(k,[]);pointBins.get(k).push(q);};
  function connect(a,b){
   const dist=Math.hypot(a.x-b.x,a.z-b.z);if(dist<1||dist>46)return;
   for(const offset of [-.4,0,.4]){
@@ -5599,27 +5634,28 @@ function refreshElectricNetwork790(){
   }
  }
  function run(points){
-  for(const p of points){const g=localBoxGroup(electricNetwork790,p.x,p.z,p.angle);utility(g,0,0,true);}
-  for(let i=1;i<points.length;i++)connect(points[i-1],points[i]);
-  for(const p of [points[0],points.at(-1)])if(p){for(const e of endpoints)if(Math.hypot(e.x-p.x,e.z-p.z)<14)connect(e,p);endpoints.push(p);}
+  const unique=points.filter(Boolean);
+  for(const p of unique){const g=localBoxGroup(electricNetwork790,p.x,p.z,p.angle);utility(g,0,0,true);}
+  for(let i=1;i<unique.length;i++)connect(unique[i-1],unique[i]);
+  for(const p of [unique[0],unique.at(-1)])if(p){for(const e of endpoints)if(Math.hypot(e.x-p.x,e.z-p.z)<14)connect(e,p);endpoints.push(p);}
+ }
+ function place(pose,w,len){
+  if(len<3)return;
+  const n=Math.max(1,Math.ceil(len/32)),points=[];
+  for(let i=0;i<=n;i++){
+   const p=roadsidePoint857(surface,pose,w,len*i/n,.4,len-.4,1,occupied);
+   if(p){const q={...p,angle:p.heading};remember(q);points.push(q);}
+  }
+  run(points.sort((a,b)=>a.s-b.s));
  }
  const classic=edges.filter(([a,b,f,w,m])=>!splineEdge830(a,b,[key(a.x,a.z),key(b.x,b.z),f,w,m]));
  for(const l of mergeFrontages(classic)){
-  const ns=l.axis==='z',length=l.hi-l.lo;if(length<3)continue;
-  const segments=Math.max(1,Math.ceil(length/32)),points=[];
-  for(let i=0;i<=segments;i++){
-   const v=l.lo+(l.hi-l.lo)*i/segments,c=l.c+l.width/2-.52,a=v+(i===0?.7:i===segments?-.7:0);
-   points.push({x:ns?c:a,z:ns?a:c,angle:ns?0:Math.PI/2});
-  }run(points);
+  const ns=l.axis==='z';
+  place((s,off)=>({x:ns?l.c+off:l.lo+s,z:ns?l.lo+s:l.c+off,heading:ns?0:Math.PI/2}),l.width,l.hi-l.lo);
  }
  for(const [a,b,f,w,m] of edges){
   const e=[key(a.x,a.z),key(b.x,b.z),f,w,m];if(!splineEdge830(a,b,e))continue;
-  const len=edgeLength830(a,b,e);if(len<3)continue;
-  const count=Math.max(1,Math.ceil(len/32)),points=[];
-  for(let i=0;i<=count;i++){
-   const t=Math.max(.003,Math.min(.997,i/count)),p=curvePose830(a,b,e,t,w/2-.52);
-   points.push({x:p.x,z:p.z,angle:p.heading});
-  }run(points);
+  const len=edgeLength830(a,b,e);if(len<3)continue;place((s,off)=>curvePose830(a,b,e,s/len,off),w,len);
  }
  batch(electricNetwork790);
 }
@@ -6549,14 +6585,14 @@ function setStreetLighting(){
   const [,x,y,z,power,c,range]=src[i];lamp.position.set(x,y,z);lamp.intensity=power;lamp.distance=range;lamp.color.setHex(c);
  }
 }
-function pole(g,x,z,ns){
+function pole(g,x,z,ns,side=1){
  mesh(cylGeo,curbmat,g,x,3.9,z,.24,7.8,.24);
- const hx=x+(ns?-1.46:0),hz=z+(ns?0:-1.46);
+ const hx=x+(ns?-1.46*side:0),hz=z+(ns?0:-1.46*side);
  beam(g,silver,[x,7.35,z],[hx,7.35,hz],.10);
  bx(g,frameMat,hx,7.34,hz,.44,.22,.76);bx(g,lampGlass,hx,7.19,hz,.35,.085,.60,false);
  const halo=new T.Sprite(lampHalo);halo.scale.set(2.1,2.1,1);halo.position.set(hx,7.15,hz);g.add(halo);
  const pool=new T.Mesh(lampPoolGeo,lampPoolMaterial);pool.scale.set(ns?5.3:7.8,1,ns?7.8:5.3);
- pool.position.set(hx+(ns?-.65:0),.148,hz+(ns?0:-.65));g.add(pool);
+ pool.position.set(hx+(ns?-.65*side:0),.148,hz+(ns?0:-.65*side));g.add(pool);
  halo.visible=pool.visible=false;
  lamps.set(g,{halo,pool,x:g.position.x,z:g.position.z,hx:g.position.x+hx,hz:g.position.z+hz});
 }
@@ -6792,8 +6828,9 @@ function markerRed842(marker){
  return !!a&&signalColor842(item.plan,a.group,roadClock670,signalOffset842(item.r))!==0;
 }
 function signalHead670(g,r,a){
+ if(!a.pole){const line=a.line,stop=bx(g,roadPaint,line.x,.184,line.z,line.width,.021,.17,false);stop.rotation.y=line.heading;stop.name='signal-stop-line-842';return {lenses:[],axis:a.axis,group:a.group,r,g,last:-1};}
  const pole=localBoxGroup(g,a.pole.x,a.pole.z,a.angle),metal=signalBody,span=a.reach,mid=span*.55;
- mesh(cylGeo,metal,pole,0,2.72,0,.154,5.44,.154,false);
+ if(!a.sharedMast857)mesh(cylGeo,metal,pole,0,2.72,0,.154,5.44,.154,false);
  // Pole on the sidewalk; cantilever points IN toward actual inbound lanes.
  beam(pole,metal,[0,5.23,0],[mid,5.46,0],.087);
  beam(pole,metal,[mid,5.46,0],[span,5.46,0],.081);
@@ -6810,7 +6847,7 @@ function signalHead670(g,r,a){
 }
 function drawSignals842(g,r,k){
  if(!r.signal790)return;
- const plan=buildSignalPlan842(r,roadNeighbours760(r),{roadWidth,laneWidth,laneCount,canDrive});
+ const plan=buildSignalPlan842(r,roadNeighbours760(r),{roadWidth,laneWidth,laneCount,canDrive,surface:fixtureRoadSurface857()});
  if(!plan)return;
  const heads=plan.approaches.map(a=>signalHead670(g,r,a));
  const byFrom=new Map(plan.approaches.map(a=>[a.fromKey,a]));
@@ -6822,7 +6859,7 @@ function refreshSignals670(dt){
   if(!roads.has(k)||roadMeshes.get(k)!==item.g){junctionSignals670.delete(k);continue;}
   for(const h of item.heads){
    const next=signalColor842(item.plan,h.group,roadClock670,signalOffset842(item.r));
-   if(next!==h.last){h.last=next;for(let i=0;i<3;i++)h.lenses[i].material=i===next?signalLit670[i]:inactiveSignal670[i];}
+   if(next!==h.last){h.last=next;for(let i=0;i<h.lenses.length;i++)h.lenses[i].material=i===next?signalLit670[i]:inactiveSignal670[i];}
   }
  }
 }
@@ -6937,7 +6974,7 @@ function roadVisual(r){
   for(let i=0;i<=lanes;i++){let p=-aw/2+i*lw,edge=i===0||i===lanes,center=!r.oneWay&&i===lanes/2&&lanes>1,m=center?roadYellow:roadPaint;let length=edge||center?STEP:5;if(ew)bx(g,m,0,.127,p,length,.015,.12,false);if(ns)bx(g,m,p,.127,0,.12,.015,length,false)}
   drawRoadArrows(g,r,lanes,lw);
   if(!r.oneWay&&(Math.abs(r.x/STEP-3*r.z/STEP)%5===1))resurfacing(g,r,ew?'x':'z',aw,lw);
-  if(Math.abs(r.x+r.z)/STEP%5===0){let x=ns?rw/2-.36:0,z=ew?rw/2-.36:0;pole(g,x,z,ns)}
+  if(Math.abs(r.x+r.z)/STEP%5===0)streetLamp857(g,r,ew,rw);
   streetscape(g,r,ns,ew,aw,sw,lanes);
   if((Math.abs(r.x+r.z)/STEP)%3===0){
    const hx=ns?aw*.23:0,hz=ew?aw*.23:0;
@@ -7109,8 +7146,8 @@ function metricVisual760(r){
  if(bend)renderBend764(g,r,bend,baseSide);
  if(all.length>=3&&junctionArms762(all))drawSignals842(g,r,k);
  if(!nearJunction&&arms.some(a=>a.len>=4)&&(r.light790||((Math.abs(r.x*13+r.z*17)%37)<6))){
-  const along=arms[0].axis==='x',w=roadWidth(r);
-  pole(g,along?0:w/2-.38,along?w/2-.38:0,!along);
+  const a=arms.find(a=>a.len>=4),along=a.axis==='x';
+  streetLamp857(g,r,along,a.width,along?a.x-r.x:a.z-r.z);
  }
  for(const a of bend?roadFootprints762(r):arms)clipWoods650(a.x,a.z,a.w/2,a.d/2);
  batch(g);roadGroup.add(g);roadMeshes.set(k,g);renderer.shadowMap.needsUpdate=true;
@@ -7188,9 +7225,15 @@ function moveExpresswayVehicle830(a,dt){
  for(const b of cars){if(b===a||b.expressRoute830?.fromId!==route.fromId||b.expressRoute830?.toId!==route.toId||b.idx%2!==a.idx%2)continue;const delta=b.expressS830-a.expressS830;if(delta>0&&delta<35)want=Math.min(want,Math.max(0,(delta-6)/1.5));}
  a.expressSpeed830+=clamp(want-a.expressSpeed830,-dt*4,dt*2.5);
  const nextS=Math.min(route.length,a.expressS830+Math.max(0,a.expressSpeed830)*dt),nextPose=highwayJourneyPose830(route,nextS);
- if(!nextPose||!onRoad855(a,a.g,{...nextPose,y:nextPose.y+.13},dt)){a.expressSpeed830=0;return;}
+ if(!nextPose){a.expressSpeed830=0;return;}
+ const q={...nextPose,y:nextPose.y+.13},d=dims855(a.g);let preview=null;
+ if(roadSpace855.needsPreview(a,q,d)){const points=[q];for(let m=nextS+.9;m<Math.min(route.length,nextS+28);m+=.9){const v=highwayJourneyPose830(route,m);if(v)points.push({...v,y:v.y+.13});}
+  const exit=roads.get(key(route.exit.x,route.exit.z)),next=exit&&(a.rampNext857||pickNext(exit,null));if(next){a.rampNext857=next;for(let i=0;i<=12;i++){const v=flowingPose660(null,exit,next,i/12,a.idx||0,false,{});points.push({...v,y:.13});}}
+  preview={points,maneuver:false};
+ }
+ if(!onRoad855(a,a.g,q,dt,false,preview)){a.expressSpeed830=0;return;}
  a.expressS830=nextS;
- if(a.expressS830>=route.length){a.g.position.set(nextPose.x,nextPose.y+.13,nextPose.z);a.g.rotation.y=nextPose.heading;const n=roads.get(key(route.exit.x,route.exit.z));a.expressRoute830=null;a.expressCooldown830=35;a.from=n||null;a.to=n?pickNext(n,null):null;a.prev660=null;a.t=0;a.v692=Math.min(7,a.expressSpeed830);if(!a.to)startTraffic(a,a.idx||0);return;}
+ if(a.expressS830>=route.length){a.g.position.set(nextPose.x,nextPose.y+.13,nextPose.z);a.g.rotation.y=nextPose.heading;const n=roads.get(key(route.exit.x,route.exit.z));a.expressRoute830=null;a.expressCooldown830=35;a.from=n||null;a.to=n?(a.rampNext857||pickNext(n,null)):null;a.rampNext857=null;a.future857=[];a.prev660=null;a.t=0;a.v692=Math.min(7,a.expressSpeed830);if(!a.to)startTraffic(a,a.idx||0);return;}
  p=highwayJourneyPose830(route,a.expressS830);a.g.position.set(p.x,p.y+.13,p.z);a.g.rotation.y=p.heading;a.g.visible=trafficVisible660(p.x,p.z,420,true);
 }
 
@@ -8422,6 +8465,7 @@ function redrawRoadArea768(points){
   }
  }
  for(const k of nearby){const r=roads.get(k);if(r)roadVisual(r);}
+ refreshElectricNetwork790();
 }
 function removeRoadMetre760(r){
  const k=key(r.x,r.z),neighbors=adjacent(r),edges=roadEdges760();
@@ -8693,7 +8737,7 @@ function syncCivicBadge850(){
 function civicSnapshotHtml850(p){
  const r=p.snapshot;if(!r?.pop)return '<p>半径1km内に入居済みの住民はまだいません。賛否推計なし。</p>';
  const needs=r.needs.filter(n=>n.n>0).sort((a,b)=>b.n-a.n).map(n=>'<div>'+n.label+' '+fmt(n.n)+n.unit+'不足・要望</div>').join('');
- return '<p>半径1kmの地区人口 '+fmt(r.pop)+'人（'+fmt(r.homes)+'世帯）</p><div class="civic-grid850">'+(needs||'<div>大きな不足はありません。</div>')+'</div><p><b>賛否の推計</b>　賛成 '+fmt(r.support)+'人・反対 '+fmt(r.opposed)+'人・未定 '+fmt(r.undecided)+'人</p><small>実際のゲーム内の不足から推計。個々の市民の投票結果ではありません。'+(r.focus?' 最優先要望：'+r.focus.label:'')+'</small>';
+ return '<p>半径1kmの地区人口 '+fmt(r.pop)+'人（'+fmt(r.homes)+'住宅棟）</p><div class="civic-grid850">'+(needs||'<div>大きな不足はありません。</div>')+'</div><p><b>賛否の推計</b>　賛成 '+fmt(r.support)+'人・反対 '+fmt(r.opposed)+'人・未定 '+fmt(r.undecided)+'人</p><small>実際のゲーム内の不足から推計。個々の市民の投票結果ではありません。'+(r.focus?' 最優先要望：'+r.focus.label:'')+'</small>';
 }
 function civicPlanDetails850(p){
  if(p.kind==='merge'){
@@ -8781,7 +8825,7 @@ function voiceReport785(){
  let active=r.voices.filter(v=>v.count>0);
  if(!active.length)return '<article class="civic-need"><b>今のところ大きな困りごとはありません</b><p>買い物・公園・通院・駐車場・ライフラインを確認しました。</p></article>';
  active.sort((a,b)=>b.homes-a.homes||b.count-a.count);
- return active.map(v=>'<article class="civic-need"><b>'+v.label+'：'+fmt(v.count)+(v.unit||'人')+'</b><p>「'+v.quote+'」</p><small>'+v.why+'（'+fmt(v.homes)+'世帯）</small><div><button type="button" data-voice-plan="'+v.tab+'">'+v.action+'</button> <button type="button" data-needs-focus="'+v.focus+'">地図で見る</button></div></article>').join('');
+ return active.map(v=>'<article class="civic-need"><b>'+v.label+'：'+fmt(v.count)+(v.unit||'人')+'</b><p>「'+v.quote+'」</p><small>'+v.why+'（'+fmt(v.homes)+'住宅棟）</small><div><button type="button" data-voice-plan="'+v.tab+'">'+v.action+'</button> <button type="button" data-needs-focus="'+v.focus+'">地図で見る</button></div></article>').join('');
 }
 function renderResidents747(heard=false){
  const r=citizenReport747();
@@ -9637,10 +9681,20 @@ function pickNext(a,prev,walk=false){
 let roadPulse660=new Map(),startRoutes660=[],routeDay660=-1;
 const roadSpace855=trafficSpace855();
 const dims855=g=>({length:g?.userData?.carLength692||4.1,width:g?.userData?.carWidth855||1.85});
-const onRoad855=(id,g,p,dt=0,spawn=false)=>roadSpace855.move(id,{x:p.x,z:p.z,y:p.y??.13,heading:p.heading??g.rotation.y},dims855(g),dt,spawn);
-function beginTraffic855(limit){
+const onRoad855=(id,g,p,dt=0,spawn=false,preview=null)=>roadSpace855.move(id,{x:p.x,z:p.z,y:p.y??.13,heading:p.heading??g.rotation.y},dims855(g),dt,spawn,preview);
+function pathIntent857(id,p,dims,path,segment,travel,enabled=true){
+ if(!enabled||!path||roadSpace855.holds(id))return null;
+ const maneuver=maneuverPreview857(path,segment,travel,p);
+ if(maneuver)return {points:maneuver,maneuver:true};
+ return roadSpace855.needsPreview(id,p,dims)?{points:routePreview857(path,segment,travel,p),maneuver:false}:null;
+}
+function refreshYieldZones857(){
+ const zones=[];for(const r of roads.values()){const links=roadNeighbours760(r);if(links.length<3&&links.length!==1)continue;const width=Math.max(roadWidth(r),...links.map(([,e])=>e?.[3]||roadWidth(r)));zones.push({x:r.x,z:r.z,w:width+.2,d:width+.2,y:.13});}
+ roadSpace855.setZones(zones);
+}
+function beginTraffic855(limit,dt=0){
  const active=new Set([...cars.slice(0,limit),...townTrips.filter(t=>t.active&&t.stages[t.stage]?.part==='drive'),...workFleet777.moving()]);
- roadSpace855.retain(active);
+ roadSpace855.retain(active,dt);
 }
 function updateStreetDemand660(){
  routeDay660=state.date;roadPulse660=new Map();startRoutes660=[];
@@ -9682,7 +9736,7 @@ function startTraffic(obj,i,walk=false){
    if(!onRoad855(obj,obj.g,p,0,true))continue;
    obj.g.position.set(p.x,.13,p.z);obj.g.rotation.y=p.heading;
   }
-  obj.from=r;obj.to=to;obj.t=t;obj.prev660=null;obj.next855=null;obj.restarts660=(obj.restarts660||0)+1;return true;
+  obj.from=r;obj.to=to;obj.t=t;obj.prev660=null;obj.next855=null;obj.future857=[];obj.restarts660=(obj.restarts660||0)+1;return true;
  }
  obj.from=obj.to=null;obj.g.visible=false;return false;
 }
@@ -9785,6 +9839,16 @@ function brakeVisual692(a,on){
  for(const lamp of a.g.userData.brakeLights692||[])lamp.material=on?brakeOn692:brake690;
 }
 const roadPose660={x:0,z:0,heading:0};
+function ambientPreview857(a,p){
+ const points=[{...p,y:.13}],queue=a.future857??=[];let from=a.from,to=a.to,prev=a.prev660,start=a.t,meters=0;
+ for(let edge=0;edge<7&&to&&meters<38;edge++){
+  const length=edgeLength830(from,to,edgePair830(from,to))||STEP,n=Math.max(1,Math.ceil((1-start)*length/.85));
+  for(let i=1;i<=n;i++){const q=flowingPose660(prev,from,to,start+(1-start)*i/n,a.idx||0,false,{});q.y=.13;meters+=Math.hypot(q.x-points.at(-1).x,q.z-points.at(-1).z);points.push(q);}
+  let next=queue[edge];if(!next||!canDrive(to,next)){next=pickNext(to,from,false);queue.splice(edge);if(next)queue.push(next);}
+  prev=from;from=to;to=next;start=0;
+ }
+ return {points,maneuver:false};
+}
 function moveTraffic(a,dt,walk=false){
  if(!walk&&a.expressRoute830){moveExpresswayVehicle830(a,dt);return;}
  if(!walk&&a.expressCooldown830>0)a.expressCooldown830-=dt;
@@ -9792,7 +9856,7 @@ function moveTraffic(a,dt,walk=false){
  if(!a.from||!a.to||!roads.has(key(a.from.x,a.from.z))||!roads.has(key(a.to.x,a.to.z))||(!walk&&!canDrive(a.from,a.to))){
   if(!startTraffic(a,a.idx||0,walk)){a.g.visible=false;return;}
  }
- const prior={from:a.from,to:a.to,t:a.t,prev660:a.prev660};
+ const prior={from:a.from,to:a.to,t:a.t,prev660:a.prev660,future857:a.future857?.slice()||[]};
  const len=edgeLength830(a.from,a.to,edgePair830(a.from,a.to))||STEP,stop=routeSignal842(a.from,a.to)?.t??1;
  if(walk)a.t+=a.speed*dt/len;
  else{
@@ -9815,12 +9879,13 @@ function moveTraffic(a,dt,walk=false){
    // A rejected motorway entry is still at the end of the approach.
    a.g.position.set(end.x,.13,end.z);a.g.rotation.y=end.heading;prior.t=1;
   }
-  let prev=a.from;a.from=a.to;a.to=a.next855||pickNext(a.from,prev,walk);if(!walk)a.next855=a.to;
+  let prev=a.from;a.from=a.to;const intended=!walk?a.future857?.[0]||a.next855:null;a.to=intended&&canDrive(a.from,intended)?intended:pickNext(a.from,prev,walk);if(!walk){a.next855=a.to;a.future857=intended===a.to?a.future857?.slice(1)||[]:[];}
   if(!a.to){a.g.visible=false;a.from=null;if(!walk)roadSpace855.drop(a);return;}
-  a.prev660=prev;a.t%=1;
+  a.prev660=prev;a.t=walk?a.t%1:Math.max(0,(a.t-1)*len/(edgeLength830(a.from,a.to,edgePair830(a.from,a.to))||STEP));
  }
  const p=flowingPose660(a.prev660,a.from,a.to,a.t,a.idx||0,walk,roadPose660);
- if(!walk&&!onRoad855(a,a.g,p,dt)){Object.assign(a,prior);a.v692=0;brakeVisual692(a,true);const q=roadSpace855.pose(a);if(q){a.g.position.set(q.x,q.y,q.z);a.g.rotation.y=q.heading;a.g.visible=trafficVisible660(q.x,q.z,350,true);}return;}
+ const preview=!walk&&(a.from!==prior.from||Math.abs(a.t-prior.t)>.00001)&&roadSpace855.needsPreview(a,{...p,y:.13},dims855(a.g))?ambientPreview857(a,p):null;
+ if(!walk&&!onRoad855(a,a.g,p,dt,false,preview)){const planned=a.from===prior.from?a.future857:prior.future857;Object.assign(a,prior);a.future857=planned;a.v692=0;brakeVisual692(a,true);const q=roadSpace855.pose(a);if(q){a.g.position.set(q.x,q.y,q.z);a.g.rotation.y=q.heading;a.g.visible=trafficVisible660(q.x,q.z,350,true);}return;}
  if(!walk&&a.from!==prior.from)a.next855=null;
  a.g.position.set(p.x,walk?.26:.13,p.z);a.g.rotation.y=p.heading;
  a.g.visible=trafficVisible660(p.x,p.z,350,!walk);
@@ -9831,7 +9896,7 @@ function updateStreetTraffic(dt,limit){
  if(routeDay660!==state.date)updateStreetDemand660();
  let newModels=0;while(cars.length<limit&&newModels++<3){const i=cars.length,c=car(i);c.idx=i;c.speed=4.8+i%4;startTraffic(c,i);cars.push(c);}
  updateLaneTraffic692(cars,Math.min(limit,cars.length));
- for(let i=0;i<cars.length;i++){if(i<limit)moveTraffic(cars[i],dt);else{cars[i].g.visible=false;cars[i].from=cars[i].to=null;cars[i].expressRoute830=null;roadSpace855.drop(cars[i]);}}
+ for(let i=0;i<cars.length;i++){if(i<limit)moveTraffic(cars[i],dt);else{cars[i].g.visible=false;cars[i].from=cars[i].to=null;cars[i].expressRoute830=null;cars[i].future857=[];roadSpace855.drop(cars[i]);}}
 }
 const skin=mat(0xc99b79),pants=[0x394451,0x2b3033,0x999286].map(x=>mat(x)),shirt=[0x99afb0,0x324c66,0xa66e57,0xd0b99d,0x6c806d].map(x=>mat(x));
 
@@ -10054,7 +10119,7 @@ function releaseResidentCar756(obj){
 }
 const townTrips=[], reservedBays=new Set(), activityTickets=new Map(), residentCars749=[];
 const workFleet777=fleetSystem({scene,key,neighbors:r=>tripNeighbors(r).filter(n=>!n.walkOnly),allowed:canDrive,
- pose:flowingPose660,signalFor:routeSignal842,signalRed:markerRed842,canMove:(v,p,heading,dt)=>roadSpace855.move(v,{...p,heading}, {length:4.65,width:v.kind==='police'?1.72:1.94},dt),release:v=>roadSpace855.drop(v),visual:k=>fleetVisual(k,{T,mat,bx,mesh,cylGeo,batch})});
+ pose:flowingPose660,signalFor:routeSignal842,signalRed:markerRed842,canMove:(v,p,heading,dt,path,segment,travel,enabled=true)=>{const q={...p,heading},d={length:4.65,width:v.kind==='police'?1.72:1.94};return roadSpace855.move(v,q,d,dt,false,pathIntent857(v,q,d,path,segment,travel,enabled));},release:v=>roadSpace855.drop(v),visual:k=>fleetVisual(k,{T,mat,bx,mesh,cylGeo,batch})});
 function workHud777(o){
  const u=workFleet777.counts(o.id);
  return u.total?'業務車両：待機 '+u.parked+'台 ・ 外出 '+(u.total-u.parked)+'台':'業務車両：道路から入れる駐車枠が必要';
@@ -10338,6 +10403,7 @@ function refreshTripWorld(){
  expressCommuteCache830.clear();tripWorldDirty=false;
  const stamp=roadStamp773(state.roads,roadEdges760())+'|'+expressRevision830+'|'+JSON.stringify([...walkNetwork759.links].map(([k,v])=>[k,[...v].sort()]).sort());
  const networkSame=tripNetworkStamp856===stamp,previousAccess=townAccess;tripNetworkStamp856=stamp;
+ if(!networkSame)refreshYieldZones857();
  tripRoads=new Map([...roads].map(([k,r])=>{const b=roadBounds(r);return [k,{...r,edge:roadWidth(r),parkingRoadXP760:b.x,parkingRoadZP760:b.z,parkingRoadW:b.w,parkingRoadD:b.d,parkingFaces767:parkingFaces767(r)}];}));
  for(const [k,t] of walkMap759)tripRoads.set(k,{...t,edge:WALK_STEP,walkOnly:true});
  for(const [k,n] of tripRoads)n.pedJoints759=walkNetwork759.joints.get(k);
@@ -10443,12 +10509,12 @@ function expressCommute830(base,origin,dest){
  const best=(from,to,ordinary)=>{
   const a=r.slice().sort((x,y)=>Math.hypot(x.street.x-from.road.x,x.street.z-from.road.z)-Math.hypot(y.street.x-from.road.x,y.street.z-from.road.z)).slice(0,2);
   const b=r.slice().sort((x,y)=>Math.hypot(x.street.x-to.road.x,x.street.z-to.road.z)-Math.hypot(y.street.x-to.road.x,y.street.z-to.road.z)).slice(0,2);
-  const roads=(path)=>path.length===1?[{x:path[0].x,z:path[0].z,y:.16,speed:6}]:sampleSignalRoad842(path,flowingPose660,routeSignal842,[0,.25,.5,.75,1],6);
+  const roads=(path)=>path.length===1?[{x:path[0].x,z:path[0].z,y:.16,speed:6,road857:true}]:sampleSignalRoad842(path,flowingPose660,routeSignal842,[0,.25,.5,.75,1],6);
   const time=pts=>pts.reduce((n,p,i)=>i?n+Math.hypot(p.x-pts[i-1].x,p.y-pts[i-1].y,p.z-pts[i-1].z)/(pts[i-1].speed||6):0,0);
   let winner=ordinary,cost=time(ordinary);
   for(const x of a){const p=expressStreetPath830(from.road,tripRoads.get(key(x.street.x,x.street.z)),tripNeighbors,canDrive);if(!p)continue;
    for(const y of b){const route=highwayRoute830(expressGraph830,x.id,y.id,0);if(!route)continue;const q=expressStreetPath830(tripRoads.get(key(y.street.x,y.street.z)),to.road,tripNeighbors,canDrive);if(!q)continue;
-    const candidate=compactSignalPath842([...from.local.slice().reverse(),from.curb,...roads(p),...route.path.map(v=>({...v,y:v.y+.13})),...roads(q),to.curb,...to.local]);
+    const candidate=compactSignalPath842([...from.local.slice().reverse(),from.curb,...roads(p),...route.path.map(v=>({...v,y:v.y+.13,road857:true})),...roads(q),to.curb,...to.local]);
     const t=time(candidate);if(t+12<cost){winner=candidate;cost=t;}
    }
   }
@@ -10516,8 +10582,9 @@ function advanceTrip(t,dt){
  if(t.origin&&t.stage===6&&residentOut749.delete(t.origin.id))nextParkingDraw749=0;
  if(t.bay&&t.stage>=2&&t.stage<=4){t.parked=true;car.position.set(t.bay.pos.x,t.bay.pos.y,t.bay.pos.z);car.rotation.set(0,t.bay.angle||0,0,'YXZ');}
  const visible=(x,z)=>trafficVisible660(x,z,360,step.part==='drive');
- const drivePoint=(p,heading,pitch=0)=>{
-  if(!onRoad855(t,car,{...p,heading},dt)){
+ const drivePoint=(p,heading,pitch=0,travel=t.travel,enabled=true)=>{
+  const q={...p,heading},preview=pathIntent857(t,q,dims855(car),step.path,t.segment,travel,enabled);
+  if(!onRoad855(t,car,q,dt,false,preview)){
    const q=roadSpace855.pose(t);if(q){car.position.set(q.x,q.y,q.z);car.rotation.set(0,q.heading,0,'YXZ');car.visible=q.y>=-.30&&visible(q.x,q.z);}else car.visible=false;
    return false;
   }
@@ -10543,16 +10610,16 @@ function advanceTrip(t,dt){
    next();return;
   }
   const heading=Math.atan2(b.x-a.x,b.z-a.z),pitch=-Math.atan2(b.y-a.y,Math.hypot(b.x-a.x,b.z-a.z));
-  if(step.part==='drive'&&a.signal842&&t.travel<.00001&&markerRed842(a.signal842)){if(drivePoint(a,heading,pitch))roadSpace855.markWait(t,dt);return;}
+  if(step.part==='drive'&&a.signal842&&t.travel<.00001&&markerRed842(a.signal842)){if(drivePoint(a,heading,pitch,0,false))roadSpace855.markWait(t,dt);return;}
   const len=Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);
   const speed=a.speed||step.speed,remaining=remainingTime*speed;
   if(t.travel+remaining>=len){
-   if(step.part==='drive'&&!drivePoint(b,heading,pitch))return;
+   if(step.part==='drive'&&!drivePoint(b,heading,pitch,len))return;
    remainingTime-=(len-t.travel)/speed;t.segment++;t.travel=0;continue;
   }
   const nextTravel=t.travel+remaining,k=nextTravel/len,obj=step.part==='drive'?car:guy;
   const p={x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,z:a.z+(b.z-a.z)*k};
-  if(step.part==='drive'&&!drivePoint(p,heading,pitch))return;
+  if(step.part==='drive'&&!drivePoint(p,heading,pitch,nextTravel))return;
   t.travel=nextTravel;
   if(step.part!=='drive')obj.position.set(p.x,p.y,p.z);
   obj.visible=obj.position.y>=-.30&&visible(obj.position.x,obj.position.z);
@@ -10667,7 +10734,7 @@ function animate(t){requestAnimationFrame(animate);let dt=Math.min(.05,Math.max(
  if(liveDt>0){
   const quiet=phase==='night',busy=phase==='commute'||phase==='evening';
   const budget={...trafficBudget,cars:Math.ceil(trafficBudget.cars*(quiet?.27:busy?1:.68)),interval:trafficBudget.interval*(quiet?3:busy?.77:1)};
-  beginTraffic855(budget.cars);refreshSignals670(liveDt);updateStreetTraffic(liveDt,budget.cars);showTownTrips(liveDt,budget);
+  beginTraffic855(budget.cars,liveDt);refreshSignals670(liveDt);updateStreetTraffic(liveDt,budget.cars);showTownTrips(liveDt,budget);
  }else if(firstFrameReady){if(tripWorldDirty)refreshTripWorld();syncResidentParking749();updateResidentCars749(dt);}
  if(firstFrameReady&&!document.hidden){updateWorks758(dt);updateWorkFleet777(liveDt);updateLandMarket830();updateSpecialCompanies790();updateContractors788();}
  if(firstFrameReady&&!document.hidden&&playground774)playground774.update(state.clockRate?dt:0,state.minute,state.rain,mode==='street'?streetPos:target,mode==='street'||dist<350?(mobileRender?3:5):0,lotGroup);

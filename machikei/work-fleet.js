@@ -1,5 +1,5 @@
-import {sampleSignalRoad842,compactSignalPath842} from './traffic-signals842.js?v=842';
-import {roadPath,sameTripGate856} from './town-trips.js?v=856';
+import {sampleSignalRoad842,compactSignalPath842} from './traffic-signals842.js?v=857';
+import {roadPath,sameTripGate856} from './town-trips.js?v=857';
 import {paintRect,withBayMarks} from './layout.js?v=760';
 export const workTypes={
  contractor:['dump',2],warehouse:['delivery',2],factory:['delivery',1],
@@ -167,14 +167,14 @@ export function fleetSystem({visual,scene,pose,neighbors,allowed,key,signalFor=(
     return;
    }
    const heading=Math.atan2(b.x-a.x,b.z-a.z);
-   if(a.signal842&&v.travel<.00001&&signalRed(a.signal842)){if(canMove(v,a,heading,dt)){v.pos=a;v.angle=heading;}return;}
+   if(a.signal842&&v.travel<.00001&&signalRed(a.signal842)){if(canMove(v,a,heading,dt,path,v.seg,0,false)){v.pos=a;v.angle=heading;}return;}
    const len=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
    if(step+v.travel>=len){
-    if(!canMove(v,b,heading,dt))return;
+    if(!canMove(v,b,heading,dt,path,v.seg,len))return;
     v.pos=b;v.angle=heading;step-=len-v.travel;v.seg++;v.travel=0;continue;
    }
    const distance=v.travel+step,t=distance/len,p={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t};
-   if(!canMove(v,p,heading,dt))return;
+   if(!canMove(v,p,heading,dt,path,v.seg,distance))return;
    v.travel=distance;v.pos=p;v.angle=heading;return;
   }
  }

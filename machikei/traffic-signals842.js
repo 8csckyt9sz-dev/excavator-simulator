@@ -1,6 +1,7 @@
 // Real incoming approach directions, Japanese left-side driving, and a
 // shared phase plan. Signal lenses face the driver, never the outgoing lane.
 import {curvePose830,edgeLength830} from './spline-roads.js?v=830';
+import {edgeSurface857,signalMount857} from './street-fixtures857.js?v=857';
 const key=p=>p.x+','+p.z;
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 const dot=(a,b)=>a.x*b.x+a.z*b.z;
@@ -26,32 +27,14 @@ function phaseGroups(approaches){
  }
  return groups;
 }
-function mountFor(road,outward,crossHalf,half,asphalt,arms){
- // Right direction on the signal face (local +X). Incoming left lane
- // corresponds to negative local X when seen from the approaching driver.
- const right={x:outward.z,z:-outward.x};
- const candidates=[];
- for(const far of [-1,1])for(const side of [-1,1]){
-  const p={x:outward.x*crossHalf*far+right.x*half*side,z:outward.z*crossHalf*far+right.z*half*side};
-  let collision=0,shoulder=false;
-  for(const arm of arms){
-   const projection=dot(p,arm.outward),lat=Math.abs(p.x*arm.outward.z-p.z*arm.outward.x);
-   if(projection>=-.08&&lat<arm.asphalt/2+.16)collision++;
-   if(projection>=-.08&&lat>=arm.asphalt/2+.08&&lat<=arm.width/2+.10)shoulder=true;
-  }
-  candidates.push({p,side,score:collision*20+(shoulder?0:4)+(far===-1?0:2)+(side===-1?0:.5)});
- }
- candidates.sort((a,b)=>a.score-b.score);
- const best=candidates[0], target=road.oneWay?0:-asphalt*.25,reach=target-best.side*half;
- return {...best.p,reach:Math.abs(reach)<.35?-best.side*.40:reach};
-}
-export function buildSignalPlan842(node,links,{roadWidth=()=>10,laneWidth=()=>3,laneCount=r=>r.lanes||2,canDrive=()=>true}={}){
+export function buildSignalPlan842(node,links,{roadWidth=()=>10,laneWidth=()=>3,laneCount=r=>r.lanes||2,canDrive=()=>true,surface=null}={}){
  const arms=links.map(([q,e])=>{
   const outward=approachVector(node,q,e),info=widthInfo(node,q,e,roadWidth,laneWidth,laneCount,canDrive);
   return {q,e,outward,...info};
  });
  if(arms.length<3)return null;
- const approaches=[];
+ const approaches=[],used=[];
+ const surfaceIndex=surface||edgeSurface857(arms.map(a=>[node,a.q,a.e[2],a.width,a.e[0]===key(node)||!a.e[4]?.spline830?a.e[4]:{...a.e[4],c1:a.e[4].c2,c2:a.e[4].c1}]),(a,b,w)=>arms.find(v=>v.q===b)?.asphalt||w-4);
  for(const a of arms){
   if(!canDrive(a.q,node))continue; // no head pointing at an outbound-only road
   const d=a.outward,axis=Math.abs(d.x)>=Math.abs(d.z)?'x':'z';
@@ -62,12 +45,12 @@ export function buildSignalPlan842(node,links,{roadWidth=()=>10,laneWidth=()=>3,
   const lineT=clamp(1-lineDist/length,0,1);
   const stopT=clamp(lineT-2.2/length,0,.97);
   const line=curvePose830(a.q,node,a.e,lineT,a.oneWay?0:a.asphalt*.25);
-  const m=mountFor(a,d,crossHalf,half,a.asphalt,arms);
+  const m=signalMount857(node,d,crossHalf,half,a.asphalt,a.oneWay,surfaceIndex,used);if(m&&!m.shared)used.push(m.world);
   // Lens orientation follows the tangent looking OUT of the junction,
   // not the endpoint chord or a snapped cardinal direction.
   const angle=Math.atan2(d.x,d.z);
   approaches.push({fromKey:key(a.q),toKey:key(node),outward:d,axis,angle,group:0,stopT,
-   pole:{x:m.x,z:m.z},reach:m.reach,line:{x:line.x-node.x,z:line.z-node.z,heading:line.heading,width:Math.max(.3,a.asphalt*(a.oneWay?1:.5)-.18)},width:a.width
+   pole:m?{x:m.x,z:m.z}:null,sharedMast857:!!m?.shared,reach:m?.reach??0,line:{x:line.x-node.x,z:line.z-node.z,heading:line.heading,width:Math.max(.3,a.asphalt*(a.oneWay?1:.5)-.18)},width:a.width
   });
  }
  if(!approaches.length)return null;
@@ -96,7 +79,7 @@ export function sampleSignalRoad842(nodes,pose,markerFor=()=>null,samples=[0,.2,
   const times=samples.slice();if(marker&&!times.some(t=>Math.abs(t-marker.t)<1e-7))times.push(marker.t);
   times.sort((x,y)=>x-y);
   for(const t of times){
-   const p=pose(nodes[i-1],a,b,t,0),v={x:p.x,z:p.z,y:.16};
+   const p=pose(nodes[i-1],a,b,t,0),v={x:p.x,z:p.z,y:.16,road857:true};
    if(speed!=null)v.speed=speed;
    if(marker&&Math.abs(t-marker.t)<1e-7)v.signal842=marker;
    out.push(v);
@@ -109,7 +92,7 @@ export function compactSignalPath842(points,eps=.02){
  for(const p of points){
   const prev=out.at(-1);
   if(prev&&Math.hypot(p.x-prev.x,p.z-prev.z,(p.y||0)-(prev.y||0))<=eps){
-   if(p.signal842)out[out.length-1]={...prev,signal842:p.signal842};
+   if(p.signal842||p.road857)out[out.length-1]={...prev,...(p.signal842?{signal842:p.signal842}:{}),...(p.road857?{road857:true}:{})};
    continue;
   }
   out.push(p);

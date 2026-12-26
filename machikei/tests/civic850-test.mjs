@@ -1,3 +1,4 @@
+import {area868,irregular868,footprint868,containsLot868} from "../irregular-lot868.js";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from '../vendor/three.module.js';

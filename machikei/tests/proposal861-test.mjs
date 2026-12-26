@@ -1,3 +1,4 @@
+import {footprint868} from "../irregular-lot868.js";
 import {needFocuses860,publicReserved860,sameParcel860,boundedReach860} from '../resident-response860.js';
 import {edgeSurface857,roadsidePoint857,streetSurface857,curveStrips857,arcStrips857} from '../street-fixtures857.js';
 import {siteSizeCandidates856} from '../height-envelope856.js';

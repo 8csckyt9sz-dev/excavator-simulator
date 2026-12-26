@@ -1,13 +1,13 @@
 // Every cell represents exactly one square metre; row zero is the north edge.
 export const USES={B:{name:'建物',color:'#c99e67',world:'#e3b576'},G:{name:'緑地',color:'#6eae75',world:'#79d58c'},P:{name:'駐車枠',color:'#728794',world:'#8ab5d3'},F:{name:'農地',color:'#aa7949',world:'#c9985c'},S:{name:'舗装・通路',color:'#c3c7c7',world:'#d2d9d9'}};
 export function createLayout(w,d,fill='B'){w=Math.max(1,Math.round(w));d=Math.max(1,Math.round(d));return {w,d,cells:fill.repeat(w*d)}}
-export function validLayout(p,w=p?.w,d=p?.d){return !!p&&p.w===w&&p.d===d&&Number.isInteger(w)&&Number.isInteger(d)&&w>0&&d>0&&typeof p.cells==='string'&&p.cells.length===w*d&&!/[^BGPFS]/.test(p.cells)}
-export function useCounts(p){const c={B:0,G:0,P:0,F:0,S:0};for(const v of p.cells)c[v]++;return c}
+export function validLayout(p,w=p?.w,d=p?.d){return !!p&&p.w===w&&p.d===d&&Number.isInteger(w)&&Number.isInteger(d)&&w>0&&d>0&&typeof p.cells==='string'&&p.cells.length===w*d&&!/[^BGPFSX]/.test(p.cells)}
+export function useCounts(p){const c={B:0,G:0,P:0,F:0,S:0};for(const v of p.cells)if(v!=='X')c[v]++;return c}
 export function boundsOf(p,value='B'){let minX=p.w,minZ=p.d,maxX=-1,maxZ=-1,count=0;for(let z=0;z<p.d;z++)for(let x=0;x<p.w;x++)if(p.cells[z*p.w+x]===value){minX=Math.min(minX,x);minZ=Math.min(minZ,z);maxX=Math.max(maxX,x);maxZ=Math.max(maxZ,z);count++}return count?{x:minX,z:minZ,w:maxX-minX+1,d:maxZ-minZ+1,count,rectangular:count===(maxX-minX+1)*(maxZ-minZ+1)}:null}
 export function resizeLayout(p,w,d,fill='B'){const c=Array(w*d).fill(fill);for(let z=0;z<Math.min(d,p.d);z++)for(let x=0;x<Math.min(w,p.w);x++)c[z*w+x]=p.cells[z*p.w+x];const next={...p,w,d,cells:c.join('')};return Array.isArray(p.bayMarks)?withBayMarks(next,p.bayMarks):next}
 export function rotateLayout(p){const c=Array(p.w*p.d);for(let z=0;z<p.d;z++)for(let x=0;x<p.w;x++)c[x*p.d+(p.d-1-z)]=p.cells[z*p.w+x];const next={...p,w:p.d,d:p.w,cells:c.join('')};return Array.isArray(p.bayMarks)?withBayMarks(next,p.bayMarks.map(b=>({x:p.d-b.z,z:b.x,w:b.d,d:b.w,angle:b.angle?0:Math.PI/2,...(Number.isInteger(b.entry760)?{entry760:[3,2,0,1][b.entry760]}:{})}))):next}
-export function paintRect(p,a,b,kind){const cells=p.cells.split(''),x0=Math.max(0,Math.min(a.x,b.x)),x1=Math.min(p.w-1,Math.max(a.x,b.x)),z0=Math.max(0,Math.min(a.z,b.z)),z1=Math.min(p.d-1,Math.max(a.z,b.z));for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++)cells[z*p.w+x]=kind;return paintedLayout(p,cells)}
-export function paintLine(p,a,b,kind){let x=a.x,z=a.z,dx=Math.abs(b.x-x),dz=-Math.abs(b.z-z),sx=x<b.x?1:-1,sz=z<b.z?1:-1,err=dx+dz,cells=p.cells.split('');for(;;){if(x>=0&&x<p.w&&z>=0&&z<p.d)cells[z*p.w+x]=kind;if(x===b.x&&z===b.z)break;const e=2*err;if(e>=dz){err+=dz;x+=sx}if(e<=dx){err+=dx;z+=sz}}return paintedLayout(p,cells)}
+export function paintRect(p,a,b,kind){const cells=p.cells.split(''),x0=Math.max(0,Math.min(a.x,b.x)),x1=Math.min(p.w-1,Math.max(a.x,b.x)),z0=Math.max(0,Math.min(a.z,b.z)),z1=Math.min(p.d-1,Math.max(a.z,b.z));for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++)if(cells[z*p.w+x]!=='X')cells[z*p.w+x]=kind;return paintedLayout(p,cells)}
+export function paintLine(p,a,b,kind){let x=a.x,z=a.z,dx=Math.abs(b.x-x),dz=-Math.abs(b.z-z),sx=x<b.x?1:-1,sz=z<b.z?1:-1,err=dx+dz,cells=p.cells.split('');for(;;){if(x>=0&&x<p.w&&z>=0&&z<p.d&&cells[z*p.w+x]!=='X')cells[z*p.w+x]=kind;if(x===b.x&&z===b.z)break;const e=2*err;if(e>=dz){err+=dz;x+=sx}if(e<=dx){err+=dx;z+=sz}}return paintedLayout(p,cells)}
 export function rectangles(p,kind){const out=[],active=new Map();for(let z=0;z<p.d;z++){let next=new Map();for(let x=0;x<p.w;){if(p.cells[z*p.w+x]!==kind){x++;continue}let x0=x;while(x<p.w&&p.cells[z*p.w+x]===kind)x++;const k=x0+':'+(x-x0);let r=active.get(k);if(r)r.d++;else{r={x:x0,z,w:x-x0,d:1};out.push(r)}next.set(k,r)}active.clear();for(const [k,v] of next)active.set(k,v)}return out}
 export function perimeter(p,kind='B'){const result=[],at=(x,z)=>x>=0&&z>=0&&x<p.w&&z<p.d&&p.cells[z*p.w+x]===kind;
  // Grid edge coordinates (not cell centers), merged along the same wall face.
@@ -22,7 +22,7 @@ function oldParkingSpots(p){let spots=[];for(const r of rectangles(p,'P')){let n
 const bayContains=(b,x,z)=>x>=b.x-b.w/2 && x<b.x+b.w/2 && z>=b.z-b.d/2 && z<b.z+b.d/2;
 const bayFits=(p,b)=>Number.isFinite(b.x)&&Number.isFinite(b.z)&&
  ((b.w>=2.5&&b.w<=3&&b.d===5&&!b.angle)||(b.w===5&&b.d>=2.5&&b.d<=3&&b.angle===Math.PI/2))&&
- b.x-b.w/2>=0&&b.x+b.w/2<=p.w&&b.z-b.d/2>=0&&b.z+b.d/2<=p.d;
+ b.x-b.w/2>=0&&b.x+b.w/2<=p.w&&b.z-b.d/2>=0&&b.z+b.d/2<=p.d&&cellsInBay(p,b).every(i=>p.cells[i]!=='X');
 const overlap=(a,b)=>Math.abs(a.x-b.x)<(a.w+b.w)/2-.0001&&Math.abs(a.z-b.z)<(a.d+b.d)/2-.0001;
 function cellsInBay(p,b){
  const out=[];

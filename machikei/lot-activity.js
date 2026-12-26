@@ -1,4 +1,4 @@
-import {createLayout,paintRect,rotateLayout,parkingSpots} from './layout.js?v=760';
+import {createLayout,paintRect,rotateLayout,parkingSpots} from './layout.js?v=868';
 
 // Leave a drive aisle and an open entry strip in the standard independent parking lot.
 export function parkingLayout(w,d){

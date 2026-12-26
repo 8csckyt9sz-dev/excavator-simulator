@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {area868} from '../irregular-lot868.js';
 import {isDirectoryLot865,registerBuilding865,migrateBuildingNumbers865,buildingName865,directoryRows865,filterDirectory865} from '../building-directory865.js';
 const defs={mansion:['マンション',0,0,0,0,0,'home'],house:['戸建て',0,0,0,0,0,'home'],shop:['コンビニ',0,0,0,0,0,'business'],park:['公園',0,0,0,0,0,'nature'],tree:['街路樹',0,0,0,0,0,'nature']};
 const make=(id,type)=>({id,type,x:id*30,z:14,w:34,d:38,floors:4});

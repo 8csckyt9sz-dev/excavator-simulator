@@ -1,5 +1,5 @@
 import {sampleSignalRoad842,compactSignalPath842} from './traffic-signals842.js?v=858';
-import {autoParkingRoutes} from './parking-fit.js?v=767';
+import {autoParkingRoutes} from './parking-fit.js?v=868';
 const DELTAS=[[1,0],[-1,0],[0,1],[0,-1]];
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const point=(x,z,y=.19)=>({x,z,y});
@@ -18,7 +18,7 @@ export function lotAccess(lot,layout,roads,spots,parkingSite={}){
  const {w,d}=layout,ox=lot.x-w/2,oz=lot.z-d/2,{cells}=layout;
  const world=i=>point(ox+i%w+.5,oz+Math.floor(i/w)+.5);
  const around=i=>{const x=i%w,z=Math.floor(i/w);return DELTAS.map(([a,b])=>[x+a,z+b]).filter(([a,b])=>a>=0&&b>=0&&a<w&&b<d).map(([a,b])=>b*w+a);};
- const edges=[];for(let i=0;i<cells.length;i++)if(i%w===0||i%w===w-1||i<w||i>=w*(d-1))edges.push(i);
+ const edges=[],masked=cells.includes('X');for(let i=0;i<cells.length;i++)if(cells[i]!=='X'&&(i%w===0||i%w===w-1||i<w||i>=w*(d-1)||masked&&around(i).some(j=>cells[j]==='X')))edges.push(i);
  const nearby=roads.filter(r=>Math.hypot(Math.max(0,Math.abs(r.x-lot.x)-w/2),Math.max(0,Math.abs(r.z-lot.z)-d/2))<=31)
  .sort((a,b)=>distance(a,lot)-distance(b,lot));
  const choices=(cell,roadList)=>{
@@ -31,7 +31,7 @@ export function lotAccess(lot,layout,roads,spots,parkingSite={}){
   }).filter(c=>c.gap<=(c.r.walkOnly?2.15:16)).sort((a,b)=>a.score-b.score);
  };
  const lead=(walk)=>{
-  const pass=walk?i=>cells[i]!=='B'&&cells[i]!=='F':i=>cells[i]==='S';
+  const pass=walk?i=>cells[i]!=='B'&&cells[i]!=='F'&&cells[i]!=='X':i=>cells[i]==='S';
   const from=[],paths=new Map(),roots=new Map();
   const candidates=walk?nearby:nearby.filter(r=>!r.walkOnly);
   for(const i of edges){if(!pass(i))continue;const c=choices(i,candidates)[0];if(c)from.push({...c,i});}

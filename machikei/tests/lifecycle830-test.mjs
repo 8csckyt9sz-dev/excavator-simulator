@@ -1,3 +1,5 @@
+import {roadsideLines853,roadsideFrontageValid853,surveyRoadside853} from '../roadside-land853.js';
+import {plotFront830} from '../land-market830.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {closedBlocks,subdivideBlock} from '../land-subdivision810.js';
@@ -24,9 +26,22 @@ const addLot=(type,x,z,w,d,_seed,_z,_bw,_bd,floors,layout,_style,_staging,_auto,
  const o={id:id++,type,x,z,w,d,layout,floors,facing769:facing,job758:{private830:priv}};state.lots.push(o);return o;
 };
 const {updateLandMarket830,updateContractors788,syncParcels830}=eval(code+'\n({updateLandMarket830,updateContractors788,syncParcels830})');
-updateLandMarket830();assert.ok(state.parcels830.length>=4,'contiguous planned plots');assert.ok(state.parcels830.every(p=>p.preferredGroup850==='housing'&&p.civicPlan850==='approved'),'approved neighborhood demand affects the actual surveyed parcels');const sold=state.parcels830.find(p=>p.status==='sold');assert.ok(sold);assert.ok(state.privateLandSales830>0);
+updateLandMarket830();assert.ok(state.parcels830.length>=4,'contiguous planned plots');assert.ok(state.parcels830.filter(p=>!p.roadside853).every(p=>p.preferredGroup850==='housing'&&p.civicPlan850==='approved'),'approved neighborhood demand affects the actual surveyed parcels');const sold=state.parcels830.find(p=>p.status==='sold');assert.ok(sold);assert.ok(state.privateLandSales830>0);
 updateContractors788();assert.equal(state.lots.length,1,'no build until sale ready');
 clock=sold.readyAt+100;minute=22*60;updateContractors788();assert.equal(state.lots.length,1,'no private works at night');
 minute=9*60;updateContractors788();assert.equal(state.lots.length,2);assert.equal(c.contractor788.enabled,undefined);assert.equal(state.lots[1].parcel830,sold.id);assert.equal(state.lots[1].w,sold.w);assert.equal(state.lots[1].d,sold.d);assert.ok(state.lots[1].job758.private830);assert.equal(state.money,999);assert.equal(sold.status,'building');
 clock+=1000;updateContractors788();assert.equal(state.lots.length,2,'one active contract');
 console.log('end-to-end through actual game controllers: contiguous prior subdivision, purchase, private sale, no night starts, exact plot and orientation, no money debit, one job/company PASS');
+
+// A saved open street has no enclosed block. Actual controllers still sell
+// a frontage parcel and start private construction without a new-road approval.
+state.lots=[c];state.parcels830=[];state.plannedBlocks830=[];state.civicPlans850=[];state.nextSale830=0;c.contractor788.next=0;
+edges.length=0;street.length=0;edge({x:0,z:0},{x:70,z:0});
+clock+=3000;
+const fresh=eval(code+'\n({updateLandMarket830,updateContractors788,syncParcels830})');
+fresh.updateLandMarket830();
+assert.ok(state.parcels830.length>0&&state.parcels830.every(p=>p.roadside853),'open street surveyed');
+const openSale=state.parcels830.find(p=>p.status==='sold');assert.ok(openSale,'open street sale');
+clock=openSale.readyAt+25;fresh.updateContractors788();
+assert.equal(state.lots.length,2);assert.equal(state.lots[1].parcel830,openSale.id);
+console.log('Open street: actual survey, sale, waiting period and building start without road approval PASS');

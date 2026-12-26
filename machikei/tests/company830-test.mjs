@@ -1,3 +1,5 @@
+import {planInventory853} from '../roadside-land853.js';
+import {plotFront830} from '../land-market830.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {companyRoles790,newPlaces790,ROAD_PHASE790,roadJobStep790} from '../city-companies.js';
@@ -14,6 +16,7 @@ let clock=100,nextid=10,roads=new Map(),edges=[],B=10000;
 const key=roadKey,buildNow758=()=>clock,walkMap759=new Map(),roadComponents=new Map();
 for(let x=0;x<=150;x+=10){const r={x,z:0,w:10,d:10,lanes:2,laneW:3,side:2};roads.set(key(x,0),r);roadComponents.set(key(x,0),1);if(x)edges.push([key(x-10,0),key(x,0),0,10]);}
 const state={clockRate:1,lots:[],roadJobs790:[],parcels830:[],minute:540,money:1000,date:1,city850:cityDefault850(),civicPlans850:[]};
+const contractorDemand788=()=>({housing:15,office:2,retail:4}),choicesFor=()=>[{type:'house'}],defs={house:['戸建て','',1,1,12,16,'home']};
 const privateNow830=()=>clock,companyHours830=()=>state.minute>=480&&state.minute<1020,landAvailable830=p=>p.status==='available'||p.status==='sold',plotComponent830=()=>1,highwayObstacleBoxes830=()=>[],localBoxGroup=()=>({});
 const selected=null,planner={hidden:true},modal={hidden:true};let inspectedLot=null;const $=()=>({hidden:true}),document={activeElement:null};
 const roadConnection=o=>o.connected===false?null:1,closeRoad=o=>roadConnection(o)!==null,walkBounds=v=>v;
@@ -68,3 +71,9 @@ clock=state.roadJobs790[0].due+20;update();assert.equal(state.roadJobs790[0]?.ph
 clock+=60;update();assert.equal(state.roadJobs790[0]?.phase,'pave');
 clock=state.roadJobs790[0].due+20;update();assert.equal(extension.completedDay,state.date);assert.ok(roads.size>3,'approved extension enters actual road graph after pavement');
 console.log('Short road extension: actual approval, earthwork and paving controller PASS');
+
+// Eight roadside or unusable plot reservations no longer suppress district proposals.
+state.roadJobs790=[];state.civicPlans850=[];state.parcels830=Array.from({length:8},(_,i)=>({status:'available',roadside853:true,x:1000+i*25,z:1000,w:20,d:20}));
+shortCivil.company790.next=0;clock+=400;update();
+assert.ok(state.civicPlans850.some(p=>p.status==='pending'),'roadside stock must not prevent a civil proposal');
+console.log('Civil proposal with eight unrelated roadside lots PASS');

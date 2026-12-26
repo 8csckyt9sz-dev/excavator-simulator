@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import {roadsideLines853,roadsideFrontageValid853,surveyRoadside853,planInventory853} from '../roadside-land853.js';
+import {createObstacleIndex} from '../contractor-auto.js';
+const E=(a,b,w=10,meta={})=>[a,b,0,w,meta];
+const street=[E({x:0,z:0},{x:60,z:0}),E({x:60,z:0},{x:120,z:0})];
+const lines=roadsideLines853(street);
+assert.equal(lines.length,1);
+const owner={x:58,z:-40},road={x:60,z:0,w:120,d:10},existing={x:35,z:15,w:25,d:20},reserved={x:80,z:17,w:10,d:24};
+const obstacles=[road,existing,reserved];let plots=surveyRoadside853({lines,company:owner,obstacles,max:8});
+assert.equal(plots.length,8);const idx=createObstacleIndex(obstacles);
+for(const p of plots){assert.ok(!idx.blocked(p));idx.add(p);assert.ok(roadsideFrontageValid853(p,lines));assert.equal(p.x-p.w/2,Math.round(p.x-p.w/2));assert.equal(p.z-p.d/2,Math.round(p.z-p.d/2));assert.equal(Math.abs(p.z)-p.d/2,5);assert.ok(['north','south'].includes(p.front));}
+const next=roadsideLines853([...street,E({x:120,z:0},{x:160,z:0})]);
+assert.ok(plots.every(p=>roadsideFrontageValid853(p,next)),'road extension preserves sold and pending properties');
+assert.ok(plots.every(p=>!roadsideFrontageValid853(p,[])));
+assert.equal(roadsideLines853([E({x:0,z:0,highway:true},{x:50,z:0,highway:true})]).length,0);
+const gapLines=roadsideLines853([E({x:0,z:0},{x:50,z:0})]);
+const gap=surveyRoadside853({lines:gapLines,company:{x:20,z:10},obstacles:[{x:8.5,z:19,w:7,d:28},{x:36,z:19,w:24,d:28},{x:25,z:-19,w:50,d:28}],max:4});
+assert.ok(gap.some(p=>p.x-p.w/2>=12&&p.x+p.w/2<=24),'12m irregular gap can be used');
+const unusable=Array.from({length:12},()=>({status:'available'})),roadside=unusable.map(p=>({...p,roadside853:true}));
+assert.equal(planInventory853(roadside,{housing:1},()=>true).wait,false);
+assert.equal(planInventory853(unusable,{housing:1},()=>false).wait,false);
+assert.equal(planInventory853(unusable,{housing:1},()=>true).wait,true);
+assert.equal(planInventory853(unusable,{housing:60},()=>true).wait,false,'high demand permits more proposals');
+console.log('Roadside land: continuous frontage, exact 1m geometry, inherited road extensions, existing and proposed obstacles, irregular gap fill and demand-aware proposal stock PASS');

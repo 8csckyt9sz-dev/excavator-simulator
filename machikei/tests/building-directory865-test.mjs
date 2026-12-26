@@ -25,16 +25,34 @@ assert.ok(filterDirectory865(rows,{category:'home',type:'mansion',page:2}).rows.
 // category/type search and map/inspect button, preserves the assigned name.
 const source=fs.readFileSync('game.js','utf8');
 class El{constructor(){this.children=[];this.value='';this.hidden=false;this.textContent='';}append(...v){this.children.push(...v);}replaceChildren(){this.children=[];}setAttribute(k,v){this[k]=v;}}
-const elements=new Map(),$=q=>elements.get(q.slice(1)),document={createElement:()=>new El()};
+const elements=new Map(),staticElements=new Map(['directoryNav867','directoryBack867','directoryForward867','directoryReturn867','directoryPosition867'].map(id=>[id,new El()]));
+const $=q=>elements.get(q.slice(1))||staticElements.get(q.slice(1)),document={createElement:()=>new El()};
 const modalSec={set innerHTML(v){elements.clear();for(const m of v.matchAll(/id="([^"]+)"/g))elements.set(m[1],new El());}},modal={hidden:true};
 const lotActivity=activity,companyRoles790={},education759={},CONTRACTOR_KINDS={},fmt=n=>String(n),closeCivicPreview850=()=>{},bindModal=()=>{},renderResidents747=()=>{},renderFinance=()=>{},renderCivicPlans850=()=>{},cancelPlacement=()=>{},setMode=()=>{},persistView831=()=>{},clamp=(n,l,h)=>Math.min(h,Math.max(l,n));
-let inspected=null,dist=0;const target={set(x,y,z){this.x=x;this.z=z;}},inspect=o=>inspected=o;
-const render=eval(source.slice(source.indexOf('const directoryCategoryLabels865='),source.indexOf('function renderFinance(){'))+'\nrenderBuildingDirectory865');
+let inspected=null,dist=0;const target={set(x,y,z){this.x=x;this.z=z;}},inspect=o=>{inspected=o;sync(o);};
+const {render,sync}=eval(source.slice(source.indexOf('const directoryCategoryLabels865='),source.indexOf('function renderFinance(){'))+'\n({render:renderBuildingDirectory865,sync:syncDirectoryNavigation867})');
 render();assert.equal(modal.hidden,false);assert.equal($('#directoryRows865').children.length,24);
 const cat=$('#directoryCategory865');cat.value='home';cat.onchange();const type=$('#directoryType865');type.value='mansion';type.onchange();
 const q=$('#directoryQuery865');q.value='マンション２';q.oninput();const cards=$('#directoryRows865').children;
 assert.ok(cards.length>0);const card=cards.find(c=>c.children[0].children[0].textContent==='マンション2');assert.ok(card);
 card.children[1].onclick();assert.equal(inspected.id,8);assert.equal(target.x,77);assert.equal(modal.hidden,true);
+assert.equal($('#directoryNav867').hidden,false);
+assert.equal($('#directoryPosition867').textContent,'1 / 11','search preserves the complete matching result');
+assert.equal($('#directoryBack867').disabled,true);
+$('#directoryForward867').onclick();assert.equal(inspected.directoryNo865,20);
+$('#directoryBack867').onclick();assert.equal(inspected.id,8);
+$('#directoryReturn867').onclick();assert.equal(modal.hidden,false);assert.equal($('#directoryQuery865').value,'マンション２');
+$('#directoryQuery865').value='';$('#directoryQuery865').oninput();
+const last=$('#directoryRows865').children[23];last.children[1].onclick();
+assert.equal($('#directoryPosition867').textContent,'24 / 67');
+const before=inspected.id;$('#directoryForward867').onclick();assert.notEqual(inspected.id,before);
+assert.equal($('#directoryPosition867').textContent,'25 / 67','next crosses pagination boundary');
+$('#directoryReturn867').onclick();assert.match($('#directoryPage865').textContent,/2 \/ 3ページ/);
+const first=$('#directoryRows865').children[0];first.children[1].onclick();assert.equal($('#directoryPosition867').textContent,'25 / 67');
+const deleted=state.lots.find(o=>o.type==='mansion'&&o.directoryNo865===inspected.directoryNo865+1);
+state.lots.splice(state.lots.indexOf(deleted),1);
+$('#directoryForward867').onclick();assert.notEqual(inspected.id,deleted.id);assert.equal($('#directoryPosition867').textContent,'26 / 66','deleted lot skipped');
+inspect(state.lots.find(o=>o.type==='house'));assert.equal($('#directoryNav867').hidden,true,'normal map selection does not leave stale arrows');
 assert.match(source,/inspectname'\)\.textContent=buildingName865\(o,defs\)/);
 assert.equal((source.match(/id="openBuildings865"/g)||[]).length,3);
 console.log('Building directory: existing saves, stable numbers/new builds, 24-row paging, filters/fullwidth search, live actual map/inspect action PASS');

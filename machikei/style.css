@@ -338,3 +338,12 @@ footer{padding-left:max(7px,calc(var(--safe-l) + 5px));padding-right:max(7px,cal
 .directory-pages865{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;margin:12px 0 4px}
 .directory-pages865 button:disabled{opacity:.35;cursor:default}
 @media(max-width:380px){.civic-tabs:has(#openBuildings865) button,.directory-tabs865 button{flex:1 1 42%}}
+
+/* Browsing a filtered municipal building list directly on the map. */
+#inspectActions{flex-wrap:wrap}
+#directoryNav867{flex:0 0 100%;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;grid-template-areas:"back list forward" "back count forward";align-items:center;gap:3px 5px;margin-bottom:3px;background:#14282e;border:1px solid #4d6668;border-radius:8px;padding:4px}
+#inspectActions #directoryNav867 button{margin:0;padding:4px;min-width:0;font-size:12px;font-weight:700}
+#inspectActions #directoryBack867,#inspectActions #directoryForward867{align-self:stretch;min-height:44px;font-size:21px;background:#c6df98;color:#172a23}
+#directoryBack867{grid-area:back}#directoryForward867{grid-area:forward}
+#inspectActions #directoryReturn867{grid-area:list;min-height:26px;padding:2px}
+#directoryPosition867{grid-area:count;text-align:center;font-size:10px;white-space:nowrap;color:#d9e7e2;font-variant-numeric:tabular-nums}

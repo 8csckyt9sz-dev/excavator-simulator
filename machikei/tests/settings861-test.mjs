@@ -9,8 +9,9 @@ assert.match(game,/shadowsButton861.onclick=\(\)=>\{state.shadows861=!state.shad
 assert.match(game,/p.gather.uniforms.shadowEnabled861.value=state.shadows861\?1:0/);
 assert.match(game,/if\(!state.shadows861\)\{trafficShade.count=0;trafficCast693.count=0;return;\}/);
 const panel=html.slice(html.indexOf('id="settingsPanel861"'),html.indexOf('</section>',html.indexOf('id="settingsPanel861"')));
-for(const id of ['orbit','street','pan','home','plus','minus','sun','rain'])assert.ok(panel.includes('id="'+id+'"'));
+for(const id of ['orbit','street','pan','home','plus','minus','rain'])assert.ok(panel.includes('id="'+id+'"'));
 assert.match(game,/settingsGrid861'\)\.append\(qualityButton\)/);assert.match(game,/settingsGrid861'\)\.append\(shadowsButton861\)/);
+assert.ok(!panel.includes('id="sun"'));assert.ok(!game.includes("$('#sun').onclick"));
 assert.match(html,/aria-controls="settingsPanel861"/);assert.match(css,/#settingsGrid861\{display:grid/);
 assert.ok(!game.slice(game.indexOf('settingsToggle861.onclick'),game.indexOf('let pendingResize')).includes('modal.'));
 console.log('Settings panel preserves controls, independent persistent shadow disable for standard/premium and decals PASS');

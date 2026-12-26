@@ -320,3 +320,21 @@ footer{padding-left:max(7px,calc(var(--safe-l) + 5px));padding-right:max(7px,cal
 #settingsGrid861{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 #right #settingsGrid861 button{width:100%;height:35px;min-height:35px;font-size:12px;padding:5px}
 @media(max-height:550px){#settingsPanel861{width:220px;max-height:55vh}#settingsGrid861{grid-template-columns:repeat(3,minmax(0,1fr))}#right #settingsGrid861 button{height:29px;min-height:29px;font-size:11px}}
+
+/* Municipal inventory: compact rows instead of rendering hundreds of cards. */
+.civic-tabs{flex-wrap:wrap}
+.civic-tabs:has(#openBuildings865),.directory-tabs865{gap:4px;padding-right:29px}
+.civic-tabs:has(#openBuildings865) button,.directory-tabs865 button{flex:1 1 21%;min-width:0;font-size:11px;padding:7px 5px}
+.directory-summary865{color:#d4eac2;line-height:1.6;font-weight:700;font-size:13px;margin:4px 0 12px}
+.directory-filters865{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-bottom:12px;align-items:end}
+.directory-filters865 label{display:flex;flex-direction:column;gap:4px;color:#bdd0ce;font-size:11px;min-width:0}
+.directory-filters865 select,.directory-filters865 input{width:100%;min-width:0;height:40px;background:#172b30;color:#f2f8f5;border:1px solid #52696d;border-radius:7px;padding:7px 9px;font-size:16px}
+.directory-filters865 button{min-height:40px;font-size:12px}
+.directory-row865{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:11px 9px;margin:6px 0;border:1px solid #456063;border-radius:9px;background:#192f34}
+.directory-row865>div{min-width:0;flex:1;display:flex;flex-direction:column;gap:4px}
+.directory-row865 b{font-size:14px;overflow-wrap:anywhere}
+.directory-row865 small{font-size:11px;line-height:1.45;color:#b9cfca}
+.directory-row865 button{flex:none;font-size:11px;min-height:36px;padding:7px 8px}
+.directory-pages865{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;margin:12px 0 4px}
+.directory-pages865 button:disabled{opacity:.35;cursor:default}
+@media(max-width:380px){.civic-tabs:has(#openBuildings865) button,.directory-tabs865 button{flex:1 1 42%}}

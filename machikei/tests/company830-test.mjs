@@ -1,3 +1,4 @@
+import {needFocuses860,publicReserved860,sameParcel860,boundedReach860} from '../resident-response860.js';
 import {edgeSurface857,roadsidePoint857,streetSurface857,curveStrips857,arcStrips857} from '../street-fixtures857.js';
 import {siteSizeCandidates856} from '../height-envelope856.js';
 import {planInventory853,plotArea854,roadsideLines853,roadsideFrontageValid853,surveyRoadside853 as realSurvey853} from '../roadside-land853.js';
@@ -23,7 +24,8 @@ const state={clockRate:1,lots:[],roadJobs790:[],parcels830:[],plannedBlocks830:[
 let allowSurvey854=false;const surveyRoadside853=a=>allowSurvey854?realSurvey853(a):[];
 const redrawParcels830=()=>{},quoteLand830=()=>1000;
 let matchingHomes=[],allowPublic856=false;const cityLife856=()=>({homes:matchingHomes,schools:{levels:{}}}),findRoadParcel=a=>allowPublic856?actualFindRoadParcel(a):null;
-const autoCompany788=o=>o.type==='contractor',cost=()=>500;
+const autoCompany788=o=>o.type==='contractor',cost=()=>500,defaultFloors={park:1},BAY_MAX_WALK=175;
+const publicReservation860=(p,except=null)=>publicReserved860(state.civicPlans850,p.id,except);
 const contractorDemand788=()=>({housing:15,office:2,retail:4}),choicesFor=()=>[{type:'house'}],defs={house:['戸建て','',1,1,12,16,'home']};
 const privateNow830=()=>clock,companyHours830=()=>state.minute>=480&&state.minute<1020,landAvailable830=p=>p.status==='available'||p.status==='sold',plotComponent830=()=>1,highwayObstacleBoxes830=()=>[],localBoxGroup=()=>({});
 const selected=null,planner={hidden:true},modal={hidden:true};let inspectedLot=null;const $=()=>({hidden:true}),document={activeElement:null};
@@ -114,3 +116,28 @@ clock=publicPlan.prepareDue854+20;update();assert.equal(publicPlan.status,'start
 assert.equal(state.parcels830[0].publicType856,'park');assert.equal(state.parcels830[0].status,'available');
 assert.equal(state.money,3000,'no expense until approved public work starts');
 console.log('Public project follows real unmet need, preview, approval, preparation and reserved public plot PASS');
+
+// One civil company can hold a normal plan plus several distinct citizen
+// requests at once, reusing vacant approved parcels rather than resurveying.
+state.roadJobs790=[];state.civicPlans850=[{id:'existing-normal',kind:'block',civilId:shortCivil.id,status:'pending',job:{parcelOnly854:true,plots854:[]},plots:[],area:{x:1000,z:1000,w:20,d:20}}];
+state.parcels830=[];state.plannedBlocks830=[];state.lots=[shortCivil]; // proposing does not require a general builder yet
+state.money=5000;state.level=6;defs.parkingLot=['駐車場','',1,500,20,18,'parking'];defaultFloors.parkingLot=1;
+const parkSite={id:'reuse-park',x:matchingHomes[0].x+10,z:matchingHomes[0].z,w:24,d:24,turn:0,status:'available',approved854:true,listPrice:400};
+const parkBay={id:'reuse-parking',x:matchingHomes[0].x+40,z:matchingHomes[0].z,w:20,d:18,turn:0,status:'available',approved854:true,listPrice:300};
+state.parcels830=[parkSite,parkBay];matchingHomes[0].parking=8;allowPublic856=false;
+shortCivil.company790.next=0;shortCivil.company790.publicScanCursor860=0;clock+=400;update();
+const reuse=state.civicPlans850.find(p=>p.job?.reuseParcel860===parkSite.id);
+assert.ok(reuse&&reuse.status==='pending','public need proposed using approved empty land while normal proposal pending');
+assert.equal(reuse.plots[0].publicCost856,900);assert.equal(parkSite.publicType856,undefined,'no conversion before approval');
+assert.ok(publicReservation860(parkSite),'hold for public review');
+clock+=50;update();
+const parkingRequest=state.civicPlans850.find(p=>p.job?.reuseParcel860===parkBay.id);
+assert.ok(parkingRequest&&parkingRequest.status==='pending','same company simultaneously submits different public facility');
+assert.equal(state.civicPlans850.filter(p=>p.status==='pending').length,3);
+changeReview850(reuse,'approved',clock,state.date);clock+=30;update();
+assert.equal(reuse.status,'started');assert.equal(parkSite.publicType856,'park');assert.equal(state.parcels830.length,2,'not duplicated or recreated');
+assert.equal(state.money,5000,'public budget waits until actual build starts');
+changeReview850(parkingRequest,'rejected',clock,state.date);
+assert.equal(publicReservation860(parkBay),false,'rejection releases the private site');
+assert.equal(parkBay.status,'available');assert.equal(parkBay.publicType856,undefined);
+console.log('Multiple concurrent civic requests, reused approved land, no forced public expense, and rejection rollback PASS');

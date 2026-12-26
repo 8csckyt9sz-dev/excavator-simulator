@@ -1,8 +1,9 @@
+import {needFocuses860,residentDigest860,publicReserved860,sameParcel860,boundedReach860} from './resident-response860.js?v=860';
 import {streetSurface857,curveStrips857,arcStrips857,roadsidePoint857} from './street-fixtures857.js?v=857';
 import {routePreview857,maneuverPreview857} from './traffic-yield857.js?v=857';
 import {trafficSpace855} from './traffic-space855.js?v=857';
 import {roadsideLines853,roadsideFrontageValid853,surveyRoadside853,planInventory853,crewCapacity854,plotArea854} from './roadside-land853.js?v=859';
-import {plotFront830} from './land-market830.js?v=859';
+import {plotFront830} from './land-market830.js?v=860';
 import {urbanPressure852,mergerAllowed852,withdrawPremature852,findRoadExtension852,compileExtension852,validateExtension852,extensionArea852} from './civic-development852.js?v=859';
 import {facilityExpense851,infrastructureExpense851,financeTotals851} from './municipal-finance851.js?v=851';
 import {buildSignalPlan842,signalColor842,signalStopMarker842,sampleSignalRoad842,compactSignalPath842,roadMarkingDistances858,signalMarkerFor858} from './traffic-signals842.js?v=858';
@@ -14,10 +15,10 @@ import {normalizeHighway830,highwayWidth830,highwayBoxes830,highwayPathBoxes830,
 import {createHighwayVisual830} from './highway-visual.js?v=830';
 import {splineEdge830,roadCubic830,cubicSamples830,curvePose830,edgeLength830,snapRoad830,edgeParts830,intersectsBox830,planSpline830,splineConflict830} from './spline-roads.js?v=830';
 import {closedBlocks,subdivideBlock,findAlignedBlock,compileAlignedBlock,validateAlignedBlock} from './land-subdivision810.js?v=859';
-import {chooseBuyer830,makePurchasedLayout830,facingFor830,quoteLand830,LAND_BUY_INTERVAL830,nextMoveIn830} from './land-market830.js?v=859';
+import {chooseBuyer830,makePurchasedLayout830,facingFor830,quoteLand830,LAND_BUY_INTERVAL830,nextMoveIn830} from './land-market830.js?v=860';
 import {companyRoles790,newPlaces790,newRetail790,ROAD_PHASE790,roadJobStep790} from './city-companies.js?v=790';
 import {findBlock,compileBlock,blockCorridors as legacyBlockCorridors,validateBlock,mergeFrontages,baseRoadExists} from './block-development.js?v=859';
-import {developParcel} from './parcel-development.js?v=859';
+import {developParcel} from './parcel-development.js?v=860';
 import {CONTRACTOR_RADIUS,CONTRACTOR_INTERVAL,CONTRACTOR_KINDS,autoDemand,choicesFor,createObstacleIndex,findRoadParcel} from './contractor-auto.js?v=859';
 import {collectVoices785} from './resident-voices.js?v=785';
 import {storefrontWalk783} from './storefront-walk.js?v=783';
@@ -5193,6 +5194,7 @@ let nextAutoCheck788=0;
 let landDirty830=true,landDrawSig830='',nextLandCheck830=0,inspectedParcel830=null;
 const landAvailable830=p=>p.status==='available'||p.status==='sold';
 function plotComponent830(p){return roadConnection(p);}
+function publicReservation860(p,except=null){return publicReserved860(state.civicPlans850,p.id,except);}
 function contractorMatches859(c,p,group=p.buyerGroup){
  const kind=c.contractor788?.kind||'general';
  return (kind==='general'||kind===group)&&Math.hypot(p.x-c.x,p.z-c.z)<=CONTRACTOR_RADIUS;
@@ -5216,6 +5218,7 @@ function plotPurchaseReason859(p){
  const comp=plotComponent830(p);if(comp==null)return '道路未接続';
  const builders=state.lots.filter(o=>autoCompany788(o)&&!o.job758&&roadConnection(o)===comp&&Math.hypot(p.x-o.x,p.z-o.z)<=CONTRACTOR_RADIUS);
  if(!builders.length)return '施工範囲内に完成済み・道路接続済みの建設会社がない';
+ if(publicReservation860(p))return '住民要望による公共施設計画の審査待ち';
  if(p.publicType856)return p.publicCost856>state.money?'市の予算不足':builders.some(c=>contractorMatches859(c,p,'public'))?'公共工事の施工班待ち':'総合建設会社が必要';
  if(p.status==='sold')return builders.some(c=>contractorMatches859(c,p))?'対応する建設班の着工待ち':'購入用途に対応する建設会社が必要';
  const demand=contractorDemand788(comp),choices=choicesFor('general',demand,state.level,defs),fits=choices.filter(v=>plotFront830(p,v.type,defs)!=null);
@@ -5303,7 +5306,7 @@ function updateLandMarket830(){
   if(!readyBuilders.length)continue;
   const publicPlot=state.parcels830.find(p=>p.status==='available'&&p.publicType856&&p.publicCost856<=state.money&&plotComponent830(p)===component&&readyBuilders.some(c=>contractorMatches859(c,p,'public')));
   if(publicPlot){Object.assign(publicPlot,{status:'sold',buyerGroup:'public',buildingType:publicPlot.publicType856,soldAt:now,readyAt:now});state.nextSale830=now+6;sold=true;break;}
-  const vacant=state.parcels830.filter(p=>p.status==='available'&&!p.publicType856&&plotComponent830(p)===component&&readyBuilders.some(c=>Math.hypot(p.x-c.x,p.z-c.z)<=CONTRACTOR_RADIUS));
+  const vacant=state.parcels830.filter(p=>p.status==='available'&&!p.publicType856&&!publicReservation860(p)&&plotComponent830(p)===component&&readyBuilders.some(c=>Math.hypot(p.x-c.x,p.z-c.z)<=CONTRACTOR_RADIUS));
   const demand=contractorDemand788(component),choices=choicesFor('general',demand,state.level,defs).filter(v=>readyBuilders.some(c=>(c.contractor788?.kind||'general')==='general'||(c.contractor788?.kind||'general')===v.group));
   const reserved=state.parcels830.filter(p=>p.status==='sold'&&p.buildingType).map(p=>({...p,type:p.buildingType}));
   const life=cityLife856();
@@ -5338,9 +5341,9 @@ function updateContractors788(){
  const cfg=c.contractor788;
  if(!free(plot.x,plot.z,plot.w,plot.d)){plot.status='withdrawn';landDirty830=true;redrawParcels830();save();return;}
  const type=plot.buildingType,def=defs[type],publicWork=!!plot.publicType856;
- const p=publicWork&&type==='parkingLot'?parkingLayout(plot.w,plot.d):publicWork&&type==='park'?parkSeed(createLayout(plot.w,plot.d,'G'),true):makePurchasedLayout830(plot,defs);
+ const p=publicWork&&type==='parkingLot'?parkingLayout(plot.w,plot.d):publicWork&&type==='parkingGarage'?garageLayout(plot.w,plot.d):publicWork&&type==='park'?parkSeed(createLayout(plot.w,plot.d,'G'),true):makePurchasedLayout830(plot,defs);
  if(!p||!def){plot.status='withdrawn';redrawParcels830();save();return;}
- const b=boundsOf(p),auto=canGrow(type),floors=auto?(growthCap856(type)||defaultFloors[type]||1):defaultFloors[type]||1;
+ const b=boundsOf(p),auto=canGrow(type),floors=publicWork&&plot.publicFloors860?plot.publicFloors860:auto?(growthCap856(type)||defaultFloors[type]||1):defaultFloors[type]||1;
  const built=addLot(type,plot.x,plot.z,p.w,p.d,false,0,b?.w||0,b?.d||0,floors,p,'random',true,auto,facingFor830(plot.turn),true);
  built.builtBy788=c.id;built.parcel830=plot.id;built.landPrice830=plot.price;built.buyerGroup830=plot.buyerGroup;
  if(publicWork){state.money-=plot.publicCost856;built.municipalProject856=true;}
@@ -5396,7 +5399,7 @@ function parcelObstacles854(exclude=null){
   .flatMap(p=>[...blockCorridors(p.job),...(p.plots||[])]);
  return [...land,...street,...state.parcels830.filter(p=>landAvailable830(p)||p.status==='withdrawn'),...reservations];
 }
-function surveyFit856(c,comp,edges,focus,w,d,extra={}){
+function surveyFit856(c,comp,edges,focus,w,d,extra={},accept=()=>true){
  const idx=createObstacleIndex(parcelObstacles854()),lines=roadsideLines853(edges);
  const continuous=lines.map(l=>l.axis==='x'?[{x:l.lo,z:l.c},{x:l.hi,z:l.c},0,l.width]:[{x:l.c,z:l.lo},{x:l.c,z:l.hi},0,l.width]);
  const frontage=q=>{
@@ -5405,38 +5408,121 @@ function surveyFit856(c,comp,edges,focus,w,d,extra={}){
   const l=lines.find(l=>l.axis===axis&&l.lo<=lo+.001&&l.hi>=hi-.001&&Math.abs(edge-(side>0?Math.ceil(l.c+l.width/2-.0001):Math.floor(l.c-l.width/2+.0001)))<.001);
   return l?{axis,c:l.c,lo,hi,side,off:edge,width:l.width}:null;
  };
- const allowed=q=>!!frontage(q)&&free(q.x,q.z,q.w,q.d)&&plotComponent830(q)===comp&&Math.hypot(q.x-c.x,q.z-c.z)<=CONTRACTOR_RADIUS&&Math.hypot(q.x-focus.x,q.z-focus.z)<=(extra.maxDistance||1800);
+ const allowed=q=>!!frontage(q)&&free(q.x,q.z,q.w,q.d)&&plotComponent830(q)===comp&&Math.hypot(q.x-c.x,q.z-c.z)<=CONTRACTOR_RADIUS&&Math.hypot(q.x-focus.x,q.z-focus.z)<=(extra.maxDistance||1800)&&accept(q);
  const q=findRoadParcel({company:focus,edges:continuous,obstacles:idx,w,d,bound:B,maxAttempts:2400,allowed});
  if(!q)return null;
  const id='site856:'+q.x+':'+q.z+':'+q.w+':'+q.d,front=['north','east','south','west'][q.turn],f=frontage(q);
  return {...q,id,roadside853:true,frontage853:f,front,frontOptions:[front],frontWidths:{[front]:f.width},...extra};
 }
+function publicSiteFits860(type,p){
+ const def=defs[type];if(!def)return false;
+ const rotate=p.turn%2,front=rotate?p.d:p.w,depth=rotate?p.w:p.d;
+ if(type==='parkingGarage')return Math.min(front,depth)>=GARAGE_MIN_SIZE&&garageSpots(garageLayout(p.w,p.d)).length>0;
+ if(type==='parkingLot')return Math.min(front,depth)>=11&&Math.max(front,depth)>=16;
+ if(type==='park')return Math.min(front,depth)>=12&&front*depth>=180;
+ return front>=Math.ceil(def[4]*.85)&&depth>=Math.ceil(def[5]*.85)&&plotFront830(p,type,defs)!=null;
+}
+function publicSiteRoute860(focus,type,radius){
+ if(!['park','parkingLot','parkingGarage','shop','produceShop','supermarket790'].includes(type))return q=>Math.hypot(q.x-focus.x,q.z-focus.z)<=radius;
+ const home=state.lots.find(o=>o.id===focus.id);
+ if(!home)return q=>Math.hypot(q.x-focus.x,q.z-focus.z)<=radius; // saved fixture / missing residence
+ const gate=accessPoint770(home,'walk');if(!gate)return ()=>false;
+ const graph=boundedReach860(gate,radius,k=>coverageHops770(k,{mode:'walk'}));
+ // Hypothetical unsurveyed sites have no stable lot ID. Do not put them
+ // into accessPoint's saved-lot cache or build a cell layout for every failed
+ // candidate; project their planned street frontage onto the real walk graph.
+ const nodes=[...graph].map(([k,cost])=>({row:coverageNodes770.get(k),cost})).filter(v=>v.row);
+ return q=>{
+  const turn=q.turn??0,horizontal=turn%2===1,sign=turn===0||turn===3?-1:1,axis=horizontal?'x':'z',along=horizontal?'z':'x';
+  const depth=horizontal?q.w:q.d,span=horizontal?q.d:q.w,front=q[axis]+sign*depth/2;
+  for(const {row,cost} of nodes){
+   const b=row.box,side=horizontal?b.w:b.d,width=horizontal?b.d:b.w;
+   if((b[axis]-front)*sign<-.01)continue;
+   const gap=Math.abs(front-b[axis])-side/2;
+   if(gap>1.25||Math.abs(b[along]-q[along])>(width+span)/2-.01)continue;
+   const approach=Math.max(0,gap)+Math.max(0,Math.abs(row.node[along]-q[along])-span/2)+Math.abs(row.node[axis]-front);
+   if(cost+approach+4<=radius)return true;
+  }
+  return false;
+ };
+}
 function surveyPublic856(c,comp,edges){
  const life=cityLife856(),homes=life.homes.filter(h=>h.component===comp&&h.residents>0);
- if(!homes.length||!state.lots.some(o=>autoCompany788(o)&&!o.job758&&roadConnection(o)===comp&&(o.contractor788?.kind||'general')==='general'))return null;
- const voices=collectVoices785(homes),candidates=[];
- for(const [key,type] of [['parks','park'],['health','hospital'],['parking','parkingLot']]){
-  const v=voices.find(a=>a.key===key);if(v?.count>0)candidates.push({type,n:v.count,focus:homes.find(h=>h.id===v.focus),maxDistance:key==='parking'?250:key==='parks'?350:1600});
+ if(!homes.length)return null;
+ const candidates=[],add=(type,radius,impact,issue=type)=>{
+  const focuses=needFocuses860(homes,impact,radius);if(focuses.length)candidates.push({type,radius,focuses,issue,n:focuses[0].cluster860});
+ };
+ add('park',350,h=>h.parks>350?h.residents:0,'parks');
+ add('hospital',1600,h=>!h.health?h.residents:0,'health');
+ const parkingNeed=homes.reduce((n,h)=>n+(h.parking||0),0);
+ if(parkingNeed>0){
+  // A large parking shortage deserves a multi-storey option, not a long
+  // sequence of tiny surface lots. Keep a surface fallback when space is tight.
+  if(parkingNeed>=24&&defs.parkingGarage)add('parkingGarage',BAY_MAX_WALK,h=>h.parking||0,'parking');
+  add('parkingLot',BAY_MAX_WALK,h=>h.parking||0,'parking');
  }
  for(const [service,type] of [['water','water'],['sewage','sewage'],['power','power'],['police','koban'],['fire','fire']]){
   if(['water','sewage','power'].includes(service)&&state.lots.some(o=>o.type===type&&roadConnection(o)===comp))continue;
-  const lacking=homes.filter(h=>h.missingServices?.includes(service)).sort((a,b)=>b.residents-a.residents);
-  if(lacking.length)candidates.push({type,n:lacking.reduce((n,h)=>n+h.residents,0),focus:lacking[0],maxDistance:service==='police'?1200:1800});
+  add(type,service==='police'?1200:1800,h=>h.missingServices?.includes(service)?h.residents:0,service);
  }
+ // Reconstruct unmet school seats by household, using the same cohort
+ // rounding and actual assignment as the school report, not only its single
+ // city-wide worst household.
  for(const [type,r] of Object.entries(life.schools.levels||{})){
-  if(r.pupils<=r.assigned)continue;const focus=homes.find(h=>h.id===r.learningFocus?.id);if(focus)candidates.push({type,n:r.pupils-r.assigned,focus,maxDistance:1500});
+  if(r.pupils<=r.assigned)continue;const profile=education759[type],missing=new Map(),assigned=new Map();
+  if(profile){
+   for(const school of Object.values(r.bySchool||{}))for(const [id,n] of Object.entries(school.commuters||{}))assigned.set(+id,(assigned.get(+id)||0)+n);
+   let carry=0;for(const h of [...life.homes].sort((a,b)=>a.id-b.id)){carry+=h.residents*profile.ratio;const pupils=Math.floor(carry/100);carry%=100;missing.set(h.id,Math.max(0,pupils-(assigned.get(h.id)||0)));}
+  }else if(r.learningFocus)missing.set(r.learningFocus.id,r.pupils-r.assigned);
+  add(type,1500,h=>missing.get(h.id)||0,type);
  }
- for(const a of candidates.filter(v=>v.focus&&defs[v.type]?.[2]<=state.level).sort((a,b)=>b.n-a.n)){
-  // One outstanding response per facility/catchment; do not flood the mayor with repeats.
-  const nearby=o=>Math.hypot(o.x-a.focus.x,o.z-a.focus.z)<a.maxDistance;
-  if(state.civicPlans850.some(p=>p.job?.publicType856===a.type&&(civicActive850(p)||p.completedDay!=null&&state.date-p.completedDay<2)&&nearby(p.area))||
-   state.parcels830.some(p=>p.publicType856===a.type&&['available','sold','building'].includes(p.status)&&nearby(p))||
-   state.lots.some(o=>o.type===a.type&&o.job758&&nearby(o)))continue;
-  const def=defs[a.type],q=surveyFit856(c,comp,edges,a.focus,def[4],def[5],{maxDistance:a.maxDistance,publicType856:a.type});
-  if(!q)continue;
-  q.publicCost856=cost(a.type,q.w,q.d);
-  if(state.money<q.publicCost856)continue;
-  return {parcelOnly854:true,aligned810:true,publicType856:a.type,name:defs[a.type][0]+'整備',plots854:[q],roadParts810:[],cornerBoxes810:[]};
+ const tasks=candidates.filter(v=>defs[v.type]?.[2]<=state.level).sort((a,b)=>b.n-a.n||(a.type==='parkingGarage'?-1:b.type==='parkingGarage'?1:0)).flatMap(a=>a.focuses.map(focus=>({a,focus})));
+ if(!tasks.length)return null;
+ c.company790??={};const start=(c.company790.publicScanCursor860||0)%tasks.length;
+ // Bound each planning pass on mobile; rotate failed candidates so that a
+ // full neighborhood doesn't starve a different district's real request.
+ let scans=0;
+ for(let i=0;i<tasks.length;i++){
+  const {a,focus}=tasks[(start+i)%tasks.length];c.company790.publicScanCursor860=(start+i+1)%tasks.length;
+  const def=defs[a.type],radius=a.radius;
+  const sameIssue=type=>a.issue==='parking'?['parkingLot','parkingGarage','parkingUnderground'].includes(type):type===a.type;
+   if(a.type==='parkingGarage'&&focus.cluster860<24)continue;
+   const nearby=o=>o&&Math.hypot(o.x-focus.x,o.z-focus.z)<radius;
+   // An outstanding or very recently completed reply in this catchment
+   // prevents duplicate plans, but does not silence another neighborhood.
+   if(state.civicPlans850.some(p=>sameIssue(p.job?.publicType856)&&(civicActive850(p)||p.completedDay!=null&&state.date-p.completedDay<2||p.status==='rejected'&&state.date-(p.reviewedDay??p.date)<2)&&nearby(p.area))||
+    state.parcels830.some(p=>sameIssue(p.publicType856)&&['available','sold','building'].includes(p.status)&&nearby(p))||
+    state.lots.some(o=>sameIssue(o.type)&&o.job758&&nearby(o)))continue;
+   const accept=publicSiteRoute860(focus,a.type,radius);
+   const existing=state.parcels830.filter(p=>p.status==='available'&&!p.publicType856&&!publicReservation860(p)&&plotComponent830(p)===comp&&nearby(p)&&publicSiteFits860(a.type,p)&&Math.hypot(p.x-c.x,p.z-c.z)<=CONTRACTOR_RADIUS&&free(p.x,p.z,p.w,p.d))
+    .sort((x,y)=>Math.hypot(x.x-focus.x,x.z-focus.z)-Math.hypot(y.x-focus.x,y.z-focus.z)).slice(0,12).find(accept);
+   let q=existing?{...existing}:null;
+   if(!q&&scans<5){scans++;q=surveyFit856(c,comp,edges,focus,def[4],def[5],{maxDistance:radius,publicType856:a.type},accept);}
+   if(!q&&a.type==='park'&&scans<5){scans++;q=surveyFit856(c,comp,edges,focus,16,16,{maxDistance:radius,publicType856:a.type},accept);}
+   if(!q&&scans>=5)break;
+   if(!q)continue;
+   q.publicType856=a.type;q.needIssue860=a.issue;q.publicFloors860=a.type==='parkingGarage'?Math.min(8,Math.max(3,Math.ceil(focus.cluster860/Math.max(6,garageSpots(garageLayout(q.w,q.d)).length*.68)))):defaultFloors[a.type]||1;
+   q.publicConstruction860=cost(a.type,q.w,q.d,q.publicFloors860);
+   q.publicLand860=existing?(existing.listPrice||quoteLand830(existing,'housing')):0;
+   q.publicCost856=q.publicConstruction860+q.publicLand860;
+   // Permit a proposal when there is no company; approval is the mayor's
+   // choice, and actual purchase is postponed until funds and a crew exist.
+   return {parcelOnly854:true,aligned810:true,publicType856:a.type,reuseParcel860:existing?.id||null,needIssue860:a.issue,needCount860:focus.cluster860,needFocus860:focus.id,name:defs[a.type][0]+'整備',plots854:[q],roadParts810:[],cornerBoxes810:[]};
+ }
+ return null;
+}
+function surveyShopNeed860(c,comp,edges){
+ const life=cityLife856(),homes=life.homes.filter(h=>h.component===comp&&h.residents>0);
+ const choices=['shop','produceShop','supermarket790'].filter(t=>defs[t]?.[2]<=state.level);
+ const ranked=needFocuses860(homes,h=>h.shops>450?h.residents:0,450,4);
+ for(const h of ranked){
+  const near=o=>Math.hypot(o.x-h.x,o.z-h.z)<400;
+  if(state.lots.some(o=>FOOD856.has(o.type)&&o.job758&&near(o))||state.parcels830.some(p=>['available','sold'].includes(p.status)&&!p.publicType856&&!publicReservation860(p)&&near(p)&&(p.status==='sold'?FOOD856.has(p.buildingType):choices.some(t=>plotFront830(p,t,defs)!=null)))||
+   state.civicPlans850.some(p=>civicActive850(p)&&p.job?.needIssue860==='shops'&&near(p.area)))continue;
+  const accept=publicSiteRoute860(h,'shop',450);
+  for(const t of choices){const d=defs[t],q=surveyFit856(c,comp,edges,h,d[4],d[5],{maxDistance:400},accept);
+   if(q)return {parcelOnly854:true,aligned810:true,needIssue860:'shops',needCount860:h.cluster860,needFocus860:h.id,name:'買い物要望・店舗用地整備',plots854:[q],roadParts810:[],cornerBoxes810:[]};
+  }
  }
  return null;
 }
@@ -5463,8 +5549,13 @@ function surveyExisting854(c,comp,edges,inventory,types=[]){
  return plots.length?{parcelOnly854:true,aligned810:true,name:'道路沿いの宅地造成',plots854:plots,roadParts810:[],cornerBoxes810:[]}:null;
 }
 function parcelPlanValid854(job,c){
- const plots=job.plots854||[],lines=roadsideLines853(roadEdges766()),comp=roadConnection(c),idx=createObstacleIndex(parcelObstacles854(job));
+ const plots=job.plots854||[],lines=roadsideLines853(roadEdges766()),comp=roadConnection(c);
  if(comp==null||!plots.length)return false;
+ if(job.reuseParcel860){
+  const p=state.parcels830.find(q=>q.id===job.reuseParcel860);
+  return sameParcel860(p,plots[0])&&p.status==='available'&&!p.publicType856&&!publicReservation860(p,job)&&plotComponent830(p)===comp&&free(p.x,p.z,p.w,p.d)&&(!p.roadside853||roadsideFrontageValid853(p,lines));
+ }
+ const idx=createObstacleIndex(parcelObstacles854(job));
  for(const p of plots){
   if(idx.blocked(p)||!free(p.x,p.z,p.w,p.d)||plotComponent830(p)!==comp||Math.hypot(Math.abs(p.x-c.x)+p.w/2,Math.abs(p.z-c.z)+p.d/2)>CONTRACTOR_RADIUS||p.roadside853&&!roadsideFrontageValid853(p,lines))return false;
   idx.add(p);
@@ -5560,9 +5651,15 @@ function updateSpecialCompanies790(){
  for(const p of state.civicPlans850.filter(p=>p.kind==='block'&&p.status==='approved')){
   const civil=state.lots.find(o=>o.id===p.civilId&&companyType790(o,'civil'));
   if(!civil||!blockStillValid790(p.job,civil)){changeReview850(p,'invalid',now,state.date);save();syncCivicBadge850();toast('承認済み計画は現地変更により失効');continue;}
+  if(p.job.reuseParcel860){
+   const q=state.parcels830.find(v=>v.id===p.job.reuseParcel860),plan=p.plots[0];
+   Object.assign(q,{publicType856:plan.publicType856,publicCost856:plan.publicCost856,publicFloors860:plan.publicFloors860,publicConstruction860:plan.publicConstruction860,publicLand860:plan.publicLand860,needIssue860:plan.needIssue860,civicPlan850:p.id});
+   changeReview850(p,'started',now,state.date);p.completedDay=state.date;p.plotsReleased854=true;state.nextSale830=0;
+   civil.company790??={};civil.company790.status='承認済み公共施設用地・着工待ち';redrawParcels830();save();syncCivicBadge850();toast('既設の土地を公共施設用地として手配');continue;
+  }
   if(state.roadJobs790.some(j=>j.civilId===civil.id))continue;
   if(p.job.parcelOnly854){
-   if(p.prepareDue854==null){p.prepareDue854=now+24;civil.company790??={};civil.company790.status='承認済み区画の造成中';save();continue;}
+   if(p.prepareDue854==null){if(state.civicPlans850.some(other=>other!==p&&other.civilId===p.civilId&&other.status==='approved'&&other.prepareDue854!=null&&!other.job?.reuseParcel860))continue;p.prepareDue854=now+24;civil.company790??={};civil.company790.status='承認済み区画の造成中';save();continue;}
    if(now<p.prepareDue854)continue;
    changeReview850(p,'started',now,state.date);p.completedDay=state.date;releaseApprovedPlots854(p);
    civil.company790??={};civil.company790.completed=(civil.company790.completed||0)+1;civil.company790.status='宅地造成完了';
@@ -5577,15 +5674,16 @@ function updateSpecialCompanies790(){
  if(withdrawPremature852(state)){syncCivicBadge850();save();}
  for(const c of state.lots.filter(o=>companyType790(o,'civil'))){
   c.company790??={};
-  if(state.civicPlans850.some(p=>p.kind==='block'&&p.civilId===c.id&&civicActive850(p))){c.company790.status='市政での審査待ち';localWaiting852=true;continue;}
+  const pending=state.civicPlans850.filter(p=>p.kind==='block'&&p.civilId===c.id&&civicActive850(p));
   if(now<(c.company790.next||0)||state.roadJobs790.some(j=>j.civilId===c.id)){localWaiting852=true;continue;}
   const comp=roadConnection(c);if(comp==null){c.company790.status='道路未接続';c.company790.next=now+60;continue;}
   const compEdges=roadEdges766().filter(e=>roadComponents.get(key(e[0].x,e[0].z))===comp);
   const inventory=state.parcels830.filter(p=>landAvailable830(p)&&plotComponent830(p)===comp&&Math.hypot(c.x-p.x,c.z-p.z)<=CONTRACTOR_RADIUS);
   const demand=contractorDemand788(comp),types=choicesFor('general',demand,state.level,defs);
-  const publicJob=surveyPublic856(c,comp,compEdges);
-  if(publicJob){queueBlockProposal850(c,publicJob,now);localProposed852=true;c.company790.status='公共施設の審査待ち';c.company790.next=now+120;save();syncCivicBadge850();toast('市民の要望：公共施設の配置計画が届きました');break;}
-  const stock=developmentStock856(inventory.filter(p=>!p.publicType856),demand,p=>types.some(t=>plotFront830(p,t.type,defs)!==null));
+  const publicJob=pending.filter(p=>p.job?.needIssue860||p.job?.publicType856).length>=6?null:(surveyPublic856(c,comp,compEdges)||surveyShopNeed860(c,comp,compEdges));
+  if(publicJob){queueBlockProposal850(c,publicJob,now);localProposed852=true;c.company790.status='住民要望の審査待ち';c.company790.next=now+36;save();syncCivicBadge850();toast('市民の要望に対応する計画が届きました');break;}
+  if(pending.some(p=>!p.job?.needIssue860&&!p.job?.publicType856)){c.company790.status='市政での審査待ち';localWaiting852=true;c.company790.next=now+60;continue;}
+  const stock=developmentStock856(inventory.filter(p=>!p.publicType856&&!publicReservation860(p)),demand,p=>types.some(t=>plotFront830(p,t.type,defs)!==null));
   if(stock.wait){localWaiting852=true;c.company790.status=types.length?'売地 '+stock.suitable+'区画（目安 '+stock.needed+'区画）・購入待ち':'新規の購入需要を待機中';c.company790.next=now+120;continue;}
   const args=alignedRoadArgs830(),proposed=state.civicPlans850.filter(p=>p.kind==='block'&&(civicActive850(p)||p.status==='rejected'&&state.date-(p.reviewedDay||state.date)<2));
   args.pendingBoxes.push(...proposed.flatMap(p=>[...blockCorridors(p.job),...(p.plots||[])]));
@@ -7471,7 +7569,7 @@ function refreshRoadPreview(){
  for(let i=0;i<parts.length;i++){const b=parts[i].bounds;o.position.set(b.x,.29,b.z);o.rotation.y=b.obb?.heading||0;o.scale.set(b.obb?.width??b.w,1,b.obb?.span??b.d);o.updateMatrix();previews.setMatrixAt(i,o.matrix)}
  previews.computeBoundingSphere();roadPreview.add(previews);
 }
-const taxControl=document.createElement('button');taxControl.textContent='市政';taxControl.setAttribute('aria-label','市政：住民の声と財政');taxControl.className='topbtn';$('#save').before(taxControl);taxControl.onclick=()=>{closeCivicPreview850();if(civicPending850(state.civicPlans850).length)renderCivicPlans850();else renderResidents747()};
+const taxControl=document.createElement('button');taxControl.textContent='市政';taxControl.setAttribute('aria-label','市政：住民の声と財政');taxControl.className='topbtn';$('#save').before(taxControl);taxControl.onclick=()=>{closeCivicPreview850();if(state.voiceDigest860?.unread)renderResidents747(true);else if(civicPending850(state.civicPlans850).length)renderCivicPlans850();else renderResidents747(true)};
 syncCivicBadge850();
 const assignments=new Map(),coverageNear770=new Map();
 let zoneLot770=null,coverageNodes770=new Map(),coverageStreets770=[];
@@ -8790,7 +8888,7 @@ function plannedParcels850(job){
 }
 function queueBlockProposal850(c,job,now){
  const area=job.parcelOnly854?plotArea854(job.plots854):job.extension852?extensionArea852(job):blockArea850(job.points);if(!area)return;
- const snapshot=districtSnapshot850(area),plots=job.parcelOnly854?job.plots854:job.extension852?[]:plannedParcels850(job),preferredGroup=snapshot.needs.filter(v=>['housing','office','retail'].includes(v.group)&&v.n>0).sort((a,b)=>b.n-a.n)[0]?.group||null;
+ const snapshot=districtSnapshot850(area),plots=job.parcelOnly854?job.plots854:job.extension852?[]:plannedParcels850(job),preferredGroup=job.needIssue860==='shops'?'retail':snapshot.needs.filter(v=>['housing','office','retail'].includes(v.group)&&v.n>0).sort((a,b)=>b.n-a.n)[0]?.group||null;
  const p={kind:'block',id:'plan850-'+c.id+'-'+Math.floor(now),civilId:c.id,job,area,plots,preferredGroup,snapshot,status:'pending',date:state.date,createdAt:now};
  state.civicPlans850.push(p);
 }
@@ -8808,10 +8906,18 @@ const civicDirection850={east:'東',west:'西',north:'北',south:'南'};
 const civicStatus850={pending:'未審査',approved:'承認済・着工待ち',started:'着工済',rejected:'見送り',invalid:'失効',merged:'合併済'};
 function civicTitle850(p){return p.kind==='merge'?civicDirection850[p.option.direction]+'側・隣接自治体の合併案':p.job.parcelOnly854?p.job.name+'計画':p.job.extension852?'道路延伸計画':({housing:'住宅地',retail:'商業用地',office:'事業所用地'}[p.preferredGroup]||'複合街区')+'の造成計画';}
 function syncCivicBadge850(){
- const n=civicPending850(state.civicPlans850).filter(p=>p.status==='pending').length;
- taxControl.textContent='市政'+(n?' ●'+n:'');taxControl.classList.toggle('new-civic850',n>0);
- taxControl.setAttribute('aria-label','市政：未審査計画 '+n+' 件');
+ const n=civicPending850(state.civicPlans850).filter(p=>p.status==='pending').length,voice=!!state.voiceDigest860?.unread;
+ taxControl.textContent='市政'+(n?' ●'+n:voice?' ●':'');taxControl.classList.toggle('new-civic850',n>0||voice);
+ taxControl.setAttribute('aria-label','市政：未審査計画 '+n+' 件'+(voice?'・新しい住民要望':''));
 }
+function updateVoiceDigest860(life,day){
+ const counts=Object.fromEntries((life.voices||[]).map(v=>[v.key,v.count]));
+ for(const [type,r] of Object.entries(life.schools?.levels||{}))counts[type]=Math.max(0,r.pupils-r.assigned);
+ counts.work=life.schools?.jobGap||0;
+ const digest=residentDigest860(state.voiceDigest860,counts,day);state.voiceDigest860=digest;
+ syncCivicBadge850();
+}
+
 function civicSnapshotHtml850(p){
  const r=p.snapshot;if(!r?.pop)return '<p>半径1km内に入居済みの住民はまだいません。賛否推計なし。</p>';
  const needs=r.needs.filter(n=>n.n>0).sort((a,b)=>b.n-a.n).map(n=>'<div>'+n.label+' '+fmt(n.n)+n.unit+'不足・要望</div>').join('');
@@ -8822,7 +8928,8 @@ function civicPlanDetails850(p){
   const v=p.option;
   return (p.pressure852?'<p>開発が進んだ地区 '+Math.round(p.pressure852.ratio*100)+'%・境界付近まで市街化</p>':'')+'<p>市域 '+cityArea850(v.prior)+' → '+cityArea850(v.after)+'km²（+'+v.area+'km²）</p><p>追加管理維持費 '+moneyFmt(municipalMaintenance850(v.after)-municipalMaintenance850(v.prior))+' / 日</p><p>承認直後の住民税・事業所税増加：¥0（未開発の隣接地域）<br>従来と同じ開発密度に達した場合の参考税収 '+moneyFmt(p.potential)+' / 日。実収入は新規入居・就業・固定資産に応じて変わります。</p>'+civicSnapshotHtml850(p);
  }
- if(p.job.publicType856)return '<p>市民の要望：'+defs[p.job.publicType856][0]+'。市費 '+moneyFmt(p.plots[0].publicCost856)+'（着工時）。承認後に造成、総合建設会社が施工します。</p>'+civicSnapshotHtml850(p);
+ if(p.job.publicType856){const q=p.plots[0],n=p.job.needCount860;return '<p>市民の要望：'+defs[p.job.publicType856][0]+(q.publicFloors860>1?' '+q.publicFloors860+'階':'')+(n?'（対象地区の不足 '+fmt(n)+(p.job.needIssue860==='parking'?'台':'人')+'）':'')+'。市費 '+moneyFmt(q.publicCost856)+'（着工時）'+(q.publicLand860?'／用地 '+moneyFmt(q.publicLand860)+'・工事 '+moneyFmt(q.publicConstruction860):'')+'。'+(p.job.reuseParcel860?'既に造成済みの売地を転用。':'承認後に造成。')+'総合建設会社が施工します。予算・施工班が不足している場合は着工待ちになります。</p>'+civicSnapshotHtml850(p);}
+ if(p.job.needIssue860==='shops')return '<p>徒歩圏に食料品店が不足する地区 '+fmt(p.job.needCount860)+'人向けの店舗用地案。承認後は民間の購入・着工に進みます。</p>'+civicSnapshotHtml850(p);
  if(p.job.parcelOnly854)return '<p>既設道路沿いの宅地 '+fmt(p.plots.length)+'区画。新しい道路工事は不要。承認後に造成し、購入された土地から建設を開始します。</p>'+civicSnapshotHtml850(p);
  if(p.job.extension852)return '<p>道路延長 '+fmt(Math.round(p.job.plannedMetres810))+'m。既設道路から市内の未開発地へ延伸し、次の造成に備えます。</p>'+civicSnapshotHtml850(p);
  const group={housing:'住宅',office:'事業所',retail:'店舗'}[p.preferredGroup]||'需要に応じた用途';
@@ -8840,7 +8947,7 @@ function noProposalReason850(){
 }
 function renderCivicPlans850(){
  closeCivicPreview850();
- const list=state.civicPlans850.filter(civicActive850),history=state.civicPlans850.filter(p=>!civicActive850(p)).slice(-8).reverse();
+ const list=state.civicPlans850.filter(civicActive850).sort((a,b)=>Number(!!(b.job?.needIssue860||b.job?.publicType856))-Number(!!(a.job?.needIssue860||a.job?.publicType856))||(b.job?.needCount860||0)-(a.job?.needCount860||0)),history=state.civicPlans850.filter(p=>!civicActive850(p)).slice(-8).reverse();
  const countLand=status=>state.parcels830.filter(p=>p.status===status).length;
  modalSec.innerHTML='<button class="close">×</button><div class="civic-tabs"><button id="openResidents850">住民の声</button><button id="openFinance850">財政</button><button class="active">計画審査</button></div><h2>市政への計画通知</h2><p>市域 '+citySizeLabel850(state.city850)+'（'+cityArea850(state.city850)+'km²）</p><p>宅地の区画・新しい街区・道路は土木会社が申請し、承認後に造成します。承認済みの土地は購入後、個別の許可不要で着工します。合併は最後の手段です。</p><article class="civic-need"><b>造成済み土地・建設の進捗</b><p>売地 '+countLand('available')+'区画｜購入済 '+countLand('sold')+'区画｜工事中 '+countLand('building')+'件｜完成 '+countLand('developed')+'件</p><small>売地を開くと購入候補・需要不足・建設班の待ちを確認できます。</small><br><button id="focusSale856">売地を見る</button> <button id="focusSold856">購入済を見る</button></article>'+
   (list.length?list.map((p,i)=>'<article class="civic-need"><b>'+civicTitle850(p)+'｜'+(p.prepareDue854!=null&&p.status==='approved'?'承認済・造成中':civicStatus850[p.status])+'</b><p>第'+p.date+'日申請・会社 #'+p.civilId+'</p>'+civicPlanDetails850(p)+'<div><button data-civic-preview850="'+i+'">現地で計画を見る</button></div></article>').join(''):'<article class="civic-need"><b>現在審査待ちの提案はありません</b><p>'+noProposalReason850()+'</p></article>')+
@@ -8897,15 +9004,28 @@ function reviewDecision850(p,approve){
  syncCivicBadge850();save();closeCivicPreview850();renderCivicPlans850();
 }
 
+function voiceResponseStatus860(issue){
+ const types={parks:['park'],health:['hospital'],parking:['parkingLot','parkingGarage','parkingUnderground'],utilities:['water','sewage','power'],shops:['shop','produceShop','supermarket790']};
+ const match=p=>p.job?.needIssue860===issue||(types[issue]||[]).includes(p.job?.publicType856)||(issue==='utilities'&&['water','sewage','power'].includes(p.job?.needIssue860));
+ const plans=state.civicPlans850.filter(p=>match(p)&&civicActive850(p)),waiting=plans.filter(p=>p.status==='pending').length,approved=plans.filter(p=>p.status==='approved').length;
+ const contracted=state.parcels830.filter(p=>['available','sold','building'].includes(p.status)&&(p.needIssue860===issue||(types[issue]||[]).includes(p.publicType856))).length;
+ if(waiting||approved||contracted)return '対応状況：審査待ち '+waiting+'件・承認済 '+approved+'件・用地確保/工事 '+contracted+'件';
+ if(!state.lots.some(o=>o.type==='civil790'&&!o.demolition790))return '対応状況：土木会社の設置が必要';
+ if(issue==='utilities')return '対応状況：供給網・上下水道・電気の整備状況を確認中';
+ if(!companyHours830())return '対応状況：土木会社の営業時間内に候補地を探索';
+ if(issue!=='shops'&&!state.lots.some(o=>autoCompany788(o)&&!o.job758&&(o.contractor788?.kind||'general')==='general'))return '対応状況：用地の審査後、総合建設会社が必要';
+ return '対応状況：不足地区の用地を探索中（造成済み売地を含む）';
+}
 function voiceReport785(){
- const r=surveyNeighborhood785();
+ const r=cityLife856();
  if(!r.num)return '<article class="civic-need"><b>まだ聞ける住民がいません</b><p>住宅に住民が入ると、ここに生活の声が出ます。</p></article>';
  let active=r.voices.filter(v=>v.count>0);
  if(!active.length)return '<article class="civic-need"><b>今のところ大きな困りごとはありません</b><p>買い物・公園・通院・駐車場・ライフラインを確認しました。</p></article>';
  active.sort((a,b)=>b.homes-a.homes||b.count-a.count);
- return active.map(v=>'<article class="civic-need"><b>'+v.label+'：'+fmt(v.count)+(v.unit||'人')+'</b><p>「'+v.quote+'」</p><small>'+v.why+'（'+fmt(v.homes)+'住宅棟）</small><div><button type="button" data-voice-plan="'+v.tab+'">'+v.action+'</button> <button type="button" data-needs-focus="'+v.focus+'">地図で見る</button></div></article>').join('');
+ return active.map(v=>'<article class="civic-need"><b>'+v.label+'：'+fmt(v.count)+(v.unit||'人')+'</b><p>「'+v.quote+'」</p><small>'+v.why+'（'+fmt(v.homes)+'住宅棟）</small><p>'+voiceResponseStatus860(v.key)+'</p><div><button type="button" data-voice-plan="'+v.tab+'">'+v.action+'</button> <button type="button" data-needs-focus="'+v.focus+'">地図で見る</button></div></article>').join('');
 }
-function renderResidents747(heard=false){
+function renderResidents747(heard=true){
+ if(state.voiceDigest860){state.voiceDigest860.unread=false;syncCivicBadge850();save();}
  const r=citizenReport747();
  const schoolIssue=r.unreachable?'通える小学校がない':r.shortSeats?'小学校の定員が足りない':'通学先は足りています';
  const schoolDesc=r.unreachable?fmt(r.unreachable)+'人が道路経由で通学範囲に入っていません。'+(r.shortSeats?' さらに定員が'+fmt(r.shortSeats)+'人分不足。':''):
@@ -8915,7 +9035,7 @@ function renderResidents747(heard=false){
  const levelCards=Object.entries(education759).filter(([k])=>k!=='school').map(([k,t])=>{const n=r.levels[k];return '<article class="civic-need"><b>'+t.label+'</b><p>通学 '+fmt(n.assigned)+' / '+fmt(n.pupils)+'人｜道路接続のある定員 '+fmt(n.connectedSeats)+'人</p><div>'+(n.assigned<n.pupils?'<button type="button" data-education-plan="'+k+'">'+t.label+'を建てる</button>':'')+'</div></article>';}).join('');
  const focus=what=>what?' <button type="button" data-needs-focus="'+what.id+'">地図で見る</button>':'';
  modalSec.innerHTML='<button class="close" aria-label="閉じる">×</button><div class="civic-tabs" aria-label="市政"><button type="button" class="active" aria-pressed="true">住民の声</button><button type="button" id="openFinance">財政</button><button type="button" id="openCivicPlans850">計画審査</button></div><h2>住民の声</h2>'
-  +satisfactionHtml856()+'<section aria-label="住民への聞き込み"><h3>暮らしの困りごと</h3><button id="hearResidents785" type="button" class="primary">'+(heard===true?'もう一度聞く':'住民に聞く')+'</button>'+(heard===true?voiceReport785():'<p>買い物・公園・通院・駐車場・ライフラインの声を聞けます。</p>')+'</section>'
+  +satisfactionHtml856()+'<section aria-label="住民への聞き込み"><h3>暮らしの困りごと</h3><button id="hearResidents785" type="button" class="primary">'+(heard===true?'状況を再確認':'状況を再確認')+'</button>'+(voiceReport785())+'</section>'
   +(r.pop?'<article class="civic-need"><b>'+schoolIssue+'</b><p>'+schoolDesc+'</p><small>通学 '+fmt(r.assigned)+' / '+fmt(r.pupils)+'人｜つながった定員 '+fmt(r.connectedSeats)+'人</small><div>'+(r.unreachable||r.shortSeats?'<button type="button" id="openSchoolPlan">小学校を建てる</button>':'')+focus(r.learningFocus)+'</div></article><article class="civic-need"><b>'+workIssue+'</b><p>'+workDesc+'</p><small>市内で就業 '+fmt(r.filled)+' / 定員 '+fmt(r.totalJobs)+'人</small><div>'+(r.jobGap?'<button type="button" id="openWorkCatalog">職場を選ぶ</button>':'')+focus(r.workFocus)+'</div></article>'
    +(r.disconnected?'<article class="civic-need"><b>道路につながっていない住宅</b><p>'+fmt(r.disconnected)+'人の住宅に道路の接続が必要です。</p></article>':''):'<p>住宅に入居すると、通学や仕事の要望が出ます。</p>')
   +growthNeeds784()+staffingNeeds784()+(r.pop?'<details class="civic-notes"><summary>中学校・高校・大学の通学状況</summary>'+levelCards+'</details>':'')
@@ -8964,7 +9084,7 @@ $('#clock').onclick=()=>{
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
 addEventListener('pagehide',()=>save());
-function tickDay(){let m=metrics();state.money+=m.net;state.finance851={day:state.date,...m.costs,net:m.net};snapshotVisits();const life=cityLife856(true);state.occupancy=nextActivity(state.lots,describeLot,roadConnection,state.occupancy,life.score.components);state.date++;life856Cache={...life,day:state.date};updateBuildingGrowth758();life856Cache=null;updateUI();if(placingLot())updatePlacementUI();toast('日次収支 '+moneyFmt(m.net))}
+function tickDay(){let m=metrics();state.money+=m.net;state.finance851={day:state.date,...m.costs,net:m.net};snapshotVisits();const life=cityLife856(true);state.occupancy=nextActivity(state.lots,describeLot,roadConnection,state.occupancy,life.score.components);state.date++;updateVoiceDigest860(life,state.date);life856Cache={...life,day:state.date};updateBuildingGrowth758();life856Cache=null;updateUI();if(placingLot())updatePlacementUI();toast('日次収支 '+moneyFmt(m.net))}
 $('#claim').onclick=()=>{if($('#claim').disabled)return;let r=mission()[2];state.money+=r;state.mission++;state.level++;state.xp+=100;state.counts={};toast('レベル '+state.level+' にアップ！ 新しい建設施設を解放');showCatalog();updateUI()};
 $$('#categories button').forEach(b=>b.onclick=()=>{category=b.dataset.cat;cancelPlacement()});
 $('#rotate').onclick=rotatePlacement;$('#cancel').onclick=()=>{const o=relocatingLot752;cancelPlacement();if(o&&state.lots.includes(o))inspect(o);};$('#cleardistrict').onclick=$('#closeCoverage770').onclick=closeCoverage770;$('#coverageLot770').onclick=()=>{if(inspectedLot)openCoverage770(coverageKey770(inspectedLot),inspectedLot);};$('#closeinspect').onclick=()=>{inspectedParcel830=null;inspectedLot=null;$('#inspect').hidden=true;};$('#save').onclick=()=>save(false);$('#help').onclick=()=>{modalSec.innerHTML=helpMarkup;bindModal();modal.hidden=false};
@@ -10833,3 +10953,5 @@ function animate(t){requestAnimationFrame(animate);let dt=Math.min(.05,Math.max(
 
 for(const o of state.lots)if((isShop856(o.type)||o.type==='tower')&&o.growthInit856!==true){o.growthInit856=true;o.floors??=defaultFloors[o.type]||1;if(!o.growth758&&(o.floors||1)<growthCap856(o.type))o.growth758={goal:growthCap856(o.type),ready:0};}
 redrawHighway830();refreshZones();showCatalog();updateUI();bindModal();redrawRoadWorks790();refreshElectricNetwork790();redrawParcels830();requestAnimationFrame(animate);
+// Defer initial awareness until gameplay is visible; later surveys reuse the day cache.
+setTimeout(()=>{if(!state.voiceDigest860&&firstFrameReady&&!document.hidden){updateVoiceDigest860(cityLife856(),state.date);save();}},1800);

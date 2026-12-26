@@ -1,5 +1,5 @@
 // Private land sales and construction reservations; no change to city treasury.
-import {developParcel} from './parcel-development.js?v=859';
+import {developParcel} from './parcel-development.js?v=860';
 import {footprintEnvelope856} from './height-envelope856.js?v=856';
 import {paintRect,boundsOf,rotateLayout,parkingSpots,useCounts} from './layout.js?v=760';
 export const WORK_HOURS830=[480,1020];
@@ -114,7 +114,7 @@ export function makePurchasedLayout830(plot,defs){
  const type=plot.buildingType,def=defs[type];if(!def)return null;
  const {w,d,turn}=plotDimensions830(plot,plot.turn);
  if(!fitType(type,def,plot,turn))return null;
- let p=developParcel(type,w,d,0,idHash(plot.id));
+ let p=developParcel(type,w,d,0,idHash(plot.id),def,plot.id);
  // A big parcel is not a reason to enlarge a detached home or tiny store
  // to its entire depth. Keep the lot boundary and give it functional yard space.
  const b=boundsOf(p);

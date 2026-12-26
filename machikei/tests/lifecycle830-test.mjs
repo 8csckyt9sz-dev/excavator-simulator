@@ -1,3 +1,4 @@
+import {publicReserved860} from '../resident-response860.js';
 import {roadsideLines853,roadsideFrontageValid853,surveyRoadside853,crewCapacity854} from '../roadside-land853.js';
 import {FOOD856,localFoodPressure856} from '../city-life856.js';
 import {growthCap856} from '../site-growth.js';
@@ -96,3 +97,14 @@ state.parcels830=[soldOffice,secondHouse];
 clock+=100;fresh.updateLandMarket830();assert.equal(secondHouse.status,'sold','busy office crew must not reserve the housing crew');
 fresh.updateContractors788();assert.equal(secondHouse.status,'building');assert.equal(soldOffice.status,'sold');
 console.log('Separate specialty crews use compatible sites independently PASS');
+
+// The existing approved sale site is held only while the public plan awaits
+// review. Private purchases may proceed on other plots, and a rejection
+// returns the exact original site to the market.
+state.lots=[c];state.occupancy={1:{workers:0}};c.contractor788={kind:'housing',next:0};
+state.plannedBlocks830=[];state.nextSale830=0;
+const reservedForPark={id:'reserved-for-park',status:'available',x:25,z:15,w:16,d:20,turn:0,approved854:true};
+state.parcels830=[reservedForPark];state.civicPlans850=[{id:'pending-public',kind:'block',status:'pending',job:{reuseParcel860:reservedForPark.id},plots:[{...reservedForPark,publicType856:'park'}]}];
+clock+=100;fresh.updateLandMarket830();assert.equal(reservedForPark.status,'available');
+state.civicPlans850[0].status='rejected';clock+=100;fresh.updateLandMarket830();assert.equal(reservedForPark.status,'sold');
+console.log('A public review reserves an unsold site; rejection restores private purchase PASS');

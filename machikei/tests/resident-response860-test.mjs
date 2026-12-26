@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {needFocuses860,residentDigest860,publicReserved860,sameParcel860,boundedReach860} from '../resident-response860.js';
+const homes=[{id:1,x:0,z:0,residents:100,parking:12},{id:2,x:30,z:40,residents:30,parking:8},{id:3,x:600,z:600,residents:65,parking:5},{id:4,x:25,z:5,residents:10,parking:0}];
+const ranked=needFocuses860(homes,h=>h.parking,175);
+assert.equal(ranked[0].cluster860,20);assert.equal(ranked.length,2);assert.ok(ranked.some(h=>h.id===3));
+let d=residentDigest860(null,{parking:83,parks:0},12);assert.equal(d.unread,true);
+d.unread=false;d=residentDigest860(d,{parking:84},13);assert.equal(d.unread,false,'no repeat for one-person noise');
+d=residentDigest860(d,{parking:84,parks:10},14);assert.equal(d.unread,true,'new real issue notification');
+d=residentDigest860(d,{parking:0,parks:0},15);assert.equal(d.unread,false,'resolved');
+const p={id:'a',x:15,z:20,w:24,d:24},q={...p},other={...p,id:'b'};
+const plan={status:'pending',job:{reuseParcel860:p.id}};
+assert.ok(publicReserved860([plan],p.id));assert.equal(publicReserved860([plan],p.id,plan.job),false);
+assert.equal(publicReserved860([plan],other.id),false);plan.status='rejected';assert.equal(publicReserved860([plan],p.id),false);
+assert.ok(sameParcel860(p,q));assert.equal(sameParcel860(p,{...p,x:p.x+1}),false);
+const graph=new Map([['a',[{key:'b',cost:70},{key:'c',cost:140}]],['b',[{key:'c',cost:50}]],['c',[{key:'d',cost:100}]]]);
+const walk=boundedReach860({key:'a',access:10},175,k=>graph.get(k)||[]);
+assert.equal(walk.get('c'),130);assert.equal(walk.has('d'),false);assert.equal(walk.get('b'),80);
+console.log('Real local need clusters, digest significance, parcel reservation rollback and bounded walking reach PASS');

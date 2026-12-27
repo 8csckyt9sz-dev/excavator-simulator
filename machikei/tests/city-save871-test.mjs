@@ -34,8 +34,9 @@ assert.equal((await make().load()).state.date,6);
 db.fail=true;const small={...old,date:7};assert.ok((await store.write(small)).local);assert.equal((await make().load()).state.date,7,'compact fallback newer than DB takes precedence');
 const full=storage(10),failed=mockDB();failed.fail=true;const bad=createCityStore871({storage:full,key,open:failed.open});await bad.load();assert.equal((await bad.write(big)).ok,false,'no success claim when both backends fail');
 const fileless=createCityStore871({storage:storage(200000),key,open:async()=>{throw Error('blocked')}});
-await fileless.load();assert.ok((await fileless.write(old)).local);
-await assert.rejects(createCityStore871({storage:storage(20,{[key]:'{bad json'}),key,open:async()=>{throw Error('blocked')}}).load(),/could not be read/);
+assert.equal((await fileless.load()).readOnly,true);assert.equal((await fileless.write(old)).ok,false,'no write before authoritative read');
+assert.equal((await createCityStore871({storage:storage(20,{[key]:'{bad json'}),key,open:async()=>{throw Error('blocked')}}).load()).readOnly,true);
+await assert.rejects(createCityStore871({storage:storage(20,{[key]:'{bad json'}),key,open:mockDB().open}).load(),/could not be read/);
 db.fail=false;await store.clear();assert.equal((await make().load()).state,null);
 const game=fs.readFileSync('game.js','utf8'),html=fs.readFileSync('index.html','utf8');
 assert.match(game,/await cityStore871.load\(\)/);assert.match(game,/window.machiSaveBeforeUpdate871=\(\)=>commitCity871\(false\)/);
@@ -52,3 +53,45 @@ assert.deepEqual(unpackCity871(packCity871(editable)),editable);
 editable.lots[0].layout.cells='BGPFSX'.repeat(1666)+'BGPS';
 assert.deepEqual(unpackCity871(packCity871(editable)),editable);
 console.log('Cached unchanged parcel encoding preserves all edits and raw fallback PASS');
+
+// A storage-open failure cannot cause a new starter city to overwrite an
+// IndexedDB-only save. The same store can read safely when access recovers.
+const recovery=mockDB(),idbOnly=storage(30000);
+const city={...old,date:40,saveStamp871:1000};
+recovery.records.set('latest',{stamp:1000,packed:packCity871(city)});
+let openFails=true;
+const retry=createCityStore871({storage:idbOnly,key,now:()=>2000,open:async()=>{if(openFails)throw Error('timeout');return recovery.open();}});
+assert.equal((await retry.load()).readOnly,true);
+assert.equal((await retry.write({...old,date:1})).reason,'unread');
+assert.equal(recovery.records.get('latest').stamp,1000);assert.equal(idbOnly.m.size,0);
+const staleLocal=storage(30000,{[key]:JSON.stringify({...old,date:2})});
+const provisional=createCityStore871({storage:staleLocal,key,open:async()=>{throw Error('timeout')}});
+assert.equal((await provisional.load()).state.date,2);assert.equal((await provisional.write({...old,date:3})).ok,false);
+openFails=false;assert.equal((await retry.load()).state.date,40);
+assert.ok((await retry.write({...city,date:41})).ok);
+// Concurrent tabs: older-authority save must fail even with a LATER wall clock.
+// A synchronous emergency copy from the losing branch cannot revive it.
+const competing=mockDB(),sharedLocal=storage(500000);
+const makeTab=n=>createCityStore871({storage:sharedLocal,key,now:()=>n,open:competing.open});
+const origin={...old,date:11,saveStamp871:100};competing.records.set('latest',{stamp:100,packed:packCity871(origin)});
+const a=makeTab(600),b=makeTab(200);
+await a.load();await b.load();
+assert.equal((await b.write({...origin,date:12},{syncLocal:false})).ok,true);
+const loser=await a.write({...origin,date:13});
+assert.equal(loser.ok,false);assert.equal(loser.db,false);assert.equal(loser.reason,'superseded');
+assert.equal((await a.write({...origin,date:14})).ok,false);
+assert.equal((await makeTab(800).load()).state.date,12,'ignore stale branch local emergency with later wall-clock');
+await assert.rejects(a.clear(),/superseded/);
+assert.equal((await makeTab(900).load()).state.date,12);
+assert.match(game,/if\(loaded876.readOnly\)\{showSaveReadGuard876/);
+assert.match(game,/id="retrySave876"/);assert.match(game,/id="exportLocal876"/);
+console.log('Authoritative read-before-write, provisional backup only, database retry, stale writer rejection, no false success or reset PASS');
+
+const damaged=mockDB();
+damaged.records.set('latest',{stamp:500,packed:'{broken'});
+const damagedStore=createCityStore871({storage:storage(30000,{[key]:JSON.stringify(old)}),key,open:damaged.open});
+const damagedResult=await damagedStore.load();
+assert.equal(damagedResult.readOnly,true);assert.equal(damagedResult.state.date,old.date);
+assert.equal((await damagedStore.write(old)).ok,false);
+assert.equal(damaged.records.get('latest').packed,'{broken');
+console.log('Corrupt authoritative record cannot be silently overwritten with a legacy fallback PASS');

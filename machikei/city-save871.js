@@ -50,66 +50,109 @@ export function openCityDB871(idb,name){
   }catch(e){clearTimeout(timeout);done=true;reject(e);}
  });
 }
+// A fallback is safe to recover only when based on the database revision
+// actually read by this session. Old compact/raw saves remain importable.
+function readEmergency876(raw){
+ try{const r=JSON.parse(raw);return Number.isFinite(r?.base)&&Number.isFinite(r?.stamp)&&typeof r.packed==='string'?r:null;}catch{return null;}
+}
+const recordStamp876=r=>Number.isFinite(r?.stamp)?r.stamp:stamp(unpackCity871(r?.packed??r));
 export function createCityStore871({storage,idb,key='machikei-real-v1',now=()=>Date.now(),open=openCityDB871}={}){
- let db=null,serial=Promise.resolve(),lastStamp=0,hasRead=false,dbProblem=false;
- const compactKey=key+'-compact871';
- function localRead(k){try{return {raw:storage?.getItem(k)??null,ok:true};}catch{return {raw:null,ok:false};}}
+ let db=null,serial=Promise.resolve(),lastStamp=0,baseDbStamp=0,lastEmergencyStamp=0,hasRead=false,blocked=false,invalidLatest=false;
+ const compactKey=key+'-compact871',emergencyKey=key+'-emergency876';
+ function localRead(k){try{return {raw:storage?.getItem(k)??null,ok:!!storage};}catch{return {raw:null,ok:false};}}
  function localWrite(k,value){try{storage.setItem(k,value);return storage.getItem(k)===value;}catch{return false;}}
  async function load(){
-  const raw=localRead(key),compact=localRead(compactKey),candidates=[unpackCity871(raw.raw),unpackCity871(compact.raw)].filter(Boolean);
-  let dbRaw=false;
+  hasRead=false;blocked=false;
+  const raw=localRead(key),compact=localRead(compactKey),emergency=localRead(emergencyKey);
+  const e=readEmergency876(emergency.raw),localCandidates=[unpackCity871(raw.raw),unpackCity871(compact.raw)].filter(Boolean);
+  const localEmergency=e&&unpackCity871(e.packed);
+  lastEmergencyStamp=e?.stamp||0;
+  let latest=null,previous=null;
   try{
    db=await open(idb,key);
    const t=db.transaction('city','readonly'),store=t.objectStore('city');
-   const [latest,previous]=await Promise.all([request(store.get('latest')),request(store.get('previous'))]);
-   dbRaw=latest!=null||previous!=null;
-   for(const v of [latest,previous]){const s=unpackCity871(v?.packed??v);if(s)candidates.push(s);}
-   hasRead=true;
-  }catch{dbProblem=true;try{db?.close();}catch{}db=null;}
+   [latest,previous]=await Promise.all([request(store.get('latest')),request(store.get('previous'))]);
+  }catch{
+   try{db?.close();}catch{}db=null;
+   // Never start a fresh town, or autosave a stale local fallback, while an
+   // authoritative database read is unavailable. Local data is export-only.
+   const local=[...localCandidates,...(localEmergency?[localEmergency]:[])].sort((a,b)=>stamp(b)-stamp(a))[0]||null;
+   return {state:local,dbProblem:true,readOnly:true};
+  }
+  baseDbStamp=recordStamp876(latest);
+  const dbLatest=unpackCity871(latest?.packed??latest),dbPrevious=unpackCity871(previous?.packed??previous);
+  invalidLatest=!!latest&&!dbLatest;
+  // A corrupt database with no valid previous revision cannot be replaced
+  // with an older legacy fallback. The fallback remains exportable.
+  if((latest!=null||previous!=null)&&!dbLatest&&!dbPrevious){
+   const local=[...localCandidates,...(localEmergency?[localEmergency]:[])].sort((a,b)=>stamp(b)-stamp(a))[0]||null;
+   return {state:local,dbProblem:true,readOnly:true};
+  }
+  const candidates=[...localCandidates,dbLatest,dbPrevious].filter(Boolean);
+  // A tab that was superseded can leave its last synchronous emergency copy;
+  // a later authoritative DB revision invalidates that branch, regardless of
+  // its wall-clock timestamp. Never choose that stale emergency over the DB.
+  if(localEmergency&&e.stamp===stamp(localEmergency)&&(e.base===baseDbStamp||e.stamp===baseDbStamp))candidates.push(localEmergency);
   candidates.sort((a,b)=>stamp(b)-stamp(a));
-  const best=candidates[0]||null;lastStamp=stamp(best);
-  // A corrupt record must not silently be replaced by an empty town.
-  if(!best&&(raw.raw!=null||compact.raw!=null||dbRaw||!raw.ok&&dbProblem))throw Error('saved city could not be read');
-  return {state:best,dbProblem};
+  const best=candidates[0]||null;lastStamp=Math.max(stamp(best),baseDbStamp,lastEmergencyStamp);
+  if(!best&&localEmergency)return {state:localEmergency,dbProblem:true,readOnly:true};
+  if(!best&&(raw.raw!=null||compact.raw!=null||emergency.raw!=null||latest!=null||previous!=null))throw Error('saved city could not be read');
+  if(!best&&(!raw.ok||!compact.ok||!emergency.ok))return {state:null,dbProblem:false,readOnly:true};
+  hasRead=true;
+  return {state:best,dbProblem:false,readOnly:false};
  }
  function write(state,{syncLocal=true}={}){
+  if(!hasRead||blocked)return Promise.resolve({ok:false,local:false,db:false,reason:blocked?'superseded':'unread'});
   if(!validCity871(state))return Promise.resolve({ok:false,local:false,db:false});
+  const observed=readEmergency876(localRead(emergencyKey).raw);
+  if(observed&&observed.stamp>lastEmergencyStamp&&observed.base===baseDbStamp){blocked=true;return Promise.resolve({ok:false,local:false,db:false,reason:'superseded'});}
   const when=Math.max(now(),lastStamp+1,stamp(state)+1);lastStamp=when;state.saveStamp871=when;
   let packed;
   try{packed=packCity871(state);}catch{return Promise.resolve({ok:false,local:false,db:false});}
-  // The compact copy normally takes far less space than raw parcel grids.
-  // Never erase the previous legacy snapshot to make room for a new one.
-  let local=false;
-  if(syncLocal||!db){
-   local=localWrite(compactKey,packed);
-   if(!local){try{local=localWrite(key,JSON.stringify(state));}catch{}}
+  let local=false,localBase=baseDbStamp;
+  function emergencyCopy(base){
+   const existing=readEmergency876(localRead(emergencyKey).raw);
+   if(existing&&(existing.stamp>lastEmergencyStamp||existing.stamp>when))return false;
+   const ok=localWrite(emergencyKey,JSON.stringify({base,stamp:when,packed}));
+   if(ok){lastEmergencyStamp=when;localBase=base;}
+   return ok;
   }
+  // A synchronous emergency copy protects a pagehide. It cannot outrank a
+  // different DB revision, and never replaces the old raw or compact files.
+  if(syncLocal)local=emergencyCopy(baseDbStamp);
   const saveDB=async()=>{
-   let stored=false;
-   if(db&&hasRead){
-    try{
-     const t=db.transaction('city','readwrite'),done=transactionDone(t),s=t.objectStore('city'),r=s.get('latest');
-     // The read and writes stay in a single transaction, including when two
-     // same-origin tabs race. Do not overwrite a newer committed snapshot.
-     r.onsuccess=()=>{
-      const prior=r.result,priorStamp=Number.isFinite(prior?.stamp)?prior.stamp:stamp(unpackCity871(prior));
-      if(priorStamp>when)return;
-      if(prior)s.put(prior,'previous');
-      s.put({stamp:when,packed},'latest');
-     };
-     await done;stored=true;
-    }catch{}
-   }
-   // If IndexedDB failed, try local fallback even for ordinary autosave.
-   if(!stored&&!local){local=localWrite(compactKey,packed);if(!local){try{local=localWrite(key,JSON.stringify(unpackCity871(packed)));}catch{}}}
+   if(blocked)return {ok:false,local:false,db:false,reason:'superseded'};
+   let stored=false,superseded=false,wrote=false;
+   try{
+    const t=db.transaction('city','readwrite'),done=transactionDone(t),s=t.objectStore('city'),r=s.get('latest');
+    r.onsuccess=()=>{
+     const prior=r.result,priorStamp=recordStamp876(prior);
+     // Compare against the revision this session actually read/committed,
+     // not the current wall-clock. A later timestamp cannot authorize
+     // overwriting data another tab has since committed.
+     if(priorStamp!==baseDbStamp){superseded=true;return;}
+     if(prior&&!invalidLatest)s.put(prior,'previous');
+     s.put({stamp:when,packed},'latest');wrote=true;
+    };
+    await done;
+    if(wrote&&!superseded){stored=true;baseDbStamp=when;invalidLatest=false;}
+   }catch{}
+   if(superseded){blocked=true;return {ok:false,local:false,db:false,reason:'superseded'};}
+   // If a previously queued save committed since the emergency copy was
+   // created, retag the fallback to the current known base on failure.
+   if(!stored&&(!local||localBase!==baseDbStamp))local=emergencyCopy(baseDbStamp);
    return {ok:stored||local,local,db:stored,stamp:when,bytes:packed.length};
   };
   const result=serial.then(saveDB,saveDB);serial=result.catch(()=>{});return result;
  }
  async function clear(){
-  await serial;
-  if(db&&hasRead){const t=db.transaction('city','readwrite'),done=transactionDone(t);t.objectStore('city').clear();await done;}
-  storage.removeItem(key);storage.removeItem(compactKey);lastStamp=0;
+  await serial;if(!hasRead||blocked||![key,compactKey,emergencyKey].every(k=>localRead(k).ok))throw Error('unread or superseded city');
+  const observed=readEmergency876(localRead(emergencyKey).raw);if(observed&&observed.stamp>lastEmergencyStamp){blocked=true;throw Error('newer local city exists');}
+  let conflict=false;
+  const t=db.transaction('city','readwrite'),done=transactionDone(t),s=t.objectStore('city'),r=s.get('latest');
+  r.onsuccess=()=>{if(recordStamp876(r.result)!==baseDbStamp){conflict=true;return;}s.clear();};
+  await done;if(conflict){blocked=true;throw Error('newer city exists');}
+  storage.removeItem(key);storage.removeItem(compactKey);storage.removeItem(emergencyKey);lastStamp=baseDbStamp=lastEmergencyStamp=0;
  }
  return {load,write,clear};
 }

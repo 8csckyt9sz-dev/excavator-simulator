@@ -1,5 +1,5 @@
 import {planResidentialBasement875,surfaceLayout875} from './auto-basement875.js?v=875';
-import {createCityStore871,validCity871,unpackCity871} from './city-save871.js?v=874';
+import {createCityStore871,validCity871,unpackCity871} from './city-save871.js?v=876';
 import {frameRate871,pixelRatio871,framePacer871,simulationSteps871,visualRate874,visualGate874,shadowSize874} from './power871.js?v=874';
 import {irregular868,area868,occupiedRects868,footprint868,containsLot868,connectedParcel868} from './irregular-lot868.js?v=868';
 import {isDirectoryLot865,registerBuilding865,migrateBuildingNumbers865,buildingName865,directoryRows865,filterDirectory865} from './building-directory865.js?v=865';
@@ -367,8 +367,19 @@ let state={money:95000000,level:1,xp:0,mission:0,counts:{},lots:[],roads:[],date
 let storage871;try{storage871=localStorage;}catch{}
 const cityStore871=createCityStore871({storage:storage871,idb:globalThis.indexedDB,key:SAVE});
 let saved=false;
-try{const loaded=await cityStore871.load();if(loaded.state){state=loaded.state;saved=true}}
-catch(e){$('#loading').innerHTML='<h2>保存データを読み込めません</h2><p>上書きせず停止しました。Safariのストレージ設定を確認し、開き直してください。</p>';throw e;}
+function showSaveReadGuard876(local=null){
+ const panel=$('#loading');
+ panel.innerHTML='<h2>保存データを確認できません</h2><p>街を上書きしないよう停止しました。再読み込みして確認してください。</p><button id="retrySave876" type="button">もう一度読み込む</button>'+(local?'<p>端末内に残っているコピーをファイルに退避できます。最新版かどうかは未確認です。</p><button id="exportLocal876" type="button">残っているコピーを保存</button>':'');
+ $('#retrySave876').onclick=()=>location.reload();
+ const exportBtn=$('#exportLocal876');if(exportBtn)exportBtn.onclick=()=>{
+  const url=URL.createObjectURL(new Blob([JSON.stringify(local)],{type:'application/json'})),a=document.createElement('a');
+  a.href=url;a.download='machikei-recovery-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ };
+}
+let loaded876;
+try{loaded876=await cityStore871.load()}catch(e){showSaveReadGuard876();throw e;}
+if(loaded876.readOnly){showSaveReadGuard876(loaded876.state);throw Error('authoritative city read unavailable');}
+if(loaded876.state){state=loaded876.state;saved=true}
 state.city850=normalizeCity850(state.city850);
 B=cityRadius850(state.city850);
 state.civicPlans850=normalizeCivicPlans850(state.civicPlans850);
@@ -7947,7 +7958,7 @@ function commitCity871(silent=true){
  // is hidden, then the large transactional database is written as well.
  return cityStore871.write(state,{syncLocal:!silent||document.hidden||seq%4===1}).then(r=>{
   if(seq===saveSeq871){b.disabled=false;b.textContent=r.ok?'保存':'保存失敗';b.classList.toggle('new-civic850',!r.ok);}
-  if(!r.ok&&(!silent||Date.now()-saveWarn871>30000)){saveWarn871=Date.now();toast('保存できません。閉じないで設定 → バックアップから保存してください。');}
+  if(!r.ok&&(!silent||Date.now()-saveWarn871>30000)){saveWarn871=Date.now();toast(r.reason==='superseded'?'別の画面に新しい保存があります。この街を閉じず、設定 → バックアップへ。':'保存できません。閉じないで設定 → バックアップから保存してください。');}
   else if(!silent&&r.ok)toast('この端末に保存しました');
   return r.ok;
  });

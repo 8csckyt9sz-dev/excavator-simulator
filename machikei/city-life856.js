@@ -15,8 +15,8 @@ const WEIGHT={shops:12,parks:7,health:12,parking:8,utilities:20,safety:13,educat
 export function scoreHouse856(h){
  const n=Math.max(1,h.residents||0);
  return {shops:(h.shops??Infinity)<=450?1:0,parks:(h.parks??Infinity)<=350?1:0,
-  health:h.health?1:0,parking:clamp(1-finite(h.parking)/Math.max(1,n*.45)),utilities:finite(h.utilityRatio??(h.utilities?1:0)),
-  safety:clamp(h.safety??0),education:clamp(h.education??1),jobs:clamp(h.jobs??1),traffic:clamp(h.traffic??1)};
+  health:h.health?1:0,parking:h.parkingDemand!=null?ratio(h.parkingDemand-finite(h.parking),h.parkingDemand):clamp(1-finite(h.parking)/Math.max(1,n*.45)),utilities:finite(h.utilityRatio??(h.utilities?1:0)),
+  safety:clamp(h.safety??0),education:h.educationDemand!=null?ratio(finite(h.educationServed),h.educationDemand):clamp(h.education??1),jobs:clamp(h.jobs??1),traffic:clamp(h.traffic??1)};
 }
 export function satisfaction856(homes){
  const rows=homes.filter(h=>h.residents>0),n=rows.reduce((a,h)=>a+h.residents,0),parts=Object.fromEntries(Object.keys(WEIGHT).map(k=>[k,0])),components=new Map();
@@ -25,7 +25,12 @@ export function satisfaction856(homes){
   for(const k of Object.keys(parts))parts[k]+=values[k]*h.residents;
   const c=components.get(h.component)||{n:0,sum:0};c.n+=h.residents;c.sum+=score*h.residents;components.set(h.component,c);
  }
- for(const k of Object.keys(parts))parts[k]=n?(parts[k]>=n?100:Math.min(99.9,Math.round(parts[k]/n*1000)/10)):null;
+ const percent=(served,need)=>need<=0?100:served>=need?100:Math.min(99.9,Math.round(served/need*1000)/10);
+ for(const k of Object.keys(parts))parts[k]=n?percent(parts[k],n):null;
+ // These two measures have real numerator/denominator counts, unlike opinion
+ // scores. Count the actual children and cars rather than weighting by adults.
+ if(n&&rows.every(h=>h.educationDemand!=null))parts.education=percent(rows.reduce((a,h)=>a+finite(h.educationServed),0),rows.reduce((a,h)=>a+finite(h.educationDemand),0));
+ if(n&&rows.every(h=>h.parkingDemand!=null))parts.parking=percent(rows.reduce((a,h)=>a+Math.max(0,finite(h.parkingDemand)-finite(h.parking)),0),rows.reduce((a,h)=>a+finite(h.parkingDemand),0));
  const score=n?Math.round(Object.keys(WEIGHT).reduce((s,k)=>s+WEIGHT[k]*parts[k]/100,0)):null;
  return {n,score,parts,components:new Map([...components].map(([k,v])=>[k,Math.round(v.sum/v.n)]))};
 }

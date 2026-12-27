@@ -108,6 +108,7 @@ export function assessNeeds({lots,roads,step=12,walkLinks=null,roadLinks=null}) 
    .sort((a,b)=>b.missing-a.missing||a.id-b.id)[0]||null;
   return {pupils,assigned,unreachable,seats:schools.reduce((n,s)=>n+s.seats,0),
    connectedSeats:schools.reduce((n,s)=>n+(s.road?s.seats:0),0),shortSeats:Math.max(0,pupils-assigned-unreachable),learningFocus,
+   byHome:Object.fromEntries(homes.map((h,i)=>[h.id,{pupils:h.children,assigned:match.home[i],unreachable:choices[i].length?0:h.children}])),
    bySchool:Object.fromEntries(schools.map((s,i)=>[s.id,{kind,enrolled:match.school[i],seats:s.seats,linked:!!s.road,commuters:match.commuters[i]}]))};
  }
  const levels=Object.fromEntries(Object.entries(education759).map(([kind,profile])=>[kind,assignLevel(kind,profile)]));

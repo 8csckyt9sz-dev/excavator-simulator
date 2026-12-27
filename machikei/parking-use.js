@@ -25,8 +25,10 @@ export function publicParking(a) {
 // All occupants have a real residential address and a legal connected bay.
 // Keep some shared capacity for arrivals instead of claiming every public
 // slot with long-term residents. This is a game balance rule, not a quota.
-export function assignResidentParking(access,occupancy,walkDistance,locked=new Map(),blocked=new Set()) {
- const homes=access.filter(a=>a.walk&&occupancy(a.o.id)>0).sort(idOrder);
+export function assignResidentParking(access,occupancy,walkDistance,locked=new Map(),blocked=new Set(),allHomes=[]) {
+ const byAddress=new Map(access.filter(a=>occupancy(a.o.id)>0).map(a=>[a.o.id,a]));
+ for(const o of allHomes)if(occupancy(o.id)>0&&!byAddress.has(o.id))byAddress.set(o.id,{o,component:null,walk:null,bays:[]});
+ const homes=[...byAddress.values()].sort(idOrder);
  const publics=access.filter(a=>publicParking(a)&&a.bays.length);
  const residents=new Map(locked),byHome=new Map(),unserved=new Map(),usedPublic=new Map();
  for(const [id] of locked){const lotId=Number(id.split(':')[0]);usedPublic.set(lotId,(usedPublic.get(lotId)||0)+1);}
@@ -42,7 +44,7 @@ export function assignResidentParking(access,occupancy,walkDistance,locked=new M
    if(!demand||residents.has(b.id)||blocked.has(b.id))return false;
    const car={home:a.o.id,bay:b};output.push(car);residents.set(b.id,car);demand--;return true;
   };
-  for(const b of a.bays)claim(b);
+  if(a.walk)for(const b of a.bays)claim(b);
   needs.set(a.o.id,{claim,remaining:()=>demand});
  }
  // Eligibility is measured after host residents have received their spaces.
@@ -54,7 +56,7 @@ export function assignResidentParking(access,occupancy,walkDistance,locked=new M
  const pools=[...publics.map(p=>({p,bays:p.bays,shared:false})),...shared.map(v=>({...v,shared:true}))];
  for(const a of homes){
   const {claim,remaining}=needs.get(a.o.id);
-  if(remaining()){
+  if(a.walk&&remaining()){
    const choices=[];
    for(const candidate of pools){
     const {p,bays}=candidate;

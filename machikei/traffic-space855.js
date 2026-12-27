@@ -170,9 +170,16 @@ export function trafficSpace855(){
  function pose(id){return owners.get(id)?.p||null;}
  function markWait(id,dt){blocked.delete(id);if(owners.has(id))waits.set(id,(waits.get(id)||0)+dt);}
  function needsPreview(id,p,d){return !leases.has(id)&&swept(owners.get(id)?.p,p,d).some(q=>hitZones(q).size>0);}
- function nearby(x,z,radius=16,y=0){
-  let vehicles=0,queued=0;for(const [id,o] of owners){if(Math.abs((o.p.y||0)-y)>HEIGHT||Math.hypot(o.p.x-x,o.p.z-z)>radius)continue;vehicles++;if((waits.get(id)||0)>.8)queued++;}
-  return {vehicles,queued};
+ function nearby(x,z,radius=16,y=0,grace=8){
+  let vehicles=0,queued=0,congested=0,excessDelay=0;
+  for(const [id,o] of owners){
+   if(Math.abs((o.p.y||0)-y)>HEIGHT||Math.hypot(o.p.x-x,o.p.z-z)>radius)continue;
+   vehicles++;const wait=waits.get(id)||0;
+   if(wait>.8)queued++;
+   const excess=Math.max(0,wait-grace);
+   if(excess>0){congested++;excessDelay+=Math.min(1,excess/25);}
+  }
+  return {vehicles,queued,congested,delayScore:vehicles?excessDelay/vehicles:0};
  }
  return {move,drop,retain,pose,markWait,nearby,setZones,needsPreview,stepBack,holds:id=>leases.has(id)};
 }

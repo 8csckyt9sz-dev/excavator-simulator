@@ -6,7 +6,7 @@ import {districtCache864} from './district-cache864.js?v=864';
 import {needFocuses860,residentDigest860,publicReserved860,sameParcel860,boundedReach860} from './resident-response860.js?v=860';
 import {streetSurface857,curveStrips857,arcStrips857,roadsidePoint857} from './street-fixtures857.js?v=857';
 import {routePreview857,maneuverPreview857} from './traffic-yield857.js?v=857';
-import {trafficSpace855} from './traffic-space855.js?v=861';
+import {trafficSpace855} from './traffic-space855.js?v=873';
 import {roadsideLines853,roadsideFrontageValid853,surveyRoadside853,planInventory853,crewCapacity854,plotArea854} from './roadside-land853.js?v=859';
 import {plotFront830} from './land-market830.js?v=860';
 import {urbanPressure852,mergerAllowed852,withdrawPremature852,findRoadExtension852,compileExtension852,validateExtension852,extensionArea852} from './civic-development852.js?v=859';
@@ -41,7 +41,7 @@ import {legacyRoadEdges,indexRoadEdges,driveRoadEdge,currentRoadArms,roadCollisi
 import {fitParkingLayout} from './parking-fit.js?v=868';
 import {WALK_STEP,walkSnap,walkBounds,walkGraph,planWalk,maxTwoLanes,arcadeBays,arcadeEntranceEnds} from './walkways.js?v=780';
 import {advanceClock,atNight,clockLabel,cityPhase,workCanDepart,workCanLeave,normalizeMinute,CLOCK_SPEEDS,daylightProfile861} from './city-time.js?v=861';
-import {assessNeeds,schoolPlaces759,education759} from './resident-needs.js?v=772';
+import {assessNeeds,schoolPlaces759,education759} from './resident-needs.js?v=873';
 import {profiles770,travel770,coverageGraph770} from './public-coverage.js?v=779';
 import * as T from './vendor/three.module.js';
 import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,bayAtCell,selectBay,addParkingBay,removeParkingBay} from './layout.js?v=868';
@@ -50,10 +50,10 @@ import {lotAccess,tripPaths,walkingRoute,routeLength,parkedCommute,reconcileTrip
 import {HOME_FLOORS,housingType,multiHome,unitBasedApartment,APARTMENT_DEFAULT_ROOMS,MAX_APARTMENT_ROOMS,cleanRooms,apartmentEnvelope} from './housing-types.js?v=759';
 import {canGrow,firstFloors,buildingJob,siteProgress,constructionPhase,chooseExterior,considerGrowth,growthReadiness784,growthCap856} from './site-growth.js?v=857';
 import {siteFloorCap856,hasHeightEnvelope856,siteSizeCandidates856} from './height-envelope856.js?v=856';
-import {FOOD856,SHOP_FLOORS856,isShop856,satisfaction856,satisfactionLabels856,shopEconomy856,localFoodPressure856,developmentStock856} from './city-life856.js?v=857';
+import {FOOD856,SHOP_FLOORS856,isShop856,satisfaction856,satisfactionLabels856,shopEconomy856,localFoodPressure856,developmentStock856} from './city-life856.js?v=873';
 import {UNDERGROUND_WIDTH,UNDERGROUND_LENGTH,MIN_PARKING_DEPTH,MAX_PARKING_DEPTH,DEFAULT_PARKING_DEPTH,parkingDepth,parkingBasements,undergroundSpaces,undergroundGate,undergroundAccess,UNDERGROUND_DIRECTIONS869,undergroundSide869,undergroundYaw869} from './underground-parking.js?v=869';
 import {garageGroundPlan,garageActiveFloors,RAMP_LANE,DECK_LANE,RAMP_LANDING} from './garage-routes.js?v=754';
-import {assignResidentParking,parkingCandidates,BAY_MAX_WALK,basementSharing866,SHARED_BASEMENT_MIN866} from './parking-use.js?v=866';
+import {assignResidentParking,parkingCandidates,BAY_MAX_WALK,basementSharing866,SHARED_BASEMENT_MIN866} from './parking-use.js?v=873';
 import {lotBounds,constrainedFreeLot,reframeLot} from './lot-fit.js?v=762';
 // Reflector classes are written only inside the linear offscreen scene pass.
 const reflectFlag610={value:0}, reflectMaterials610=new WeakMap();
@@ -5503,11 +5503,9 @@ function surveyPublic856(c,comp,edges){
  // rounding and actual assignment as the school report, not only its single
  // city-wide worst household.
  for(const [type,r] of Object.entries(life.schools.levels||{})){
-  if(r.pupils<=r.assigned)continue;const profile=education759[type],missing=new Map(),assigned=new Map();
-  if(profile){
-   for(const school of Object.values(r.bySchool||{}))for(const [id,n] of Object.entries(school.commuters||{}))assigned.set(+id,(assigned.get(+id)||0)+n);
-   let carry=0;for(const h of [...life.homes].sort((a,b)=>a.id-b.id)){carry+=h.residents*profile.ratio;const pupils=Math.floor(carry/100);carry%=100;missing.set(h.id,Math.max(0,pupils-(assigned.get(h.id)||0)));}
-  }else if(r.learningFocus)missing.set(r.learningFocus.id,r.pupils-r.assigned);
+  if(r.pupils<=r.assigned)continue;const missing=new Map();
+  if(r.byHome)for(const [id,a] of Object.entries(r.byHome))missing.set(+id,Math.max(0,a.pupils-a.assigned));
+  else if(r.learningFocus)missing.set(r.learningFocus.id,r.pupils-r.assigned);
   add(type,1500,h=>missing.get(h.id)||0,type);
  }
  const tasks=candidates.filter(v=>defs[v.type]?.[2]<=state.level).sort((a,b)=>b.n-a.n||(a.type==='parkingGarage'?-1:b.type==='parkingGarage'?1:0)).flatMap(a=>a.focuses.map(focus=>({a,focus})));
@@ -9067,6 +9065,7 @@ function surveyNeighborhood785(){
   const dist=map=>{const at=a&&map.get(a.key);return at?at.cost+a.access:Infinity;};
   return {id:o.id,x:o.x,z:o.z,component:roadConnection(o),residents:res,shops:dist(shops),parks:dist(parks),
    health:res&&!!lotReach770(o,'hospital',clinics),parking:parking749.unserved.get(o.id)||0,
+   parkingDemand:(parking749.byHome.get(o.id)?.length||0)+(parking749.unserved.get(o.id)||0),trafficAnchor:a?coverageNodes770.get(a.key)?.node:null,
    utilities:res&&['water','sewage','power'].every(k=>!!lotReach770(o,k)),utilityRatio:res?['water','sewage','power'].filter(k=>!!lotReach770(o,k)).length/3:1,
    safety:res?['police','fire'].filter(k=>!!lotReach770(o,k)).length/2:1,missingServices:res?['water','sewage','power','police','fire'].filter(k=>!lotReach770(o,k)):[]};
  });
@@ -9079,24 +9078,38 @@ function cityLife856(force=false){
  const n=surveyNeighborhood785(),schools=citizenReport747(),employment=new Map();
  for(const o of state.lots){
   const comp=roadConnection(o),r=lotActivity.get(o.id)||describeLot(o);if(comp==null)continue;
-  const v=employment.get(comp)||{pop:0,jobs:0};v.pop+=r.residents||0;v.jobs+=r.jobs||0;employment.set(comp,v);
+  const v=employment.get(comp)||{pop:0,workers:0};v.pop+=r.residents||0;v.workers+=r.workers||0;employment.set(comp,v);
  }
- const seats=new Map();
- for(const school of Object.values(schools.bySchool||{}))for(const [id,count] of Object.entries(school.commuters||{}))seats.set(+id,(seats.get(+id)||0)+count);
+ // Spatial buckets keep the local signal grace lookup cheap even in large cities.
+ const signalBins=new Map(),signalSize=90;
+ for(const {r,plan} of junctionSignals670.values()){
+  const k=Math.floor(r.x/signalSize)+','+Math.floor(r.z/signalSize);
+  if(!signalBins.has(k))signalBins.set(k,[]);
+  signalBins.get(k).push({x:r.x,z:r.z,grace:Math.max(8,(plan.groups.length-1)*16.5+3.5+6)});
+ }
  for(const h of n.homes){
-  const e=employment.get(h.component),expected=Math.floor(h.residents*.25);
-  h.education=expected?Math.min(1,(seats.get(h.id)||0)/expected):1;
-  h.jobs=h.component==null?0:Math.min(1,(e?.jobs||0)/Math.max(1,(e?.pop||0)*.62));
-  const road=roadSpace855.nearby(h.x,h.z,35);h.traffic=road.vehicles?1-Math.min(.7,road.queued/road.vehicles):1;
+  if(!h.residents)continue;
+  const e=employment.get(h.component),expected=Math.floor((e?.pop||0)*.62);
+  h.educationDemand=0;h.educationServed=0;
+  for(const level of Object.values(schools.levels||{})){const a=level.byHome?.[h.id];h.educationDemand+=a?.pupils||0;h.educationServed+=a?.assigned||0;}
+  h.education=h.educationDemand?Math.min(1,h.educationServed/h.educationDemand):1;
+  h.jobs=h.component==null?0:expected?Math.min(1,(e?.workers||0)/expected):1;
+  // Inspect streets at the actual entrance rather than the centre of a large
+  // tower. A full normal red phase plus start-up allowance isn't congestion.
+  const at=h.trafficAnchor||h,x=Math.floor(at.x/signalSize),z=Math.floor(at.z/signalSize);
+  let grace=8;
+  for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)for(const p of signalBins.get((x+dx)+','+(z+dz))||[])if(Math.hypot(p.x-at.x,p.z-at.z)<=90)grace=Math.max(grace,p.grace);
+  const road=roadSpace855.nearby(at.x,at.z,60,0,grace);
+  h.traffic=h.component==null?0:1-road.delayScore;h.trafficCongested=road.congested;
  }
  const stores=state.lots.filter(o=>isShop856(o.type)&&!unfinished758(o)).map(o=>({...o,...(lotActivity.get(o.id)||describeLot(o)),component:roadConnection(o)}));
  life856Cache={day:state.date,...n,schools,score:satisfaction856(n.homes),economy:shopEconomy856(n.homes,stores)};
  return life856Cache;
 }
-function satisfactionHtml856(){
- const a=cityLife856(true).score;
+function satisfactionHtml856(life=cityLife856(true)){
+ const a=life.score;
  if(a.score==null)return '<article class="civic-need"><b>街の満足度：住民の入居後に集計</b></article>';
- return '<article class="civic-need"><b>街の満足度 '+a.score+'%（住民数で加重）</b><p>'+Object.entries(a.parts).map(([k,v])=>satisfactionLabels856[k]+' '+v+'%').join('　')+'</p><small>教育・買い物・医療・仕事・交通などの充足から計算。満足度が転入・転出に反映されます。交通は集計時点の周辺待機状況です。</small></article>';
+ return '<article class="civic-need"><b>街の満足度 '+a.score+'%（生活項目の総合）</b><p>'+Object.entries(a.parts).map(([k,v])=>satisfactionLabels856[k]+' '+v+'%').join('　')+'</p><small>教育：実際の通学 '+fmt(life.homes.reduce((n,h)=>n+(h.educationServed||0),0))+' / '+fmt(life.homes.reduce((n,h)=>n+(h.educationDemand||0),0))+'人。駐車場：割当 '+fmt(life.homes.reduce((n,h)=>n+Math.max(0,(h.parkingDemand||0)-(h.parking||0)),0))+' / '+fmt(life.homes.reduce((n,h)=>n+(h.parkingDemand||0),0))+'台。仕事：実際の就業率。交通：住宅の出入口付近で通常の信号待ちを超える滞留のみ減点。満足度は転入・転出に反映されます。</small></article>';
 }
 // Civic proposals use genuine local household/service/job state. The proposed
 // road plan is a saved snapshot; voting weights are explicitly estimates.
@@ -9107,9 +9120,8 @@ function districtSnapshot850(area){
  const housingCapacity=rows.reduce((n,r)=>n+(r.residentCapacity||0),0),jobs=rows.reduce((n,r)=>n+(r.jobs||0),0);
  if(!population)return districtNeeds850({population,homes,housingCapacity,jobs});
  const ids=new Set(local.map(o=>o.id)),survey=cityLife856(),localVoices=collectVoices785(survey.homes.filter(o=>ids.has(o.id)));
- const schools=survey.schools;let assigned=0;
- for(const school of Object.values(schools.bySchool||{}))for(const [id,n] of Object.entries(school.commuters||{}))if(ids.has(Number(id)))assigned+=n;
- return districtNeeds850({population,homes,housingCapacity,jobs,schoolGap:Math.max(0,Math.ceil(population*.25)-assigned),voices:localVoices});
+ const schoolGap=survey.homes.filter(h=>ids.has(h.id)).reduce((n,h)=>n+Math.max(0,(h.educationDemand||0)-(h.educationServed||0)),0);
+ return districtNeeds850({population,homes,housingCapacity,jobs,schoolGap,voices:localVoices});
 }
 function plannedParcels850(job){
  const pts=job.points||[],w=job.baseWidth||10;
@@ -9265,7 +9277,7 @@ function voiceReport785(){
 }
 function renderResidents747(heard=true){
  if(state.voiceDigest860){state.voiceDigest860.unread=false;syncCivicBadge850();save();}
- const r=citizenReport747();
+ const life=cityLife856(true),r=life.schools;
  const schoolIssue=r.unreachable?'通える小学校がない':r.shortSeats?'小学校の定員が足りない':'通学先は足りています';
  const schoolDesc=r.unreachable?fmt(r.unreachable)+'人が道路経由で通学範囲に入っていません。'+(r.shortSeats?' さらに定員が'+fmt(r.shortSeats)+'人分不足。':''):
   r.shortSeats?fmt(r.shortSeats)+'人分の定員が不足。校舎を広げるか、小学校を増やせます。':r.pupils?'学齢の子は近くの小学校に割り当て済みです。':'まだ通学対象の住民がいません。';
@@ -9274,7 +9286,7 @@ function renderResidents747(heard=true){
  const levelCards=Object.entries(education759).filter(([k])=>k!=='school').map(([k,t])=>{const n=r.levels[k];return '<article class="civic-need"><b>'+t.label+'</b><p>通学 '+fmt(n.assigned)+' / '+fmt(n.pupils)+'人｜道路接続のある定員 '+fmt(n.connectedSeats)+'人</p><div>'+(n.assigned<n.pupils?'<button type="button" data-education-plan="'+k+'">'+t.label+'を建てる</button>':'')+'</div></article>';}).join('');
  const focus=what=>what?' <button type="button" data-needs-focus="'+what.id+'">地図で見る</button>':'';
  modalSec.innerHTML='<button class="close" aria-label="閉じる">×</button><div class="civic-tabs" aria-label="市政"><button type="button" class="active" aria-pressed="true">住民の声</button><button type="button" id="openFinance">財政</button><button type="button" id="openCivicPlans850">計画審査</button><button id="openBuildings865" type="button">建物一覧</button></div><h2>住民の声</h2>'
-  +satisfactionHtml856()+'<section aria-label="住民への聞き込み"><h3>暮らしの困りごと</h3><button id="hearResidents785" type="button" class="primary">'+(heard===true?'状況を再確認':'状況を再確認')+'</button>'+(voiceReport785())+'</section>'
+  +satisfactionHtml856(life)+'<section aria-label="住民への聞き込み"><h3>暮らしの困りごと</h3><button id="hearResidents785" type="button" class="primary">'+(heard===true?'状況を再確認':'状況を再確認')+'</button>'+(voiceReport785())+'</section>'
   +(r.pop?'<article class="civic-need"><b>'+schoolIssue+'</b><p>'+schoolDesc+'</p><small>通学 '+fmt(r.assigned)+' / '+fmt(r.pupils)+'人｜つながった定員 '+fmt(r.connectedSeats)+'人</small><div>'+(r.unreachable||r.shortSeats?'<button type="button" id="openSchoolPlan">小学校を建てる</button>':'')+focus(r.learningFocus)+'</div></article><article class="civic-need"><b>'+workIssue+'</b><p>'+workDesc+'</p><small>市内で就業 '+fmt(r.filled)+' / 定員 '+fmt(r.totalJobs)+'人</small><div>'+(r.jobGap?'<button type="button" id="openWorkCatalog">職場を選ぶ</button>':'')+focus(r.workFocus)+'</div></article>'
    +(r.disconnected?'<article class="civic-need"><b>道路につながっていない住宅</b><p>'+fmt(r.disconnected)+'人の住宅に道路の接続が必要です。</p></article>':''):'<p>住宅に入居すると、通学や仕事の要望が出ます。</p>')
   +growthNeeds784()+staffingNeeds784()+(r.pop?'<details class="civic-notes"><summary>中学校・高校・大学の通学状況</summary>'+levelCards+'</details>':'')
@@ -11100,7 +11112,7 @@ function syncResidentParking749(){
  const stillOut=new Map([...parking749.residents].filter(([id])=>residentOut749.has(id)&&currentBays.has(id)).map(([id,a])=>[id,{...a,bay:currentBays.get(id)}]));
  parkingDay749=state.date;
  parking749=assignResidentParking(townAccess,id=>lotActivity.get(id)?.residents||0,
-  cachedParkingDistance864,stillOut,reservedBays);
+  cachedParkingDistance864,stillOut,reservedBays,state.lots.filter(o=>defs[o.type][6]==='home'));
  nextParkingDraw749=0;
 }
 function lotParkedBays754(id){

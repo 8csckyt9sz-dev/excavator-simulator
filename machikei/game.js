@@ -9403,7 +9403,7 @@ function renderFinance(){
  (prev&&Number.isFinite(prev.day)?'<p>第 '+fmt(prev.day)+' 日の精算済支出 '+moneyFmt(prev.total)+'（県 '+moneyFmt(prev.prefecture)+'／国 '+moneyFmt(prev.national)+'）</p>':'<p>次の日次精算から支払い履歴を表示します。</p>')+
  '<p>税率倍率 <input id="tax" type="range" min="0.5" max="1.5" step=".05" value="'+state.taxRate+'"> <b id="taxval">'+Math.round(state.taxRate*100)+'%</b></p>'+
  '<p>税収は従来のゲーム倍率のまま。維持費は熊本市・菊池市の予算を参考に日額化したゲーム用概算です。国・県が管理する道路を市が一律負担する制度ではなく、ゲームでは共同事業の負担を簡略化しています。毎日自動精算します。</p><button id="collect">翌日へ進む</button>';
- bindModal();$('#openResidents').onclick=renderResidents747;$('#openCivicPlans850').onclick=renderCivicPlans850;$('#tax').oninput=e=>{state.taxRate=+e.target.value;$('#taxval').textContent=Math.round(state.taxRate*100)+'%';save()};$('#tax').onchange=renderFinance;$('#collect').onclick=()=>{tickDay();renderFinance()};modal.hidden=false;
+ bindModal();$('#openResidents').onclick=renderResidents747;$('#openCivicPlans850').onclick=renderCivicPlans850;$('#tax').oninput=e=>{state.taxRate=+e.target.value;$('#taxval').textContent=Math.round(state.taxRate*100)+'%';save()};$('#tax').onchange=renderFinance;$('#collect').onclick=()=>{nextDay872();renderFinance()};modal.hidden=false;
 }
 function renderClock751(){
  const clock=$('#clock');clock.textContent=clockLabel(state.minute)+(state.clockRate===0?' ⏸':'');
@@ -9416,13 +9416,15 @@ function refreshClock751(force=false){
 }
 $('#clock').onclick=()=>{
  const draw=()=>{
-  modalSec.innerHTML='<button class="close" aria-label="閉じる">×</button><h2>街の時計</h2><p>第 '+fmt(state.date)+' 日　'+clockLabel(state.minute)+'</p><div class="civic-tabs">'+CLOCK_SPEEDS.map(n=>'<button type="button" data-clock-rate="'+n+'" class="'+(state.clockRate===n?'active':'')+'" aria-pressed="'+(state.clockRate===n)+'">'+(n?n+'倍':'一時停止')+'</button>').join('')+'</div><p>1倍でゲーム内の1日が約4分。朝は通勤、夕方は帰宅、夜は街の動きが落ち着きます。</p>';
+  modalSec.innerHTML='<button class="close" aria-label="閉じる">×</button><h2>街の時計</h2><p>第 '+fmt(state.date)+' 日　'+clockLabel(state.minute)+'</p><div class="civic-tabs">'+CLOCK_SPEEDS.map(n=>'<button type="button" data-clock-rate="'+n+'" class="'+(state.clockRate===n?'active':'')+'" aria-pressed="'+(state.clockRate===n)+'">'+(n?n+'倍':'一時停止')+'</button>').join('')+'</div><p>1倍でゲーム内の1日が約4分。朝は通勤、夕方は帰宅、夜は街の動きが落ち着きます。「翌日」を押すと翌日の8:00になり、日次収支・入居・増築判定も進みます。</p>';
   bindModal();$$('[data-clock-rate]').forEach(b=>b.onclick=()=>{state.clockRate=+b.dataset.clockRate;renderClock751();save();draw()});modal.hidden=false;
  };draw();
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save(true,true)});
 addEventListener('pagehide',()=>save(true,true));
-function tickDay(){let m=metrics();state.money+=m.net;state.finance851={day:state.date,...m.costs,net:m.net};snapshotVisits();const life=cityLife856(true);state.occupancy=nextActivity(state.lots,describeLot,roadConnection,state.occupancy,life.score.components);state.date++;updateVoiceDigest860(life,state.date);life856Cache={...life,day:state.date};updateBuildingGrowth758();life856Cache=null;updateUI();if(placingLot())updatePlacementUI();toast('日次収支 '+moneyFmt(m.net))}
+// Both advance-day buttons use the same real daily settlement; never just change lighting.
+function nextDay872(){state.minute=480;refreshClock751(true);tickDay();save(true,true);}
+function tickDay(){let m=metrics();state.money+=m.net;state.finance851={day:state.date,...m.costs,net:m.net};snapshotVisits();const life=cityLife856(true);state.occupancy=nextActivity(state.lots,describeLot,roadConnection,state.occupancy,life.score.components);state.date++;updateVoiceDigest860(life,state.date);life856Cache={...life,day:state.date};updateBuildingGrowth758();life856Cache=null;updateUI();if(placingLot())updatePlacementUI();toast('第'+state.date+'日　日次収支 '+moneyFmt(m.net))}
 $('#claim').onclick=()=>{if($('#claim').disabled)return;let r=mission()[2];state.money+=r;state.mission++;state.level++;state.xp+=100;state.counts={};toast('レベル '+state.level+' にアップ！ 新しい建設施設を解放');showCatalog();updateUI()};
 $$('#categories button').forEach(b=>b.onclick=()=>{category=b.dataset.cat;cancelPlacement()});
 $('#rotate').onclick=rotatePlacement;$('#cancel').onclick=()=>{const o=relocatingLot752;cancelPlacement();if(o&&state.lots.includes(o))inspect(o);};$('#cleardistrict').onclick=$('#closeCoverage770').onclick=closeCoverage770;$('#coverageLot770').onclick=()=>{if(inspectedLot)openCoverage770(coverageKey770(inspectedLot),inspectedLot);};$('#closeinspect').onclick=()=>{clearDirectoryNavigation867();inspectedParcel830=null;inspectedLot=null;$('#inspect').hidden=true;};$('#save').onclick=()=>save(false);$('#help').onclick=()=>{modalSec.innerHTML=helpMarkup;bindModal();modal.hidden=false};
@@ -9927,7 +9929,7 @@ function syncMapMode748(){
  button.classList.toggle('active',on);button.setAttribute('aria-pressed',String(on));
 }
 function setMode(m){resetMapInput787();if(m==='street'&&(relocatingLot752||legacyPreview773))cancelPlacement();mode=m;moveMode=false;touchMapRotate=false;if(m==='orbit'){az=0;elev=TOP_VIEW751;}$('#orbit').classList.toggle('active',m==='orbit');$('#street').classList.toggle('active',m==='street');$('#pan').classList.remove('active');$('#streetcontrols').hidden=m!=='street';if(m==='street'){restorePlacementView();const clear=chooseStreet661(Math.round(target.x),Math.round(target.z)+5);streetPos.set(clear.x,1.8,clear.z);heading=Math.PI;elev=.78;selected=null;resetRoadDraft766();currentLayout=null;hovered=false;ghost.visible=false;showCatalog()}syncMapMode748();if(zoneMode)paintCoverage770();}
-$('#orbit').onclick=()=>setMode('orbit');$('#street').onclick=()=>setMode('street');$('#pan').onclick=()=>{const fromStreet=mode==='street';if(mode!=='orbit')setMode('orbit');if(touchMapUI&&touchExplore748()){if(!fromStreet)touchMapRotate=!touchMapRotate;}else moveMode=!moveMode;syncMapMode748();if(placingRoad())syncRoadProgress();if(placingLot())updatePlacementUI()};$('#plus').onclick=()=>dist=clamp(dist*.7,18,22000);$('#minus').onclick=()=>dist=clamp(dist*1.4,18,22000);$('#home').onclick=()=>{setMode('orbit');const v=townView831(state.lots,state.roads,B);target.set(v.x,0,v.z);dist=v.dist;elev=TOP_VIEW751;az=0;persistView831(true);};$('#sun').onclick=()=>{state.minute=state.night?480:1200;refreshClock751(true);save();};$('#rain').onclick=()=>{state.rain=!state.rain;lighting();updateUI()};function lighting(){
+$('#orbit').onclick=()=>setMode('orbit');$('#street').onclick=()=>setMode('street');$('#pan').onclick=()=>{const fromStreet=mode==='street';if(mode!=='orbit')setMode('orbit');if(touchMapUI&&touchExplore748()){if(!fromStreet)touchMapRotate=!touchMapRotate;}else moveMode=!moveMode;syncMapMode748();if(placingRoad())syncRoadProgress();if(placingLot())updatePlacementUI()};$('#plus').onclick=()=>dist=clamp(dist*.7,18,22000);$('#minus').onclick=()=>dist=clamp(dist*1.4,18,22000);$('#home').onclick=()=>{setMode('orbit');const v=townView831(state.lots,state.roads,B);target.set(v.x,0,v.z);dist=v.dist;elev=TOP_VIEW751;az=0;persistView831(true);};$('#sun').onclick=()=>{nextDay872();};$('#rain').onclick=()=>{state.rain=!state.rain;lighting();updateUI()};function lighting(){
  const night=state.night,rain=state.rain;
  applySolarLighting861(daylightProfile861(state.minute,rain));
  weatherUniforms.dark.value=night?1:0;skyUniforms.rain.value=weatherUniforms.wet.value=rain?1:0;
@@ -9935,7 +9937,7 @@ $('#orbit').onclick=()=>setMode('orbit');$('#street').onclick=()=>setMode('stree
  windowmat.emissive.set(0xf2cd88);windowmat.emissiveIntensity=night?.27:0;
  glass.emissive.set(0x97aec9);glass.emissiveIntensity=night?.10:0;
  asphalt.roughness=rain?.46:.91;asphalt.envMapIntensity=rain?.78:.21;concrete.roughness=rain?.70:.88;finishGlazing();updateLamps();
- $('#sun').textContent=night?'☾ 夜':'☀ 昼';$('#rain').textContent=rain?'雨':'☀️';
+ $('#rain').textContent=rain?'雨':'☀️';
 }lighting();
 let keys=new Set();for(let b of $$('[data-walk]')){b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(b.dataset.walk)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(b.dataset.walk)}
 const canvas=$('#world'),ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),pt=new T.Vector3();function groundAt(cx,cy){let r=canvas.getBoundingClientRect();ray.setFromCamera(new T.Vector2((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1),camera);return ray.ray.intersectPlane(plane,pt)?pt.clone():null}

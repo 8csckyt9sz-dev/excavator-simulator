@@ -12,11 +12,13 @@ const panel=html.slice(html.indexOf('id="settingsPanel861"'),html.indexOf('</sec
 for(const id of ['orbit','street','pan','home','plus','minus','rain'])assert.ok(panel.includes('id="'+id+'"'));
 assert.match(game,/settingsGrid861'\)\.append\(qualityButton\)/);assert.match(game,/settingsGrid861'\)\.append\(shadowsButton861\)/);
 assert.ok(!panel.includes('id="sun"'));assert.match(html,/<div class="clockday868"[^>]*><button id="clock"[^>]*>[^<]+<\/button><button id="sun"/);
-const sun={},buttonRain={},timeState={night:false,minute:500};let clocks=0,saves=0;
+// Both actual button handlers route to the shared next-day controller.
+const sun={};let advances=0;
 const hook=game.match(/\$\('#sun'\)\.onclick=\(\)=>\{[^}]+\};/)[0];
-new Function('$','state','refreshClock751','save',hook)(()=>sun,timeState,()=>clocks++,()=>saves++);
-sun.onclick();assert.equal(timeState.minute,1200);timeState.night=true;sun.onclick();assert.equal(timeState.minute,480);assert.equal(clocks,2);assert.equal(saves,2);
-assert.ok(game.includes("$('#sun').textContent=night?'☾ 夜':'☀ 昼'"));
+new Function('$','nextDay872',hook)(()=>sun,()=>advances++);
+sun.onclick();sun.onclick();assert.equal(advances,2);
+assert.match(html,/id="sun"[^>]*>翌日<\/button>/);
+assert.ok(!game.includes("$('#sun').textContent="));
 assert.match(html,/aria-controls="settingsPanel861"/);assert.match(css,/#settingsGrid861\{display:grid/);
 assert.ok(!game.slice(game.indexOf('settingsToggle861.onclick'),game.indexOf('let pendingResize')).includes('modal.'));
 console.log('Settings panel preserves controls, independent persistent shadow disable for standard/premium and decals PASS');

@@ -3,12 +3,20 @@
 // the latest and preceding snapshots in IndexedDB.
 export const validCity871=s=>s?.version===1&&Array.isArray(s.lots)&&Array.isArray(s.roads)&&Number.isFinite(s.money);
 const stamp=s=>Number.isFinite(s?.saveStamp871)?s.saveStamp871:0;
+// Repeated autosaves contain mostly unchanged parcel layouts. Cache each
+// immutable cell string against its owning object; edits invalidate by value,
+// and the cache is garbage collected with demolished/replaced parcels.
+const cellCache874=new WeakMap();
 export function packCity871(state){
- return JSON.stringify(state,(key,v)=>{
-  if(key!=='cells'||typeof v!=='string'||v.length<64||v.length>3000000||/[^BGPFSX]/.test(v))return v;
-  const runs=[];let size=0;for(let i=0;i<v.length;){let j=i+1;while(j<v.length&&v[j]===v[i])j++;const part=v[i]+(j-i).toString(36);size+=part.length+1;if(size+20>=v.length)return v;runs.push(part);i=j;}
+ return JSON.stringify(state,function(key,v){
+  if(key!=='cells'||typeof v!=='string'||v.length<64||v.length>3000000)return v;
+  const previous=cellCache874.get(this);
+  if(previous?.raw===v)return previous.packed;
+  const remember=packed=>{cellCache874.set(this,{raw:v,packed});return packed;};
+  if(/[^BGPFSX]/.test(v))return remember(v);
+  const runs=[];let size=0;for(let i=0;i<v.length;){let j=i+1;while(j<v.length&&v[j]===v[i])j++;const part=v[i]+(j-i).toString(36);size+=part.length+1;if(size+20>=v.length)return remember(v);runs.push(part);i=j;}
   const rle=runs.join('.');
-  return rle.length+20<v.length?{rle871:rle}:v;
+  return remember(rle.length+20<v.length?{rle871:rle}:v);
  });
 }
 export function unpackCity871(value){

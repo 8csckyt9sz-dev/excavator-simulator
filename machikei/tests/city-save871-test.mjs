@@ -42,3 +42,13 @@ assert.match(game,/await cityStore871.load\(\)/);assert.match(game,/window.machi
 assert.match(html,/!await window.machiSaveBeforeUpdate871\(\)/);assert.match(game,/b\.textContent=r\.ok\?'保存':'保存失敗'/);
 assert.match(game,/cityStore871\.clear\(\)/);assert.match(game,/id="export871"/);
 console.log('Save 871: legacy load, >6MB city, transaction, prior snapshot, reload, quota fallback, both failures, reset, update guard PASS');
+// Repeated pack calls retain exact cells, including an in-place edit to
+// a previously cached layout and changed non-layout fields.
+const editable={version:1,money:10,roads:[],lots:[{layout:{w:100,d:100,cells:'B'.repeat(10000)}}]};
+assert.deepEqual(unpackCity871(packCity871(editable)),editable);
+editable.money=11;assert.deepEqual(unpackCity871(packCity871(editable)),editable);
+editable.lots[0].layout.cells='G'.repeat(5000)+'P'.repeat(5000);
+assert.deepEqual(unpackCity871(packCity871(editable)),editable);
+editable.lots[0].layout.cells='BGPFSX'.repeat(1666)+'BGPS';
+assert.deepEqual(unpackCity871(packCity871(editable)),editable);
+console.log('Cached unchanged parcel encoding preserves all edits and raw fallback PASS');

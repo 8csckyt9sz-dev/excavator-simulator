@@ -5,7 +5,7 @@ export function frameRate871({mobile,economy,moving=false,covered=false,premium=
  if(economy)return moving?30:20;
  return mobile?30:60;
 }
-export function pixelRatio871(dpr,mobile,economy){return Math.min(dpr,economy?(mobile?1:1.15):mobile?1.2:1.5);}
+export function pixelRatio871(dpr,mobile,economy){return Math.min(dpr,economy?(mobile?.85:1.15):mobile?1.2:1.5);}
 export function framePacer871(){
  let last=null,deadline=null,rate=null;
  return {
@@ -27,3 +27,22 @@ export function framePacer871(){
 export function simulationSteps871(dt,max=.05){
  const n=Math.max(1,Math.ceil(dt/max-1e-8));return Array(n).fill(dt/n);
 }
+
+// Keep city simulation and collision substeps at their existing rates. Only
+// draw the expensive WebGL frame when it can contribute a visible update.
+export function visualRate874({mobile,economy,moving=false,covered=false,paused=false}){
+ if(!economy)return mobile?30:60;
+ if(covered)return 3;
+ if(moving)return 30;
+ return paused?5:10;
+}
+export function visualGate874(){
+ let next=-Infinity,rate=0;
+ return {reset(){next=-Infinity;rate=0;},take(t,fps){
+  if(rate!==fps){rate=fps;next=t;}
+  if(t+1<next)return false;
+  next+=1000/fps;if(next<=t)next=t+1000/fps;
+  return true;
+ }};
+}
+export const shadowSize874=(mobile,economy)=>mobile?(economy?1024:1792):3584;

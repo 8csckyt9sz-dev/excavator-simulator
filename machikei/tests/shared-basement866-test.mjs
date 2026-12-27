@@ -64,3 +64,16 @@ for(const type of ['office','house','shop']){
  assert.equal(parkingCandidates([home,a],home,new Set(),result.residents).length,0,'does not become generic public visitor parking');
 }
 console.log('shared basement threshold, owner priority, vacancy, locked cars, network and real basement commute PASS');
+{
+ const a=apt(5),locked=new Map(a.basementBays.map(b=>[b.id,{home:1,bay:b}]));
+ const occupied=alloc(a,32,16,locked);
+ assert.equal(occupied.byHome.get(20).length,0,'active external vehicles keep their return reservations');
+ assert.equal(occupied.unserved.get(20),5);
+ let returned=new Map(locked);returned.delete(a.basementBays[0].id);
+ const partial=alloc(a,32,16,returned);
+ assert.equal(partial.byHome.get(20).length,1,'released bay goes to the host');
+ const after=alloc(a,32,16);
+ assert.equal(after.byHome.get(20).length,5,'when external cars return, all five go to host');
+ assert.equal(after.byHome.get(1).length,0);
+}
+console.log('Existing external trip locks are not revoked; released spaces go to own residents first PASS');

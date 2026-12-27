@@ -1,3 +1,4 @@
+import {surfaceLayout875} from '../auto-basement875.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {performance} from 'node:perf_hooks';

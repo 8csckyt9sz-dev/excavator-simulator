@@ -1,3 +1,4 @@
+import {planResidentialBasement875,surfaceLayout875} from './auto-basement875.js?v=875';
 import {createCityStore871,validCity871,unpackCity871} from './city-save871.js?v=874';
 import {frameRate871,pixelRatio871,framePacer871,simulationSteps871,visualRate874,visualGate874,shadowSize874} from './power871.js?v=874';
 import {irregular868,area868,occupiedRects868,footprint868,containsLot868,connectedParcel868} from './irregular-lot868.js?v=868';
@@ -47,13 +48,13 @@ import * as T from './vendor/three.module.js';
 import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,bayAtCell,selectBay,addParkingBay,removeParkingBay} from './layout.js?v=868';
 import {parkingLayout,fitSurfaceParking,rotateSurfaceParking,parkingAreaBreakdown,streetBudget,lotPeople,readActivity,migrateActivity,nextActivity,saveActivity,visitsForDay, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageRampCell} from './lot-activity.js?v=868';
 import {lotAccess,tripPaths,walkingRoute,routeLength,parkedCommute,reconcileTrips856,tripCapacity856,mergeTripTickets856} from './town-trips.js?v=868';
-import {HOME_FLOORS,housingType,multiHome,unitBasedApartment,APARTMENT_DEFAULT_ROOMS,MAX_APARTMENT_ROOMS,cleanRooms,apartmentEnvelope} from './housing-types.js?v=759';
+import {HOME_FLOORS,housingType,multiHome,unitBasedApartment,APARTMENT_DEFAULT_ROOMS,MAX_APARTMENT_ROOMS,cleanRooms,apartmentEnvelope,nextHousingStage} from './housing-types.js?v=759';
 import {canGrow,firstFloors,buildingJob,siteProgress,constructionPhase,chooseExterior,considerGrowth,growthReadiness784,growthCap856} from './site-growth.js?v=857';
 import {siteFloorCap856,hasHeightEnvelope856,siteSizeCandidates856} from './height-envelope856.js?v=856';
 import {FOOD856,SHOP_FLOORS856,isShop856,satisfaction856,satisfactionLabels856,shopEconomy856,localFoodPressure856,developmentStock856} from './city-life856.js?v=873';
 import {UNDERGROUND_WIDTH,UNDERGROUND_LENGTH,MIN_PARKING_DEPTH,MAX_PARKING_DEPTH,DEFAULT_PARKING_DEPTH,parkingDepth,parkingBasements,undergroundSpaces,undergroundGate,undergroundAccess,UNDERGROUND_DIRECTIONS869,undergroundSide869,undergroundYaw869} from './underground-parking.js?v=869';
 import {garageGroundPlan,garageActiveFloors,RAMP_LANE,DECK_LANE,RAMP_LANDING} from './garage-routes.js?v=754';
-import {assignResidentParking,parkingCandidates,BAY_MAX_WALK,basementSharing866,SHARED_BASEMENT_MIN866} from './parking-use.js?v=873';
+import {assignResidentParking,parkingCandidates,BAY_MAX_WALK,basementSharing866,SHARED_BASEMENT_MIN866} from './parking-use.js?v=875';
 import {lotBounds,constrainedFreeLot,reframeLot} from './lot-fit.js?v=762';
 // Reflector classes are written only inside the linear offscreen scene pass.
 const reflectFlag610={value:0}, reflectMaterials610=new WeakMap();
@@ -5174,7 +5175,9 @@ function updateWorks758(dt){
   const q=siteProgress(o.job758,jobNow830(o.job758));
   if(q<1){poseWorks758(v,q);continue;}
   for(const cid of [o.job758.paintBy790,o.job758.exteriorBy790]){const c=state.lots.find(l=>l.id===cid);if(c){c.company790??={};c.company790.completed=(c.company790.completed||0)+1;}}
+  const expanded=o.job758.from>0&&o.job758.private830;
   o.floors=o.job758.to;delete o.job758;works758.delete(id);
+  if(expanded&&multiHome(o.type))installResidentialBasement875(o,Math.max(o.floors,Math.min(o.growth758?.goal??o.floors,o.floors+nextHousingStage(o.type,o.floors))));
   if(o.parcel830){const plot=state.parcels830.find(p=>p.id===o.parcel830);if(plot){plot.status='developed';plot.completedAt=buildNow758();}state.occupancy??={};state.occupancy[o.id]=nextMoveIn830(o,describeLot(o),state.occupancy[o.id],o.buyerGroup830);}
 
   forgetLotVisual717(root);root.removeFromParent();buildLot(o);changed=true;
@@ -6371,6 +6374,17 @@ function roadRects760(o,legacy=false){
  return out;
 }
 const clearUnderground760=(o,r)=>!state.lots.some(v=>v!==o&&v.id!==o.id&&intersects(r.x,r.z,r.w,r.d,v))&&![...walkMap759.values()].some(t=>intersects(r.x,r.z,r.w,r.d,walkBounds(t)));
+function installResidentialBasement875(o,forecastFloors,newBuild=false){
+ if(!multiHome(o.type)||!validLayout(o.layout,o.w,o.d))return;
+ const roadsHere=roadRects760(o).map(r=>({...r,edge:roadWidth(r)})),clear=r=>clearUnderground760(o,r);
+ const result=planResidentialBasement875(o,o.layout,{roads:roadsHere,clear,newBuild,
+  capacityFor:p=>housingPeople759({...o,floors:forecastFloors,layout:p},'home',useCounts(p).B,0).residentCapacity,
+  measureSurface:p=>lotAccess(o,surfaceLayout875(p),roadsHere,parkingSpots(p),p.bayMarks?.some(b=>Number.isInteger(b.entry760))?{blockers:parkingBlockers767(p,o.x,o.z,o)}:{}).bays.length});
+ if(!result)return;
+ const {layout,...summary}=result;
+ o.parkingPlan875={...summary,floors:forecastFloors};
+ if(layout!==o.layout)o.layout=layout;
+}
 function getUndergroundGate760(o,streets,legacy=false){
  return undergroundGate(o,streets||roadRects760(o,legacy),r=>clearUnderground760(o,r),legacy);
 }
@@ -7449,6 +7463,7 @@ function addLot(type,x,z,w,d,seed=false,zone,bw,bd,floors,layout,design='',stagi
  if(type!=='themePark'&&staging&&o.layout&&(!natureType(type)||type==='parkingGarage')){
   const target=Math.min(floorNumber751(floors,defaultFloors[type]||1),siteFloorCap856(type,{w,d,layout,bw,bd})??Number.MAX_SAFE_INTEGER);
   o.floors=firstFloors(type,target,auto);
+  if(privateWork&&multiHome(type))installResidentialBasement875(o,Math.min(target,o.floors+nextHousingStage(type,o.floors)),true);
   o.job758=buildingJob(privateWork?privateNow830():buildNow758(),0,o.floors);if(privateWork)o.job758.private830=true;
   if(!companyRoles790[type]&&type!=='contractor'){
    const paint=nearCompany790(o,'paint'),exterior=nearCompany790(o,'exterior');
@@ -8262,7 +8277,7 @@ function hostBasementSummary778(o){
  const access=townAccess.find(v=>v.o===o),a=access?.basementBays??[];
  const c=parkedCount779(o.id);
  const sharing=access?basementSharing866(access,parking749.residents,reservedBays):null;
- const detail=sharing?.total?' <br>自棟割当 '+fmt(sharing.own)+'台 ・ 近隣割当 '+fmt(sharing.nearby)+'台 ・ 空き '+fmt(sharing.free)+'台<br>近隣開放：'+(sharing.open?'対象（空き枠まで利用可）':'対象外（自棟優先・余剰'+SHARED_BASEMENT_MIN866+'台未満）'):'';
+ const detail=sharing?.total?' <br>自棟割当 '+fmt(sharing.own)+'台 ・ 近隣割当 '+fmt(sharing.nearby)+'台 ・ 空き '+fmt(sharing.free)+'台<br>近隣開放：'+((parking749.unserved.get(o.id)||0)?'自棟優先・空き待ち':!sharing.free?'満車':sharing.open?'対象（空き枠まで利用可）':'対象外（自棟優先・余剰'+SHARED_BASEMENT_MIN866+'台未満）'):'';
  return '地下駐車場：B'+parkingBasements(o.layout.basement778.depth)+' ・ '+c+' / 進入可 '+fmt(a.length)+'台（計画 '+fmt(hostSpaces(o.layout))+'台）'+
   (a.length?detail:'<br>入口は配置済み・車道未接続。敷地を再設計し、入口の正面から道路まで幅3mの舗装でつないでください。');
 }
@@ -8937,6 +8952,11 @@ function inspect(o){inspectedRoad855=null;inspectedParcel830=null;if((o.type==='
  }
  if(o.type==='themePark')txt='敷地 '+o.w+'m × '+o.d+'m<br>観覧車・メリーゴーランド<br>営業時間 10:00〜19:00<br>道路接続 '+(closeRoad(o)?'あり':'なし');
  if(hasHeightEnvelope856(o.type)){const site=siteFloorCap856(o.type,o);txt+='<br>敷地・建築面積による上限 '+site+'階'+(o.floors>site?'（既設は維持）':'');}
+ if(multiHome(o.type)){
+  const assigned=parking749.byHome.get(o.id)?.length||0,missing=parking749.unserved.get(o.id)||0;
+  txt+='<br>住民用駐車場：割当 '+fmt(assigned)+' / 必要 '+fmt(assigned+missing)+'台'+(missing?'（不足 '+fmt(missing)+'台）':'');
+  if(o.parkingPlan875){const p=o.parkingPlan875;txt+='<br>建築時の駐車計画 ('+p.floors+'階)：必要 '+fmt(p.desired)+'台・地上 '+fmt(p.surface)+'台・地下 '+fmt(p.underground)+'台'+(p.shortage?'・計画不足 '+fmt(p.shortage)+'台':'')+'<br>'+p.reason;}
+ }
  if(o.type==='apartment'&&o.layout?.roomPlan759)txt+='<br>１階あたり '+fmt(Math.min(o.layout.roomPlan759,Math.floor((c?.B||0)/30)))+'室';
  if(o.type==='parkingUnderground'){
   const a=townAccess.find(v=>v.o===o),usable=a?.bays.length||0;
@@ -10798,11 +10818,21 @@ function legacyTripLayout(o){
  const x=Math.floor((p.w-w)/2),z=Math.floor((p.d-d)/2);
  return paintRect(p,{x,z},{x:x+w-1,z:z+d-1},'B');
 }
+function releaseResidentOrigin875(t){
+ if(!t.origin||!residentOut749.delete(t.origin.id))return;
+ nextParkingDraw749=0;
+ const host=Number(t.origin.id.split(':')[0]);
+ // A borrowed basement space is reserved until the car actually returns.
+ // If the host gained residents, reconsider that space only after return.
+ if(t.origin.underground&&host!==t.home856&&(parking749.unserved.get(host)||0)>0){
+  parkingDay749=-1;life856Cache=null;
+ }
+}
 function removeTrip(t){
  t.guy.g.visible=false;
  if(t.vehicle!==t.emptyVehicle756){releaseResidentCar756(t.vehicle);t.vehicle=t.emptyVehicle756;}
  if(t.bay)reservedBays.delete(t.bay.id);
- if(t.origin)residentOut749.delete(t.origin.id);
+ releaseResidentOrigin875(t);
  roadSpace855.drop(t);t.active=false;t.bay=null;t.origin=null;t.parked=false;
 }
 // Make a narrow pedestrian connection visible where the simulated walk
@@ -11090,7 +11120,7 @@ function refreshTripWorld(){
    const ground=lotAccess(o,garageGroundPlan(o,p),streets,p.garagePlan775?spots.slice(0,1):spots);
    return [{o,component,walk:ground.walk,bays:garageParking(o,p,spots,ground,garageFloors(o.floors),GARAGE_FLOOR_H)}];
   }
-  const {walk,bays}=lotAccess(o,p,streets,spots,p.bayMarks?.some(b=>Number.isInteger(b.entry760))?{blockers:parkingBlockers767(p,o.x,o.z,o)}:{});
+  const {walk,bays}=lotAccess(o,surfaceLayout875(p),streets,spots,p.bayMarks?.some(b=>Number.isInteger(b.entry760))?{blockers:parkingBlockers767(p,o.x,o.z,o)}:{});
   const proxy=entryProxy(o,p),dock=proxy?hostEntranceGate870(o,p,streets,r=>clearUnderground760(o,r)):null;
   const basementBays=hostBays(o,p,dock),loadingBay780=rearLoadingBay780(o,bays,roofs);
   const frontage=walkwayFacing759(o),visitorWalk=frontage==null?(walk||basementBays[0]?.walkGate||null):storefrontWalk783(o,p,streets,frontage,WALK_STEP);
@@ -11254,7 +11284,7 @@ function advanceTrip(t,dt){
  if(t.origin&&t.stage===0){
   car.position.set(t.origin.pos.x,t.origin.pos.y,t.origin.pos.z);car.rotation.set(0,t.origin.angle,0,'YXZ');
  }
- if(t.origin&&t.stage===6&&residentOut749.delete(t.origin.id))nextParkingDraw749=0;
+ if(t.origin&&t.stage===6)releaseResidentOrigin875(t);
  if(t.bay&&t.stage>=2&&t.stage<=4){t.parked=true;car.position.set(t.bay.pos.x,t.bay.pos.y,t.bay.pos.z);car.rotation.set(0,t.bay.angle||0,0,'YXZ');}
  const visible=(x,z)=>trafficVisible660(x,z,360,step.part==='drive');
  const drivePoint=(p,heading,pitch=0,travel=t.travel,enabled=true)=>{

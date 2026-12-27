@@ -51,7 +51,7 @@ export function assignResidentParking(access,occupancy,walkDistance,locked=new M
  // Existing external assignments while a car is away count toward the same
  // surplus, so a trip crossing midnight cannot invalidate its reserved bay.
  const shared=access.map(p=>({p,bays:sharedBasement866(p),status:basementSharing866(p,residents,blocked)}))
-  .filter(v=>v.status.open&&v.status.free>0);
+  .filter(v=>v.status.open&&v.status.free>0&&!(needs.get(v.p.o.id)?.remaining()>0));
  const sharedRoom=new Map(shared.map(v=>[v.p.o.id,v.status.free]));
  const pools=[...publics.map(p=>({p,bays:p.bays,shared:false})),...shared.map(v=>({...v,shared:true}))];
  for(const a of homes){

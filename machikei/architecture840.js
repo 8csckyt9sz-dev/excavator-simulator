@@ -65,7 +65,7 @@ export function chooseArchitecture841(o,lots=[]){
  }
  return best;
 }
-export function createArchitecture840(T,{boxGeometry, labelFor, lightWindow}={}){
+export function createArchitecture840(T,{boxGeometry, labelFor, lightWindow, facadeMaterial, roofMaterial, glassMaterial}={}){
  const cube=boxGeometry||new T.BoxGeometry(1,1,1);
  const cylinder=new T.CylinderGeometry(.5,.5,1,24);
  const materials=new Map();
@@ -82,16 +82,27 @@ export function createArchitecture840(T,{boxGeometry, labelFor, lightWindow}={})
  texture.generateMipmaps=true;texture.needsUpdate=true;
  function material(c,rough=.8,metal=0){const k=[c,rough,metal].join('-');let m=materials.get(k);if(!m){m=new T.MeshStandardMaterial({color:c,roughness:rough,metalness:metal,map:rough>=.79?texture:null});materials.set(k,m)}return m;}
  const dark=material(0x38434a,.65),recess=material(0x272e31,.91),concrete=material(0xb8b7ad,.92),cement=material(0x959a94,.95),zinc=material(0x939e9d,.49,.18),rail=material(0x687475,.51,.25),white=material(0xe1e1d8,.85),rubber=material(0x4d504c,.95);
- const panes=[0x728d9d,0x8b9c9d,0x4c6879,0x617d89,0xa0afae,0x536e7a].map(c=>material(c,.28,.12));
+ const panes=[0x728d9d,0x8b9c9d,0x4c6879,0x617d89,0xa0afae,0x536e7a].map(c=>glassMaterial?.(c)||material(c,.28,.12));
+ const facade=(c,kind)=>facadeMaterial?.(c,kind)||material(c);
  panes.forEach((m,i)=>lightWindow?.(m,i===4?0xffd9a3:0xe0d1b0,[.02,.16,.035,.075,.41,.035][i]));
  const balconyPane=material(0x749099,.46,.15), warm=material(0xc4aa74,.71), leaf=material(0x516c46,.94), brick=material(0x9a7667,.9);
- function meshRoof(hip=false){
-  // Closed, shared unit roof shell. Base y=0 and ridge y=1.
+ const roofShapes=new Map();
+ function meshRoof(hip=false,W=1,D=1,H=1){
+  // Sloping surfaces use real-size UVs, not a stretched texture on a block.
+  const key=[hip,W.toFixed(2),D.toFixed(2),H.toFixed(2)].join(':');
+  if(roofShapes.has(key))return roofShapes.get(key);
   const a=[-.5,0,-.5],b=[.5,0,-.5],c=[.5,0,.5],d=[-.5,0,.5],e=[hip?-.22:-.5,1,0],f=[hip?.22:.5,1,0];
-  const tris=[a,b,f,a,f,e,d,e,f,d,f,c,a,e,d,b,c,f,d,c,b,d,b,a];
-  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(tris.flatMap((v,i)=>i%3===1?tris[i+1]:i%3===2?tris[i-1]:v),3));geo.computeVertexNormals();return geo;
+  const faces=[[a,e,f,b],[d,c,f,e],[a,d,e],[b,f,c],[a,b,c,d]],position=[],uv=[];
+  for(let side=0;side<faces.length;side++){
+   const poly=faces[side];
+   const metres=Math.hypot(D/2,H),end=Math.hypot(W*(hip?.28:0),H);
+   const UV=v=>side<=1?[(v[0]+.5)*W/1.05,(side===0?v[2]+.5:.5-v[2])*2*metres/1.05]:side<=3?[(v[2]+.5)*D/1.05,v[1]*Math.max(.4,end)/1.05]:[(v[0]+.5)*W,(v[2]+.5)*D];
+   for(let i=1;i<poly.length-1;i++)for(const q of [poly[0],poly[i],poly[i+1]]){position.push(...q);uv.push(...UV(q));}
+  }
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(position,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.computeVertexNormals();geo.computeBoundingSphere();
+  if(roofShapes.size<220)roofShapes.set(key,geo);
+  return geo;
  }
- const roofHip=meshRoof(true),roofGable=meshRoof(false);
  class Parts {
   constructor(group,detail=true){this.g=group;this.detail=detail;this.rows=new Map();this.item=new T.Object3D();}
   put(m,x,y,z,w,h,d,theta=0,shape=cube,shadow=true,rx=0,rz=0){
@@ -117,7 +128,7 @@ export function createArchitecture840(T,{boxGeometry, labelFor, lightWindow}={})
  function sides(x,z,w,d){return [{x,z,r:d/2,s:w,a:0},{x,z,r:w/2,s:d,a:Math.PI/2},{x,z,r:d/2,s:w,a:Math.PI},{x,z,r:w/2,s:d,a:-Math.PI/2}];}
  function envelope(p,{x=0,z=0,y=0,w,d,floors=1,step=3.05,pal,v=0,id=1,style='home',balcony=false,frontDoor=true,base=true}){
   const H=step*floors, wall=pal[0],accent=pal[1],trim=pal[3],office=style==='glass',domestic=style==='home',shop=style==='shop',publicHall=style==='civic';
-  const wallmat=material(wall),accentmat=material(accent),trimmat=material(trim);
+  const wallmat=facade(wall,office?'concrete':domestic?'residential':shop?'commercial':'civic'),accentmat=material(accent),trimmat=material(trim);
   if(base)p.put(concrete,x,y+.12,z,w+.08,.24,d+.08);
   p.put(wallmat,x,y+H/2+.09,z,w,H,d);
   const high=floors>=28, bandEvery=floors>=75?7:floors>=28?4:1;
@@ -189,7 +200,7 @@ export function createArchitecture840(T,{boxGeometry, labelFor, lightWindow}={})
   return y+H;
  }
  function flatRoof(p,x,z,w,d,y,pal,variant=0,equipment=true){
-  const cap=material(pal[2]),border=material(pal[3]),top=material(0x7e827b,.96);
+  const cap=material(pal[2]),border=material(pal[3]),top=facade(0x8e928a,'roof');
   p.put(cap,x,y+.14,z,w+.07,.28,d+.07);p.put(top,x,y+.30,z,w-.10,.06,d-.10,false);
   const h=.28+(variant%2)*.15;
   for(const k of [-1,1]){
@@ -210,6 +221,9 @@ export function createArchitecture840(T,{boxGeometry, labelFor, lightWindow}={})
     p.put(white,xx,y+.58,fanZ,.91,.43,.88,false);
     p.put(rail,xx,y+.82,fanZ,.60,.07,.60,0,cylinder,false);
     for(let j=0;j<3;j++)p.put(zinc,xx,y+.868,fanZ+(j-1)*.17,.51,.025,.035,0,cube,false);
+    if(p.detail){for(const k of [-1,1])p.put(rail,xx+k*.31,y+.375,fanZ,.13,.11,.77,0,cube,false);
+      p.put(rail,xx+.40,y+.38,fanZ-.30,.055,.06,.42,0,cube,false);}
+
    }
    if(kind===3&&w>=8&&d>=8){
     p.put(zinc,x-w*.19,y+.84,z+d*.22,Math.min(2.1,w*.23),1.02,Math.min(2.1,d*.23),0,cylinder);
@@ -235,16 +249,16 @@ export function createArchitecture840(T,{boxGeometry, labelFor, lightWindow}={})
   }
  }
  function pitched(p,x,z,w,d,y,rise,pal,hip,theta=0){
-  p.put(material(pal[2],.87),x,y,z,w,rise,d,theta,hip?roofHip:roofGable);
+  p.put(roofMaterial?.(pal[2],hip?'tile':'metal')||material(pal[2],.87),x,y,z,w,rise,d,theta,meshRoof(hip,w,d,rise));
   const r=Math.hypot(d/2,rise),slope=Math.atan2(rise,d/2),cap=material(pal[2],.86),ridge=material(pal[2],.69);
   const sn=Math.sin(theta),cs=Math.cos(theta);
   const f=(u,v,h)=>[x+u*cs+v*sn,y+h,z-u*sn+v*cs];
   // Tile seam bars run down pitched surfaces and ridge flashing is a distinct part.
-  if(!hip)for(let i=0;i<Math.min(20,Math.floor(w/.53));i++){
+  if(!hip&&p.detail)for(let i=0;i<Math.min(20,Math.floor(w/.53));i++){
    const u=-w/2+.24+i*w/Math.max(1,Math.min(20,Math.floor(w/.53)));
    for(const k of [-1,1]){const [xx,yy,zz]=f(u,k*d*.25,rise*.50+.018);p.put(ridge,xx,yy,zz,.045,.035,r-.06,theta,cube,false,k*slope);}
   }
-  for(const k of [-1,1])for(let j=1;j<Math.min(15,Math.ceil(d/.57));j++){
+  if(p.detail&&hip)for(const k of [-1,1])for(let j=1;j<Math.min(15,Math.ceil(d/.57));j++){
    const n=Math.min(15,Math.ceil(d/.57)),u=j/n,zz=k*(d/2*u),yy=(1-u)*rise+.027;
    const [xx,ry,rz]=f(0,zz,yy);p.put(ridge,xx,ry,rz,hip?w*(.44+.56*u):w-.10,.033,.045,theta,cube,false,k*slope);
   }
@@ -273,7 +287,7 @@ export function createArchitecture840(T,{boxGeometry, labelFor, lightWindow}={})
   sign(group,o,0,sy,f+.224,Math.min(w*.82,span+.83),sh);
  }
  function house(p,group,o,w,d,f,pal,v){
-  const step=2.87,H=f*step,roof=material(pal[2]),trim=material(pal[3]),accent=material(pal[1]),base=material(pal[0]),wood=material(0x786b5c,.92);
+  const step=2.87,H=f*step,roof=material(pal[2]),trim=material(pal[3]),accent=material(pal[1]),base=facade(pal[0],v<2?'residential':'concrete'),wood=material(0x786b5c,.92);
   // Four distinct plan/roof forms: cross-gable, traditional hip and annex,
   // modern flat-roof offset volumes, and side-gable with covered balcony.
   const W=w*(v===2?.72:v===1?.82:.90),D=d*(v===1?.76:.82),mx=v===2?-w*.12:v===1?w*.07:0,mz=-d*.045;
@@ -287,6 +301,10 @@ export function createArchitecture840(T,{boxGeometry, labelFor, lightWindow}={})
    if(v===0||v===1)for(let y=.42;y<H;y+=.31)face(p,wall,a,0,y,.016,s-.03,.022,.046,trim,false);
    else for(let j=0;j<=Math.floor(s/.73);j++)face(p,wall,a,-s/2+j*.73,H*.50,.02,.027,H-.17,.043,accent,false);
    face(p,wall,a,0,.33,.055,s,.36,.105,cement,false);
+   if(p.detail&&s>3&&(!front||v===1)){const u=s*.44;
+    face(p,wall,a,u,H*.5,.104,.078,H-.25,.075,zinc,false);
+    for(let q=.9;q<H-.4;q+=1.45)face(p,wall,a,u,q,.105,.13,.045,.11,rail,false);
+   }
    for(let fl=0;fl<f;fl++){
     const yy=fl*step, frontDoor=front&&fl===0,stair=front&&v===2;
     const windows=frontDoor?[[-.18,.28,.54],[.30,.22,.44]]:front?[[-.24,.30,.56],[.22,.22,.49]]:a===Math.PI?[[-.25,.21,.43],[.19,.25,.38]]:[[-.28,.17,.42],[.19,.15,.39]];

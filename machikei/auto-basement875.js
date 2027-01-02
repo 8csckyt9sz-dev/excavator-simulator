@@ -1,6 +1,6 @@
 // Residential development uses real parking demand and legal, connected
 // entrances. The footprint and any existing manual ramp remain authoritative.
-import {parkingSpots,paintRect,useCounts} from './layout.js?v=868';
+import {parkingSpots,paintRect,useCounts} from './layout.js?v=877';
 import {ENTRY778,basementPlan,hostEntranceGate870,setHostEntrance,invalidHostEntry} from './building-basement.js?v=870';
 import {parkingBasements,parkingDepth,UNDERGROUND_STOREY,MAX_PARKING_DEPTH,undergroundGate} from './underground-parking.js?v=869';
 import {lotAccess} from './town-trips.js?v=868';

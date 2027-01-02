@@ -1,4 +1,6 @@
-import {planResidentialBasement875,surfaceLayout875} from './auto-basement875.js?v=875';
+import {bayPaint877,lanePaint877} from './parking-visual877.js?v=877';
+import {StreetFleet877} from './street-fleet877.js?v=877';
+import {planResidentialBasement875,surfaceLayout875} from './auto-basement875.js?v=877';
 import {createCityStore871,validCity871,unpackCity871} from './city-save871.js?v=876';
 import {frameRate871,pixelRatio871,framePacer871,simulationSteps871,visualRate874,visualGate874,shadowSize874} from './power871.js?v=874';
 import {irregular868,area868,occupiedRects868,footprint868,containsLot868,connectedParcel868} from './irregular-lot868.js?v=868';
@@ -14,7 +16,7 @@ import {urbanPressure852,mergerAllowed852,withdrawPremature852,findRoadExtension
 import {facilityExpense851,infrastructureExpense851,financeTotals851} from './municipal-finance851.js?v=851';
 import {buildSignalPlan842,signalColor842,signalStopMarker842,sampleSignalRoad842,compactSignalPath842,roadMarkingDistances858,signalMarkerFor858} from './traffic-signals842.js?v=858';
 import {normalizeCity850,cityRadius850,cityArea850,cityContains850,citySizeLabel850,cityBarrierBoxes850,expandMunicipality850,municipalMaintenance850,mergeOption850,normalizeCivicPlans850,civicActive850,civicPending850,changeReview850,blockArea850,districtNeeds850} from './civic-plans850.js?v=851';
-import {ARCHITECTURE_VERSION,freshArchitecture840,NON_BUILDING840,createArchitecture840,chooseArchitecture841} from './architecture840.js?v=841';
+import {ARCHITECTURE_VERSION,freshArchitecture840,NON_BUILDING840,createArchitecture840,chooseArchitecture841} from './architecture840.js?v=877';
 import {townView831,startView831,validView831} from './startup-view831.js?v=831';
 import {roadPath as expressStreetPath830} from './town-trips.js?v=868';
 import {normalizeHighway830,highwayWidth830,highwayBoxes830,highwayPathBoxes830,planHighway830,planRamp830,addHighwayPlan830,removeHighway830,pickHighway830,snapHighwayAnchor830,highwayGraph830,highwayRoute830,highwayJourneyPose830,measurePath830} from './highway-network.js?v=830';
@@ -45,8 +47,8 @@ import {advanceClock,atNight,clockLabel,cityPhase,workCanDepart,workCanLeave,nor
 import {assessNeeds,schoolPlaces759,education759} from './resident-needs.js?v=873';
 import {profiles770,travel770,coverageGraph770} from './public-coverage.js?v=779';
 import * as T from './vendor/three.module.js';
-import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,bayAtCell,selectBay,addParkingBay,removeParkingBay} from './layout.js?v=868';
-import {parkingLayout,fitSurfaceParking,rotateSurfaceParking,parkingAreaBreakdown,streetBudget,lotPeople,readActivity,migrateActivity,nextActivity,saveActivity,visitsForDay, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageRampCell} from './lot-activity.js?v=868';
+import {USES,createLayout,validLayout,useCounts,boundsOf,resizeLayout,rotateLayout,paintRect,paintLine,rectangles,perimeter,parkingSpots,bayAtCell,selectBay,addParkingBay,removeParkingBay} from './layout.js?v=877';
+import {parkingLayout,fitSurfaceParking,rotateSurfaceParking,parkingAreaBreakdown,streetBudget,lotPeople,readActivity,migrateActivity,nextActivity,saveActivity,visitsForDay, GARAGE_MIN_SIZE, GARAGE_MIN_FLOORS, GARAGE_RAMP_W, GARAGE_FLOOR_H, garageFloors, garageRampCell} from './lot-activity.js?v=877';
 import {lotAccess,tripPaths,walkingRoute,routeLength,parkedCommute,reconcileTrips856,tripCapacity856,mergeTripTickets856} from './town-trips.js?v=868';
 import {HOME_FLOORS,housingType,multiHome,unitBasedApartment,APARTMENT_DEFAULT_ROOMS,MAX_APARTMENT_ROOMS,cleanRooms,apartmentEnvelope,nextHousingStage} from './housing-types.js?v=759';
 import {canGrow,firstFloors,buildingJob,siteProgress,constructionPhase,chooseExterior,considerGrowth,growthReadiness784,growthCap856} from './site-growth.js?v=857';
@@ -338,15 +340,19 @@ performance.mark('machi-main');
 const mobileRender=matchMedia('(pointer: coarse)').matches||innerWidth<740;
 let firstFrameReady=false,lastCameraMotion=-Infinity;
 let assetRunning=0;
-const assetQueue=[],assetApply=[];
-function queueAsset(run){assetQueue.push(run);}
+const assetQueue=[],assetApply=[],priorityAsset877=[],priorityApply877=[];
+function queueAsset(run,priority=false){(priority?priorityAsset877:assetQueue).push(run);}
 function motionRecent(t=performance.now()){return t-lastCameraMotion<155;}
-function applyAsset(fn){assetApply.push(fn);}
+function applyAsset(fn,priority=false){(priority?priorityApply877:assetApply).push(fn);}
 function pumpAssets(t){
- if(!firstFrameReady||motionRecent(t))return;
- for(let i=0;i<2&&assetApply.length;i++)assetApply.shift()();
- if(assetRunning>=3||!assetQueue.length)return;
- const run=assetQueue.shift();assetRunning++;
+ if(!firstFrameReady)return;
+ // A single critical texture commit is allowed while the user explores.
+ // Keep optional geometry work deferred while panning.
+ if(priorityApply877.length)priorityApply877.shift()();
+ const busy=motionRecent(t);
+ if(!busy)for(let i=0;i<2&&assetApply.length;i++)assetApply.shift()();
+ if(assetRunning>=3||(!priorityAsset877.length&&(busy||!assetQueue.length)))return;
+ const run=priorityAsset877.shift()||assetQueue.shift();assetRunning++;
  let done=false;const release=()=>{if(!done){done=true;assetRunning--;}};
  try{run(release)}catch(e){release();console.warn('Optional asset failed',e);}
 }
@@ -564,9 +570,14 @@ queueAsset(done=>new T.TextureLoader().load('assets/kit/sky-summer.jpg',t=>{
   skyUniforms.skyScan.value=t;skyUniforms.skyReady.value=1;
  });
 },undefined,done));
-function loadEnvironment(){queueAsset(done=>{import('./vendor/HDRLoader.js').then(({HDRLoader})=>new HDRLoader().load('assets/imported/rural-light.hdr',map=>{
- done();applyAsset(()=>{map.mapping=T.EquirectangularReflectionMapping;scene.environment=map;scene.environmentIntensity=daylightProfile861(state.minute,state.rain).environment;environmentReady=true;});
-},undefined,done)).catch(done);});}
+function loadEnvironment(){
+ // Reflections are essential to the visual quality of all real glass and
+ // vehicle paint. Load the small HDR independently after the first frame,
+ // rather than behind dozens of optional props while the camera moves.
+ import('./vendor/HDRLoader.js').then(({HDRLoader})=>new HDRLoader().load('assets/fleet877/rural-light-512.hdr',map=>{
+  map.mapping=T.EquirectangularReflectionMapping;scene.environment=map;scene.environmentIntensity=daylightProfile861(state.minute,state.rain).environment;environmentReady=true;
+ },undefined,()=>console.warn('City environment map unavailable'))).catch(()=>{});
+}
 function tex(base,spread,kind){const c=document.createElement('canvas');c.width=c.height=256;const ctx=c.getContext('2d');const img=ctx.createImageData(256,256);let col=new T.Color(base);const rgb=[col.r,col.g,col.b].map(v=>Math.round(255*(v<=.00313?12.92*v:1.055*Math.pow(v,1/2.4)-.055)));for(let y=0;y<256;y++)for(let x=0;x<256;x++){let n=(Math.random()-.5)*spread + Math.sin(x*.09)*Math.cos(y*.1)*spread*.25;let i=(y*256+x)*4;for(let k=0;k<3;k++)img.data[i+k]=clamp(rgb[k]+n,0,255);img.data[i+3]=255}ctx.putImageData(img,0,0);if(kind==='roof'){ctx.strokeStyle='#0004';ctx.lineWidth=1;for(let i=0;i<256;i+=16){ctx.beginPath();ctx.moveTo(0,i);ctx.lineTo(256,i);ctx.stroke();for(let x=(i/16%2)*12;x<256;x+=24){ctx.beginPath();ctx.moveTo(x,i);ctx.lineTo(x,i+16);ctx.stroke()}}}const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t}
 const imageLoader=new T.ImageLoader(),textureCache=new Map(),imageCache=new Map();
 function placeholder(color){const c=document.createElement('canvas');c.width=c.height=1;const ctx=c.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return c;}
@@ -603,15 +614,17 @@ function commitFullTexture620(tex,image){
  tex.source=new T.Source(image);
  tex.needsUpdate=true;
 }
+function priorityTexture877(path){return /^(asphalt_02|grass_ground|grey_roof_tiles|japanese-metal-roof|japanese-kawara|real-materials\/concrete_panels|real-materials\/concrete_wall_001|real-materials\/concrete-)/.test(path)}
 function photo(path,repeat=1,normal=false){
  const key=path+':'+repeat+':'+normal;if(textureCache.has(key))return textureCache.get(key);
  const tex=new T.CanvasTexture(firstPaint(path,normal));tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(repeat,repeat);tex.colorSpace=normal?T.NoColorSpace:T.SRGBColorSpace;
  tex.anisotropy=Math.min(mobileRender?3:8,renderer.capabilities.getMaxAnisotropy());textureCache.set(key,tex);
  let entry=imageCache.get(path);if(!entry){
   entry={image:null,variants:[]};imageCache.set(path,entry);
+  const essential=priorityTexture877(path);
   queueAsset(done=>imageLoader.load('assets/'+path,image=>{done();applyAsset(()=>{
    entry.image=image;for(const v of entry.variants)commitFullTexture620(v,image);entry.variants=[];
-  });},undefined,done));
+  },essential);},undefined,done),essential);
  }
  if(entry.image)commitFullTexture620(tex,entry.image);else entry.variants.push(tex);
  return tex;
@@ -855,7 +868,7 @@ function makeLeaves(kind){
   ctx.fillStyle=swatches[k];ctx.beginPath();ctx.ellipse(0,0,2+r()*4.6,.85+r()*2.2,0,0,Math.PI*2);ctx.fill();ctx.restore();
  }
  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=2;
- queueAsset(done=>imageLoader.load('assets/imported/canopy-'+kind+'.webp',img=>{done();applyAsset(()=>commitFullTexture620(tex,img));},undefined,done));
+ queueAsset(done=>imageLoader.load('assets/imported/canopy-'+kind+'.webp',img=>{done();applyAsset(()=>commitFullTexture620(tex,img),true);},undefined,done),true);
  return tex;
 }
 const bark=mat(0xc2bfb1,.94,.0,photo('imported/bark-albedo.webp'));
@@ -1897,16 +1910,21 @@ const parkWearGeom=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
 function parkPlate(g,x,y,z,w,h,rot,face){
  const o=new T.Mesh(new T.PlaneGeometry(w,h),face);o.position.set(x,y,z);o.rotation.y=rot;g.add(o);
 }
-function parkingPaintDetail(g,spot,W,D,alt){
+const parkingNumbers877=new T.MeshBasicMaterial({map:(()=>{const c=document.createElement('canvas');c.width=c.height=512;const ctx=c.getContext('2d');ctx.font='bold 32px Arial';ctx.fillStyle='#edece4';ctx.textAlign='center';ctx.textBaseline='middle';for(let i=0;i<64;i++)ctx.fillText(String(i+1).padStart(2,'0'),(i%8+.5)*64,(Math.floor(i/8)+.5)*64);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t})(),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
+const parkingNumberGeo877=Array.from({length:64},(_,i)=>{const g=new T.PlaneGeometry(.76,.76).rotateX(-Math.PI/2),u=g.attributes.uv;for(let j=0;j<u.count;j++)u.setXY(j,(i%8+u.getX(j))/8,(7-Math.floor(i/8)+u.getY(j))/8);return g});
+const parkingArrowGeo877=(()=>{const q=new T.Shape();q.moveTo(-.14,-1.1);q.lineTo(.14,-1.1);q.lineTo(.14,.26);q.lineTo(.48,.26);q.lineTo(0,1.1);q.lineTo(-.48,.26);q.lineTo(-.14,.26);q.closePath();return new T.ShapeGeometry(q).rotateX(Math.PI/2)})();
+const parkingArrowMat877=new T.MeshBasicMaterial({color:0xe8e6db,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1});
+function parkingPaintDetail(g,spot,W,D,alt,layout=null,i=0){
+ const q=layout?bayPaint877(layout,spot):null;
  const x=spot.x-W/2,z=spot.z-D/2,L=spot.angle?spot.w:spot.d;
- const toward=spot.angle?[1,0]:[0,1];
- // Inset painted stops and worn tire patches have no geometry crossing stall edges.
+ const toward=q?[-q.dx,-q.dz]:spot.angle?[1,0]:[0,1];
  for(const lane of [-1,1]){
   const ax=x+toward[0]*(L*.29)+toward[1]*lane*.41;
   const az=z+toward[1]*(L*.29)+toward[0]*lane*.41;
   const paint=alt?parkEdge:parkYellow;
   bx(g,paint,ax,.161,az,spot.angle?.075:.48,.006,spot.angle?.48:.075,false);
  }
+ if(q&&i<64){const num=new T.Mesh(parkingNumberGeo877[i],parkingNumbers877);num.position.set(q.number.x-W/2,.167,q.number.z-D/2);num.rotation.y=q.number.angle;g.add(num);}
  if(alt)return;
  const wear=new T.Mesh(parkWearGeom,parkWear);
  wear.position.set(x+toward[0]*.27,.155,z+toward[1]*.27);
@@ -1915,7 +1933,8 @@ function parkingPaintDetail(g,spot,W,D,alt){
 }
 function surfaceParkingDetail(g,o,p){
  const stalls=parkingSpots(p);
- for(let i=0;i<Math.min(68,stalls.length);i++)parkingPaintDetail(g,stalls[i],p.w,p.d,i%2!==0||i>=24);
+ for(let i=0;i<Math.min(68,stalls.length);i++)parkingPaintDetail(g,stalls[i],p.w,p.d,i%2!==0||i>=24,p,i);
+ for(const q of lanePaint877(p,stalls)){const m=new T.Mesh(parkingArrowGeo877,parkingArrowMat877);m.position.set(q.x-p.w/2,.170,q.z-p.d/2);m.rotation.y=q.angle;g.add(m);}
  const angle=streetFacing(o),sx=Math.round(Math.sin(angle)),sz=Math.round(Math.cos(angle));
  // The sign and bollards sit in an existing edge green square, never a stall or drive aisle.
  const r=rectangles(p,'G').filter(r=>r.w>=1&&r.d>=1).sort((a,b)=>{
@@ -5005,6 +5024,7 @@ const hardscapeMaterials725={
  service:hardscape725(0xdfded5,'concrete',2.7,2.1,1.65,0)
 };
 function pavingFor725(o){
+ if(o.type==='parkingLot')return asphalt;
  return ['house','mansion','apartment'].includes(o.type)?hardscapeMaterials725.warm:
  ['office','tower'].includes(o.type)?hardscapeMaterials725.cool:
  ['factory','contractor','water','sewage','power','parkingGarage'].includes(o.type)?hardscapeMaterials725.service:
@@ -6467,8 +6487,25 @@ function hostEntryVisual778(o,g,p){
 let themeRender784;
 let architectureRenderer840;
 const architectureLabels840=new Map();
+const facadeMaterial877Cache=new Map(),roofMaterial877Cache=new Map(),glassMaterial877Cache=new Map();
+function facadeMaterial877(c,kind){
+ const k=c+':'+kind;if(facadeMaterial877Cache.has(k))return facadeMaterial877Cache.get(k);
+ const m=kind==='residential'?scannedSurface(mat(c,.87),'concrete_panels',2.1,.52,0):kind==='roof'?scannedSurface(mat(c,.92),'concrete',2.5,.47,0):scannedSurface(mat(c,.90),kind==='commercial'?'concrete_wall_001':'concrete_panels',kind==='commercial'?3.1:2.7,.54,.15);
+ facadeMaterial877Cache.set(k,m);return m;
+}
+function roofMaterial877(c,kind){
+ const k=c+':'+kind;if(roofMaterial877Cache.has(k))return roofMaterial877Cache.get(k);
+ const col=new T.Color(c).lerp(new T.Color(0xd2d5d4),.26);
+ const m=kind==='tile'?scanned('grey_roof_tiles',1,col,.87,.44):customMat('japanese-metal-roof',1,col,.67,.42);
+ m.side=T.DoubleSide;roofMaterial877Cache.set(k,m);return m;
+}
+function glassMaterial877(c){
+ if(glassMaterial877Cache.has(c))return glassMaterial877Cache.get(c);
+ const m=reflectMaterial610(new T.MeshPhysicalMaterial({color:c,roughness:.16,metalness:.29,clearcoat:.85,clearcoatRoughness:.13,envMapIntensity:1.39}),.23);
+ glassMaterial877Cache.set(c,m);return m;
+}
 function freshRenderer840(){
- return architectureRenderer840??=createArchitecture840(T,{boxGeometry:boxGeo,labelFor:type=>{if(!defs[type])return null;if(!architectureLabels840.has(type))architectureLabels840.set(type,makeLabel(defs[type][0],type==='parkingGarage'?'#315c75':'#354e52'));return architectureLabels840.get(type);},lightWindow:warmWindow});
+ return architectureRenderer840??=createArchitecture840(T,{boxGeometry:boxGeo,labelFor:type=>{if(!defs[type])return null;if(!architectureLabels840.has(type))architectureLabels840.set(type,makeLabel(defs[type][0],type==='parkingGarage'?'#315c75':'#354e52'));return architectureLabels840.get(type);},lightWindow:warmWindow,facadeMaterial:facadeMaterial877,roofMaterial:roofMaterial877,glassMaterial:glassMaterial877});
 }
 function drawFreshLot840(g,o,p,b,rects,width,depth,frontX,frontZ,angle,floors){
  const render=freshRenderer840();
@@ -6498,9 +6535,21 @@ function buildGridLot(o,p=o.layout){
   lotGroup.add(g);lotMeshes.set(o.id,g);buildings.set(o.id,o);applyAsset(()=>foldLotGeometry(g));renderer.shadowMap.needsUpdate=true;return g;
  }
  const play=o.type==='park'?renderParkZones(p):[];
+ // A parking lot is one real paving surface, not a checkerboard of
+ // independently shaded rectangles. UVs remain continuous across every wing.
+ if(o.type==='parkingLot'){
+  const paved={...p,cells:p.cells.replaceAll('P','S')};
+  for(const r of rectangles(paved,'S')){
+   const x=r.x+r.w/2-p.w/2,z=r.z+r.d/2-p.d/2;
+   bx(g,asphalt,x,.10,z,r.w,.10,r.d,false);
+   const geo=new T.PlaneGeometry(r.w,r.d).rotateX(-Math.PI/2),v=geo.attributes.position,u=geo.attributes.uv;
+   for(let j=0;j<u.count;j++)u.setXY(j,(x+v.getX(j)+o.x)/16,(z+v.getZ(j)+o.z)/16);
+   const ob=new T.Mesh(geo,asphalt);ob.position.set(x,.151,z);ob.receiveShadow=true;g.add(ob);
+  }
+ }
  // A continuous base is the parcel; all four land uses cover the exact grid area.
  for(const r of occupiedRects868(p))bx(g,gravelmat,r.x+r.w/2-p.w/2,.012,r.z+r.d/2-p.d/2,r.w,.10,r.d,false);
- for(const kind of ['G','P','F','S'])for(const r of rectangles(p,kind)){
+ for(const kind of (o.type==='parkingLot'?['G','F']:['G','P','F','S']))for(const r of rectangles(p,kind)){
  const x=r.x+r.w/2-p.w/2,z=r.z+r.d/2-p.d/2,material=kind==='G'?grassy:kind==='P'?asphalt:kind==='F'?fieldMats[1]:pavingFor725(o);
  bx(g,material,x,.10,z,r.w,.10,r.d,false);
  if(kind==='F'){
@@ -6514,7 +6563,8 @@ function buildGridLot(o,p=o.layout){
  }
  }
  for(const spot of (o.type==='parkingGarage'?garageSpots(p):parkingSpots(p))){let x=spot.x-p.w/2,z=spot.z-p.d/2;
-   if(spot.angle===0){for(const s of [-1,1])bx(g,white,x+s*(spot.w/2-.045),.166,z,.09,.015,spot.d-.15,false);bx(g,white,x,.166,z-spot.d/2+.045,spot.w-.08,.015,.09,false)}
+   if(o.type!=='parkingGarage'){for(const line of bayPaint877(p,spot).lines)bx(g,white,line.x-p.w/2,.166,line.z-p.d/2,line.w,.015,line.d,false);}
+   else if(spot.angle===0){for(const s of [-1,1])bx(g,white,x+s*(spot.w/2-.045),.166,z,.09,.015,spot.d-.15,false);bx(g,white,x,.166,z-spot.d/2+.045,spot.w-.08,.015,.09,false)}
    else{for(const s of [-1,1])bx(g,white,x,.166,z+s*(spot.d/2-.045),spot.w-.15,.015,.09,false);bx(g,white,x-spot.w/2+.045,.166,z,.09,.015,spot.d-.08,false)}
  }
  if(o.type==='parkingGarage'){if(freshArchitecture840(o))garageFresh840(o,g,p);else garageVisual(o,g);}
@@ -10093,10 +10143,15 @@ const cars=[],rimMat=mat(0x939b9f,.38,.65),headlamp=mat(0xe7e8d9,.13,.24);
 // Metre-scaled fleet. Each silhouette has its own body, greenhouse and bumpers;
 // materials are shared across instances and geometry is cached per shape.
 const modernParts690=new Map();
-const paint690=[0xe8e9e6,0x384550,0x975045,0x507088,0xded8c7,0x50584e,0x377284,0xae5740].map((c,j)=>{
+const paint690=[0xf0f1ef,0xc3c9ce,0x222931,0x434c56,0x264f89,0xb52e35,0xe4d4b2,0xe3ad35,0x576a61,0xa9c5cf].map((c,j)=>{
  const m=new T.MeshPhysicalMaterial({color:c,metalness:.48,roughness:.218+j%3*.025,clearcoat:.98,clearcoatRoughness:.14,envMapIntensity:1.26});
  return reflectMaterial610(m,.68);
 });
+// Independent deterministic color choice, weighted toward the pearl, black
+// and silver paint seen in Japanese parking lots. Never reroll on camera pan.
+function fleetPaint877(i){let h=Math.imul(i+101,0x45d9f3b);h=Math.imul(h^(h>>>16),0x45d9f3b);const t=((h^(h>>>16))>>>0)%100;
+ return t<29?0:t<45?1:t<61?2:t<71?3:t<80?4:t<88?5:t<92?6:t<95?7:t<98?8:9;
+}
 const rubber690=mat(0x222525,.95),tripTrim690=mat(0x302f30,.71,.12),chrome690=mat(0x8d979e,.32,.64),
  brake690=new T.MeshStandardMaterial({color:0x8d312c,roughness:.33,metalness:.14,emissive:0x63190f,emissiveIntensity:.27}),
  glass690=reflectMaterial610(new T.MeshPhysicalMaterial({color:0x344951,roughness:.169,clearcoat:.94,metalness:.24,envMapIntensity:1.57}),.23);
@@ -10107,6 +10162,7 @@ const fleet690=[
  {name:'utility-pickup',L:4.83,W:1.87,H:1.72,crown:1.04,tail:.86,hood:1.01,wheel:.369,axle:1.49,cabin:[-.74,-.57,.68,1.16],type:3},
  {name:'saloon',L:4.70,W:1.83,H:1.446,crown:.833,tail:.836,hood:.79,wheel:.327,axle:1.39,cabin:[-1.51,-.89,.51,1.068],type:4},
  {name:'city-van',L:4.35,W:1.79,H:1.86,crown:.965,tail:1.04,hood:.823,wheel:.326,axle:1.35,cabin:[-2.02,-1.91,.55,.94],type:5},
+ {name:'kei-van',L:3.395,W:1.475,H:1.86,crown:.96,tail:.98,hood:.81,wheel:.265,axle:1.13,cabin:[-1.52,-1.43,.40,.78],type:5},
 ];
 const brakeOn692=new T.MeshStandardMaterial({color:0xc24232,roughness:.31,metalness:.12,emissive:0xff3f25,emissiveIntensity:.85});
 const tireRing690=new T.TorusGeometry(1,.305,11,35);
@@ -10178,9 +10234,10 @@ function carInterior694(g,s,m){
  bx(g,cabinDashboard694,0,seatY+.090,tf-.277,.149,.153,.541,false);
 }
 
+function fleetSpec877(i){return fleet690[i%12===11?6:(i*5+Math.floor(i/6)*2)%6]}
 function modernFleet690(g,i){
  // Sequence uses every silhouette with independent shared materials.
- const s=fleet690[(i*5+Math.floor(i/6)*2)%fleet690.length],a=fleetShell690(s),m=paint690[(i*5+Math.floor(i/7))%paint690.length],wx=s.W*.5;
+ const s=fleetSpec877(i),a=fleetShell690(s),m=paint690[fleetPaint877(i)],wx=s.W*.5;
  g.userData.fleet690=s.name;g.userData.carLength692=s.L;g.userData.carWidth855=s.W;g.userData.brakeLights692=[];
  mesh(a.body,m,g,0,0,0,1,1,1,false);
  carInterior694(g,s,m);
@@ -10283,7 +10340,7 @@ function refinedVehicle710(g,slot,i){
  const apply=kit=>{
   if(slot.parent!==g||!g.parent)return;
   const root=kit.clone(true),isBrake=[];
-  const paint=paint690[(i*5+Math.floor(i/7))%paint690.length];
+  const paint=paint690[fleetPaint877(i)];
   root.traverse(o=>{
    if(!o.isMesh)return;
    o.castShadow=false;o.receiveShadow=true;
@@ -10316,12 +10373,18 @@ function refinedVehicle710(g,slot,i){
  if(asset.root)applyAsset(()=>apply(asset.root));
  else if(!asset.failed&&asset.pending.length<180)asset.pending.push(apply);
 }
+const streetFleet877=new StreetFleet877({scene,mobile:mobileRender,reflect:reflectMaterial610});
 function car(i,addToScene=true){
- const g=new T.Group();modernFleet690(g,i);
+ const g=new T.Group(),spec=fleetSpec877(i);
+ // Once a real model is ready, don't construct and then discard dozens
+ // of fallback parts for each newly spawned or recycled vehicle.
+ if(!addToScene||!streetFleet877.ready(spec))modernFleet690(g,i);
+ else{g.userData.fleet690=spec.name;g.userData.carLength692=spec.L;g.userData.carWidth855=spec.W;g.userData.brakeLights692=[];}
+
  if(addToScene){
   scene.add(g);
   const slot=new T.Group();for(const o of [...g.children])slot.add(o);
-  g.add(slot);refinedVehicle710(g,slot,i);
+  g.add(slot);const paint=fleetPaint877(i);streetFleet877.register(g,slot,spec,paint690[paint].color,paint);
  }
  return {g,x:-116+i*13,z:2,dir:1,speed:4+i%3};
 }
@@ -10509,6 +10572,7 @@ function intent692(speed,gap,stopGap) {
  return max;
 }
 function brakeVisual692(a,on){
+ a.g.userData.braking877=on;
  if(a.brakes692===on)return;
  a.brakes692=on;
  for(const lamp of a.g.userData.brakeLights692||[])lamp.material=on?brakeOn692:brake690;
@@ -11483,6 +11547,8 @@ function animate(t){
  updateWorldGrid();cam();
  if(camera.position.distanceToSquared(lastCamera)>.00002||1-Math.abs(lastQuat.dot(camera.quaternion))>.00000002)lastCameraMotion=t;
  lastCamera.copy(camera.position);lastQuat.copy(camera.quaternion);
+ const parked877=new Set(residentCars749.map(c=>c.g));for(const trip of townTrips)if(trip.active&&(trip.parked||trip.origin&&trip.stage===0)&&trip.vehicle?.g)parked877.add(trip.vehicle.g);
+ streetFleet877.update(camera,canvas.clientHeight||innerHeight,state.night,parked877,t,state.economy871);
  prepareShadows(t);
  drawCityFrame(visualDt);persistView831();
  if(!firstFrameReady){firstFrameReady=true;performance.mark('machi-first-frame');$('#loading').hidden=true;loadEnvironment();}

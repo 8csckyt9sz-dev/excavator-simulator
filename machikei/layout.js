@@ -15,7 +15,24 @@ export function perimeter(p,kind='B'){const result=[],at=(x,z)=>x>=0&&z>=0&&x<p.
  for(let x=0;x<=p.w;x++)for(const side of [-1,1])for(let z=0;z<p.d;){const isEdge=z=>side===-1?at(x,z)&&!at(x-1,z):at(x-1,z)&&!at(x,z);if(!isEdge(z)){z++;continue}let a=z;while(z<p.d&&isEdge(z))z++;result.push({axis:'x',side,line:x,start:a,length:z-a})}
  return result;
 }
-function oldParkingSpots(p){let spots=[];for(const r of rectangles(p,'P')){let nZ=r.d>=5?Math.floor(r.w/2.5)*Math.floor(r.d/5):0,nX=r.w>=5?Math.floor(r.d/2.5)*Math.floor(r.w/5):0;if(nZ>=nX&&nZ){for(let z=0;z<Math.floor(r.d/5);z++)for(let x=0;x<Math.floor(r.w/2.5);x++)spots.push({x:r.x+x*2.5+1.25,z:r.z+z*5+2.5,angle:0,w:2.5,d:5})}else if(nX){for(let x=0;x<Math.floor(r.w/5);x++)for(let z=0;z<Math.floor(r.d/2.5);z++)spots.push({x:r.x+x*5+2.5,z:r.z+z*2.5+1.25,angle:Math.PI/2,w:5,d:2.5})}}return spots}
+function oldParkingSpots(p){
+ const spots=[],cell=(x,z)=>x>=0&&z>=0&&x<p.w&&z<p.d?p.cells[Math.floor(z)*p.w+Math.floor(x)]:null;
+ for(const r of rectangles(p,'P')){
+  const nZ=r.d>=5?Math.floor(r.w/2.5)*Math.floor(r.d/5):0,nX=r.w>=5?Math.floor(r.d/2.5)*Math.floor(r.w/5):0;
+  // Older automatic lots saved painted rectangles instead of bay marks.
+  // Equal-capacity rectangles must face their actual aisle, not always north.
+  let zFacing=nZ>=nX;
+  if(p.parkingAuto&&nZ===nX&&nZ){
+   let zScore=0,xScore=0;
+   for(let i=0;i<r.w;i++)for(const d of [r.z-.5,r.z+r.d+.5])if(cell(r.x+i+.5,d)==='S')zScore++;
+   for(let j=0;j<r.d;j++)for(const x of [r.x-.5,r.x+r.w+.5])if(cell(x,r.z+j+.5)==='S')xScore++;
+   if(xScore>zScore)zFacing=false;
+  }
+  if(zFacing&&nZ){for(let z=0;z<Math.floor(r.d/5);z++)for(let x=0;x<Math.floor(r.w/2.5);x++)spots.push({x:r.x+x*2.5+1.25,z:r.z+z*5+2.5,angle:0,w:2.5,d:5})}
+  else if(nX){for(let x=0;x<Math.floor(r.w/5);x++)for(let z=0;z<Math.floor(r.d/2.5);z++)spots.push({x:r.x+x*5+2.5,z:r.z+z*2.5+1.25,angle:Math.PI/2,w:5,d:2.5})}
+ }
+ return spots;
+}
 // Manual bays are stored independently; adjacent and mixed orientations
 // never merge back into one painted rectangle. Legacy layouts stay readable
 // without rewriting a save until the player changes parking in that lot.
